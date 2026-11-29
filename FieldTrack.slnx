@@ -3,6 +3,7 @@
     <Project Path="src/FieldTrack.Api/FieldTrack.Api.csproj" />
     <Project Path="src/FieldTrack.Domain/FieldTrack.Domain.csproj" />
     <Project Path="src/FieldTrack.Infrastructure/FieldTrack.Infrastructure.csproj" />
+    <Project Path="src/FieldTrack.Mcp/FieldTrack.Mcp.csproj" />
     <Project Path="src/FieldTrack.Simulator/FieldTrack.Simulator.csproj" />
   </Folder>
   <Folder Name="/tests/">

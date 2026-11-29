@@ -1,0 +1,103 @@
+using System.Net;
+using System.Net.Http.Headers;
+using Microsoft.Extensions.Options;
+
+namespace FieldTrack.Mcp;
+
+/// <summary>
+/// The REST API, read as the Demo Operator: signs in on first use and refreshes the access token before it expires.
+/// The MCP server's only way to FieldTrack data; it holds no database connection (spec #182).
+/// </summary>
+internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTrackApiOptions> options, TimeProvider time) : IDisposable
+{
+    /// <summary>The named HTTP client, which carries the <see cref="ReadOnlyHandler"/>.</summary>
+    public const string HttpClientName = "FieldTrackApi";
+
+    /// <summary>The sign-in endpoint, relative to the API's address.</summary>
+    public const string SignInPath = "auth/sign-in";
+
+    /// <summary>The refresh endpoint, relative to the API's address.</summary>
+    public const string RefreshPath = "auth/refresh";
+
+    // Same margin as the dashboard: refresh a minute before the access token expires.
+    private static readonly TimeSpan RefreshBefore = TimeSpan.FromMinutes(1);
+
+    private readonly SemaphoreSlim _tokensLock = new(1, 1);
+    private Tokens? _tokens;
+
+    /// <summary>GETs <paramref name="path"/> (relative to the API's address) as JSON; null when the API answers 404.</summary>
+    public async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken)
+        where T : class
+    {
+        using var http = clients.CreateClient(HttpClientName);
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await AccessTokenAsync(http, cancellationToken));
+        using var response = await http.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            // The API refused a token it issued (a new signing key, a reset Demo Operator): sign in afresh on the next call.
+            _tokens = null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _tokensLock.Dispose();
+
+    private async Task<string> AccessTokenAsync(HttpClient http, CancellationToken cancellationToken)
+    {
+        // One sign-in or refresh at a time: a refresh token is single-use (ADR 0002).
+        await _tokensLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_tokens is null)
+            {
+                _tokens = await SignInAsync(http, cancellationToken);
+            }
+            else if (_tokens.AccessTokenExpiresAt - RefreshBefore <= time.GetUtcNow())
+            {
+                _tokens = await RefreshAsync(http, _tokens.RefreshToken, cancellationToken) ?? await SignInAsync(http, cancellationToken);
+            }
+
+            return _tokens.AccessToken;
+        }
+        finally
+        {
+            _tokensLock.Release();
+        }
+    }
+
+    private async Task<Tokens> SignInAsync(HttpClient http, CancellationToken cancellationToken)
+    {
+        var demoOperator = options.Value;
+        using var response = await http.PostAsJsonAsync(SignInPath, new { demoOperator.Email, demoOperator.Password }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"The FieldTrack API refused the Demo Operator's sign-in ({(int)response.StatusCode}).");
+        }
+
+        return (await response.Content.ReadFromJsonAsync<Tokens>(cancellationToken))!;
+    }
+
+    private static async Task<Tokens?> RefreshAsync(HttpClient http, string refreshToken, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync(RefreshPath, new { refreshToken }, cancellationToken);
+        // A refused refresh token (expired, or revoked when the API reset the Demo Operator) means signing in again.
+        return response.StatusCode == HttpStatusCode.Unauthorized
+            ? null
+            : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Tokens>(cancellationToken);
+    }
+
+    /// <summary>The API's token pair; ToString leaves the tokens out so they never reach a log.</summary>
+    private sealed record Tokens(string AccessToken, DateTimeOffset AccessTokenExpiresAt, string RefreshToken)
+    {
+        public override string ToString() => $"{nameof(Tokens)} {{ {nameof(AccessTokenExpiresAt)} = {AccessTokenExpiresAt:O} }}";
+    }
+}

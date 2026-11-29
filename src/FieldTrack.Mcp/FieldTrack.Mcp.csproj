@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The FieldTrack MCP server (spec #182): read-only tools over the REST API, no database connection. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FieldTrack.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+</Project>
