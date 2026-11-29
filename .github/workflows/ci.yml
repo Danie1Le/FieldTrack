@@ -91,7 +91,7 @@ jobs:
   # recorded Ask questions replayed on a fresh stack (spec #182).
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
     env:
       FIELDTRACK_ADMIN_EMAIL: admin@ci.test
       FIELDTRACK_DEMO_EMAIL: demo@ci.test
@@ -145,6 +145,7 @@ jobs:
       # here; a tool or grader change that alters an answer, a tool result or a tool call fails the job. The compose project is
       # compose's default, the checkout directory's name.
       - name: Ask replay
+        timeout-minutes: 5
         env:
           FIELDTRACK_ASK_ENDPOINT: http://host.docker.internal:5099/v1
           FIELDTRACK_ASK_MODEL: replay
