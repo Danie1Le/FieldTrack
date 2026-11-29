@@ -23,7 +23,7 @@ public sealed class AskGraderTests
 
     [Fact]
     public void A_number_may_carry_a_unit_thousands_separators_and_markdown() =>
-        AskGrader.Grade(new AskExpectation(AskAnswerKind.Number), ["1080"], "There are 1,080.\n\n**ANSWER:** 1,080 Readings\n").Correct.ShouldBeTrue();
+        AskGrader.Grade(new AskExpectation(AskAnswerKind.Number, Unit: "Readings"), ["1080"], "There are 1,080.\n\n**ANSWER:** 1,080 Readings\n").Correct.ShouldBeTrue();
 
     [Fact]
     public void An_exact_value_matches_ignoring_case_quotes_and_a_full_stop() =>
@@ -97,19 +97,29 @@ public sealed class AskGraderTests
     [InlineData("3", "ANSWER: 3 Alerts")]
     [InlineData("1", "ANSWER: 1 alert.")]
     [InlineData("-2.5", "ANSWER: -2.5")]
-    public void A_number_alone_or_with_a_count_noun_is_read(string truth, string answer) =>
-        AskGrader.Grade(Number, [truth], answer).Correct.ShouldBeTrue();
+    public void A_number_alone_or_with_the_noun_its_question_counts_is_read(string truth, string answer) =>
+        AskGrader.Grade(new AskExpectation(AskAnswerKind.Number, Unit: "Alerts"), [truth], answer).Correct.ShouldBeTrue();
 
     [Fact]
     public void A_number_may_carry_the_unit_its_question_declares_and_no_other()
     {
         var celsius = new AskExpectation(AskAnswerKind.Number, Tolerance: 0.5, Unit: "°C");
+        var alerts = new AskExpectation(AskAnswerKind.Number, Unit: "Alerts");
 
         AskGrader.Grade(celsius, ["94.7"], "ANSWER: 94.7 °C").Correct.ShouldBeTrue();
         AskGrader.Grade(celsius, ["94.7"], "ANSWER: 94.7°C").Correct.ShouldBeTrue();
         AskGrader.Grade(celsius, ["94.7"], "ANSWER: 94.7 %").Correct.ShouldBeFalse();
+        AskGrader.Grade(celsius, ["94.7"], "ANSWER: 94.7 Alerts").Correct.ShouldBeFalse();
+        AskGrader.Grade(alerts, ["3"], "ANSWER: 3 Readings").Correct.ShouldBeFalse();
         AskGrader.Grade(Number, ["94.7"], "ANSWER: 94.7 °C").Correct.ShouldBeFalse();
+        AskGrader.Grade(Number, ["3"], "ANSWER: 3 Alerts").Correct.ShouldBeFalse();
     }
+
+    [Theory]
+    [InlineData("ANSWER: ٣")]
+    [InlineData("ANSWER: ３")]
+    public void Digits_other_than_ASCII_are_wrong_and_do_not_stop_the_run(string answer) =>
+        AskGrader.Grade(Number, ["3"], answer).Correct.ShouldBeFalse();
 
     [Fact]
     public void Names_on_the_final_line_may_be_joined_with_and_and_carry_extra_spaces()

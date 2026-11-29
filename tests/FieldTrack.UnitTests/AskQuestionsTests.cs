@@ -61,6 +61,8 @@ public sealed class AskQuestionsTests
     [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= now/**/() - interval '1 day'")]
     [InlineData("SELECT count(*) FROM alerts WHERE age(raised_at) < interval '1 day'")]
     [InlineData("SELECT count(*) FROM alerts WHERE age(date_trunc('day', raised_at)) < interval '1 day'")]
+    [InlineData("SELECT count(*) FROM assets WHERE name = 'a--b' AND created_at > now()")]
+    [InlineData("SELECT count(*) FROM assets WHERE name = 'a/*b' AND created_at > now() AND name <> '*/'")]
     public void SQL_that_reads_the_clock_instead_of_as_of_is_refused(string sql)
     {
         var json = $$"""{ "version": 1, "questions": [ { "id": "a", "category": "c", "question": "q", "answer": { "kind": "number" }, "sql": "{{sql}}" } ] }""";

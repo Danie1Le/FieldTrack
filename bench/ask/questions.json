@@ -1,11 +1,11 @@
 {
-  "version": 3,
+  "version": 4,
   "questions": [
     {
       "id": "assets-in-use",
       "category": "counts",
       "question": "How many Assets are in use?",
-      "answer": { "kind": "number" },
+      "answer": { "kind": "number", "unit": "Assets" },
       "sql": "SELECT count(*) FROM assets WHERE NOT archived"
     },
     {
@@ -47,7 +47,7 @@
       "id": "generator-alerts-24h",
       "category": "time-ranges",
       "question": "How many Alerts did Generator 1 raise in the last 24 hours?",
-      "answer": { "kind": "number" },
+      "answer": { "kind": "number", "unit": "Alerts" },
       "sql": "SELECT count(*) FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE a.name = 'Generator 1' AND al.raised_at >= @as_of - interval '24 hours' AND al.raised_at <= @as_of"
     },
     {
@@ -55,7 +55,7 @@
       "category": "follow-ups",
       "question": "And Haul truck 1?",
       "followUpTo": "generator-alerts-24h",
-      "answer": { "kind": "number" },
+      "answer": { "kind": "number", "unit": "Alerts" },
       "sql": "SELECT count(*) FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE a.name = 'Haul truck 1' AND al.raised_at >= @as_of - interval '24 hours' AND al.raised_at <= @as_of"
     },
     {

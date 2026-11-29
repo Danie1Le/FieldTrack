@@ -63,7 +63,7 @@ internal sealed partial record AskQuestionFile(int Version, string Sha256, IRead
             }
 
             // A safety net for a reviewed file: comments are dropped first, so now/**/() still reads as now().
-            if (ClockFunction().IsMatch(SqlComment().Replace(q.Sql, " ")))
+            if (ClockFunction().IsMatch(SqlComment().Replace(q.Sql, match => match.Value.StartsWith('\'') ? match.Value : " ")))
             {
                 throw new SimulatorException($"Question '{q.Id}' reads the clock in its SQL; use @as_of, the run's start time, so every truth is taken at one instant and a recorded run can be graded again.");
             }
@@ -94,7 +94,8 @@ internal sealed partial record AskQuestionFile(int Version, string Sha256, IRead
         RegexOptions.IgnoreCase)]
     private static partial Regex ClockFunction();
 
-    [GeneratedRegex(@"--[^\n]*|/\*.*?\*/", RegexOptions.Singleline)]
+    // A string literal is matched first and kept, so "--" or "/*" inside one does not start a comment.
+    [GeneratedRegex(@"'(?:[^']|'')*'|--[^\n]*|/\*.*?\*/", RegexOptions.Singleline)]
     private static partial Regex SqlComment();
 
     private sealed record FileDto(int Version, List<QuestionDto?>? Questions);
