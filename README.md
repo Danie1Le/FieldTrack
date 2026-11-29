@@ -98,6 +98,7 @@ Needs Docker (Docker Desktop on Windows or macOS) and, for the simulator, the .N
    |---|---|
    | Dashboard | http://localhost:8081 |
    | API, health, API docs | http://localhost:8080/health, http://localhost:8080/scalar/v1 |
+   | MCP server (read-only tools, needs demo mode) | http://localhost:8082/mcp |
    | Grafana (metrics, traces, logs) | http://localhost:3000 |
    | MQTT broker | localhost:1883 |
 
