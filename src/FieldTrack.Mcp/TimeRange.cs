@@ -22,7 +22,7 @@ internal static class TimeRange
 
         if (to - from > MaxLength)
         {
-            throw new McpException($"The range from from to to must span at most {MaxLength.Days} days; ask for a shorter one.");
+            throw new McpException($"from and to must be at most {MaxLength.Days} days apart; ask for a shorter range.");
         }
     }
 
