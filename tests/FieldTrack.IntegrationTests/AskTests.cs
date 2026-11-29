@@ -2,11 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FieldTrack.Api.Ask;
-using FieldTrack.Api.Auth;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.DependencyInjection;
+using static FieldTrack.IntegrationTests.AskHosts;
 using static FieldTrack.IntegrationTests.ScriptedChatClient;
 
 namespace FieldTrack.IntegrationTests;
@@ -17,10 +14,6 @@ namespace FieldTrack.IntegrationTests;
 /// </summary>
 public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixture)
 {
-    private const string DemoEmail = "demo@fieldtrack.test";
-    private const string DemoPassword = "Demo-pass-1";
-    private const string ModelApiKey = "model-api-key-secret";
-
     [Fact]
     public async Task Ask_is_off_and_says_so_when_no_provider_is_configured()
     {
@@ -311,57 +304,5 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
         return JsonDocument.Parse(body).RootElement.Clone();
     }
 
-    /// <summary>The API in demo mode with Ask on, <paramref name="model"/> as its model, and the real MCP server.</summary>
-    private AskHosts AskStack(ScriptedChatClient model, params (string Key, string Value)[] settings)
-    {
-        FieldTrackMcpFactory? mcp = null;
-        var down = new SwitchableHandler();
-        var api = Fixture.Api.WithWebHostBuilder(builder =>
-        {
-            builder
-                .UseSetting(DemoOperatorOptions.EmailKey, DemoEmail)
-                .UseSetting(DemoOperatorOptions.PasswordKey, DemoPassword)
-                .UseSetting(AskOptions.EndpointKey, "http://model.invalid/v1")
-                .UseSetting(AskOptions.ModelKey, "scripted")
-                .UseSetting(AskOptions.ApiKeyKey, ModelApiKey)
-                .UseSetting(AskOptions.McpEndpointKey, "http://localhost/mcp");
-            foreach (var (key, value) in settings)
-            {
-                builder.UseSetting(key, value);
-            }
-
-            builder.ConfigureTestServices(services =>
-            {
-                services.AddSingleton<IChatClient>(model);
-                // The Ask agent's MCP client reaches the MCP server's test host in process.
-                services.AddHttpClient(AskAgent.McpHttpClientName).ConfigurePrimaryHttpMessageHandler(() => down.Over(mcp!.Server.CreateHandler()));
-            });
-        });
-        mcp = new FieldTrackMcpFactory(api, DemoEmail, DemoPassword);
-        return new AskHosts(api, mcp, down);
-    }
-
-    private sealed record AskHosts(WebApplicationFactory<Program> Api, FieldTrackMcpFactory Mcp, SwitchableHandler McpDown) : IAsyncDisposable
-    {
-        public async ValueTask DisposeAsync()
-        {
-            await Mcp.DisposeAsync();
-            await Api.DisposeAsync();
-        }
-    }
-
-    /// <summary>Stands for the MCP server going away: while <see cref="Down"/>, every request fails like an unreachable host.</summary>
-    private sealed class SwitchableHandler : DelegatingHandler
-    {
-        public volatile bool Down;
-
-        public SwitchableHandler Over(HttpMessageHandler inner)
-        {
-            InnerHandler = inner;
-            return this;
-        }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Down ? throw new HttpRequestException("Connection refused") : base.SendAsync(request, cancellationToken);
-    }
+    private AskHosts AskStack(ScriptedChatClient model, params (string Key, string Value)[] settings) => AskHosts.Start(Fixture, model, settings);
 }

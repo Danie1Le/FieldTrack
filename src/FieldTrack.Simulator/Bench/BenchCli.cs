@@ -18,10 +18,10 @@ internal static class BenchCli
     /// <exception cref="SimulatorException">The benchmark is unknown, an option is unusable, or the stack is not ready.</exception>
     public static async Task<bool> RunAsync(string kind, Options options, CancellationToken cancellationToken)
     {
-        if (kind is not ("throughput" or "flood" or "crash" or "duplicates" or "seed-history" or "geofence" or "history" or "alert-latency" or "offline" or "hysteresis"))
+        if (kind is not ("throughput" or "flood" or "crash" or "duplicates" or "seed-history" or "geofence" or "history" or "alert-latency" or "offline" or "hysteresis" or "ask"))
         {
             throw new SimulatorException(
-                $"Unknown benchmark '{kind}'. Use throughput, flood, crash, duplicates, seed-history, geofence, history, alert-latency, offline or hysteresis.");
+                $"Unknown benchmark '{kind}'. Use throughput, flood, crash, duplicates, seed-history, geofence, history, alert-latency, offline, hysteresis or ask.");
         }
 
         // The other benchmarks read the local broker's $SYS counters or the database, so only alert-latency can measure a stack in the cloud.
@@ -41,6 +41,11 @@ internal static class BenchCli
         if (options.Get("allow-dirty") != "true" && await BenchEnvironment.GitDirtyAsync(cancellationToken))
         {
             throw new SimulatorException("The working tree has uncommitted changes, so the git SHA in the result would not identify the code measured. Commit them, or pass --allow-dirty true for a trial run.");
+        }
+
+        if (kind == "ask")
+        {
+            return Report(await AskBench.RunAsync(target, options, ApiAddress(options), cancellationToken));
         }
 
         if (kind is "seed-history" or "geofence" or "history")
