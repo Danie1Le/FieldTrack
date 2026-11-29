@@ -4,7 +4,7 @@
 }
 
 /* A side panel over the right of the Control room; the dashboard stays usable beside it. */
-aside {
+section {
   position: fixed;
   top: 12px;
   right: 16px;
@@ -133,7 +133,7 @@ pre {
   color: var(--alert);
 }
 
-aside > .error {
+section > .error {
   padding: 0 12px;
 }
 

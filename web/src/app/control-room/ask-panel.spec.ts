@@ -199,6 +199,11 @@ describe('AskPanel', () => {
       expect(sent).toEqual({ messages: [{ role: 'User', content: 'Which Assets are offline, please?' }] });
     });
 
+    it('is a region, not a complementary landmark nested in the header banner', () => {
+      expect(page().querySelector('aside')).toBeNull();
+      expect(page().querySelector('#ask-panel')!.tagName).toBe('SECTION');
+    });
+
     it('closes on Escape and gives focus back to Ask, keeping the conversation', async () => {
       await ask('Which Assets are offline?');
       await answer({ answer: 'T-102 is offline.', toolCalls: [] });
