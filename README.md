@@ -191,6 +191,7 @@ at remapped ports.
 | `bench alert-latency --fleet src/FieldTrack.Simulator/fleets/alerts.json` | 200 Threshold breaches, publish to SignalR receive on one clock | p95 < 500 ms |
 | `bench offline --fleet .../alerts.json` | Scenario of long and short Power offs and Coverage gaps against a 20 s Offline rule | every long dropout detected within rule + 2 s, 0 false alarms |
 | `bench hysteresis --fleet .../alerts.json` | Noisy temperatures against two rules at once, Hysteresis 0 and 8 | fewer false Alerts with Hysteresis; every Fault alerts |
+| `bench ask` | Ask FieldTrack's answers to the questions in `bench/ask/questions.json`, graded against SQL ground truth: accuracy overall and by category, tool-call validity, answer time p50/p95, tokens and $ per answer | Readings and Alerts unchanged during the run; accuracy reported |
 
 Use a fresh stack (`down -v`) between the telemetry, query and alert groups: insert cost grows with the table, the query
 benches need an empty `readings` table, and alert benches leave their rules behind.
@@ -202,6 +203,39 @@ dashboard's proxy. The other benches need the local broker and database. The ste
 **API load test (k6).** 50 Operators for 5 minutes against the dashboard API while the simulator runs at demo rate; bar
 p95 < 150 ms and < 0.1% failed. The steps are at the top of [`bench/k6/dashboard.js`](bench/k6/dashboard.js); the stack
 uses `bench/docker-compose.k6.yml` and needs the Demo Operator variables set.
+
+### Ask FieldTrack
+
+`bench ask` grades the Ask agent through the real `POST /ask`, on a frozen stack: the demo Assets, Geofence and Alert
+Rules, 30 days of history from `bench seed-history`, and nothing publishing. It needs demo mode and Ask on in `.env`
+(`FIELDTRACK_DEMO_*`, `FIELDTRACK_ASK_ENDPOINT`, `FIELDTRACK_ASK_MODEL`) and the model running (`ollama pull qwen3:8b`).
+The bench layer is not needed. Run it from a clean checkout: like the other benches it refuses uncommitted changes, so
+the git SHA in the result identifies the code measured (`--allow-dirty true` for a trial run).
+
+```sh
+docker compose down -v
+docker compose up --build -d postgres mosquitto api mcp
+export FIELDTRACK_ADMIN_EMAIL=... FIELDTRACK_ADMIN_PASSWORD=...
+sim() { dotnet run --project src/FieldTrack.Simulator -c Release -- "$@"; }
+sim bench seed-history --fleet src/FieldTrack.Simulator/fleets/demo.json --compose-project fieldtrack
+sim demo --fleet src/FieldTrack.Simulator/fleets/demo.json --scenario src/FieldTrack.Simulator/fleets/demo-scenario.json --rate 5 --duration 300
+# demo stops publishing after 300 s; wait 2.5 more minutes so the Offline rule and Asset Status settle
+# (bench ask refuses to start while a Reading was received in the last 150 s).
+sim bench ask --compose-project fieldtrack
+```
+
+Each question in the versioned question file has a category, an answer kind (a number with a tolerance and
+optional unit, an exact value or a set of names) and a SQL query for its ground truth, which the bench runs in a read-only transaction just before
+asking. The SQL takes "now" from `@as_of`, the run's start (`asOf` in the result), never from the clock, so every
+truth is taken at one instant and a recorded run can be graded again. The bench tells the agent the exact last line to
+end with, `ANSWER: <value>`, and grades only that line: an answer without it is wrong and counted as a miss
+(`finalLineMissing`). A question stopped by the tool call cap or the time limit counts as wrong. Stopped questions have
+no tool calls or token usage, so tool-call validity, tokens and $ per answer cover answered questions only (each says
+how many); answer time covers every question. The result records the answerer and Ask's limits (`MaxToolCalls`,
+`TimeLimitSeconds`), the model with what Ollama reports about it (version, quantization, sampling parameters such as
+temperature, and the context length when the server reports it), the GPU and the question file's version and hash.
+`--usd-per-million-prompt-tokens` and `--usd-per-million-completion-tokens` price a hosted model; a local one costs 0.
+Ask allows 6 questions a minute per user by default; the bench waits out the limit when it hits it.
 
 ## License
 
