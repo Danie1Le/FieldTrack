@@ -30,7 +30,8 @@ internal sealed class Program
         // Stateless (the SDK default): the tools need no server-to-client requests, and any replica can answer.
         builder.Services.AddMcpServer()
             .WithHttpTransport()
-            .WithTools<AssetTools>();
+            .WithTools<AssetTools>()
+            .WithTools<AlertTools>();
 
         var app = builder.Build();
 

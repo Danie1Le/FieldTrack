@@ -1,25 +1,21 @@
 using System.ComponentModel;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
 namespace FieldTrack.Mcp;
 
-/// <summary>MCP tools that read Assets and their Asset Status (spec #182). Results are compact JSON: no nulls, no defaults.</summary>
+/// <summary>MCP tools that read Assets, their Asset Status and their Readings (spec #182).</summary>
 [McpServerToolType]
 internal sealed class AssetTools(FieldTrackApi api)
 {
-    private static readonly JsonSerializerOptions Compact = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
-    };
+    /// <summary>The most Readings <see cref="GetReadingsAsync"/> returns: the API thins a range holding more to this many.</summary>
+    public const int MaxReadings = 100;
 
     /// <summary>Lists the Assets in use.</summary>
     [McpServerTool(Name = "list_assets", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Lists the Assets in use (not Archived), sorted by name: id, name, Asset Type (Truck, Excavator, Generator, ...) and Asset Group id. Use get_asset for one Asset's Asset Status.")]
     public async Task<string> ListAssetsAsync(CancellationToken cancellationToken) =>
-        JsonSerializer.Serialize(await api.GetAsync<List<Asset>>("assets", cancellationToken), Compact);
+        ToolJson.Serialize(await api.GetAsync<List<Asset>>("assets", cancellationToken));
 
     /// <summary>Reads one Asset with its Asset Status.</summary>
     [McpServerTool(Name = "get_asset", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -29,13 +25,53 @@ internal sealed class AssetTools(FieldTrackApi api)
         var asset = await api.GetAsync<Asset>($"assets/{id}", cancellationToken) ?? throw new McpException($"No Asset has id {id}.");
         // shortcut: reads every live Asset for one Asset Status, as the API has no single-Asset live read; add one if fleets grow large.
         var live = asset.Archived ? null : (await api.GetAsync<List<LiveAsset>>("assets/live", cancellationToken))?.SingleOrDefault(row => row.Id == id);
-        return JsonSerializer.Serialize(
-            new AssetWithStatus(asset.Id, asset.Name, asset.Type, asset.AssetGroupId, asset.Archived, live?.Status, live?.LastReceivedAt), Compact);
+        return ToolJson.Serialize(
+            new AssetWithStatus(asset.Id, asset.Name, asset.Type, asset.AssetGroupId, asset.Archived, live?.Status, live?.LastReceivedAt));
+    }
+
+    /// <summary>Lists the Asset Groups.</summary>
+    [McpServerTool(Name = "list_asset_groups", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Lists the Asset Groups, sorted by name: id and name. An Asset's assetGroupId and an Alert Rule's assetGroupId refer to these.")]
+    public async Task<string> ListAssetGroupsAsync(CancellationToken cancellationToken) =>
+        ToolJson.Serialize(await api.GetAsync<List<AssetGroup>>("asset-groups", cancellationToken));
+
+    /// <summary>Lists the Assets in use with their live Asset Status and latest Reading.</summary>
+    [McpServerTool(Name = "list_live_assets", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Lists the Assets in use (not Archived), sorted by name, live: id, name, Asset Type, Asset Group id, Asset Status (NoDevice: no Device attached; Alerting: it has an Active Alert; Offline: its Device has sent nothing for 120 s; Normal), lastReceivedAt (when its Device was last heard from, ISO 8601 UTC) and latest, its latest Reading (fields as in get_readings).")]
+    public async Task<string> ListLiveAssetsAsync(CancellationToken cancellationToken) =>
+        ToolJson.Serialize(await api.GetAsync<List<LiveAsset>>("assets/live", cancellationToken));
+
+    /// <summary>Reads an Asset's Readings over a time range, thinned to <see cref="MaxReadings"/>.</summary>
+    [McpServerTool(Name = "get_readings", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Gets an Asset's Readings with a Device time from from (inclusive) to to (exclusive), oldest first: deviceTime (ISO 8601 UTC), latitude and longitude (WGS 84 degrees), and the sensors its Device has: speedKph (km/h), engineTempC (°C), fuelPct (%), vibrationMmS (mm/s), batteryV (volts). A range holding more than 100 Readings is thinned to 100 spread over it, so a minimum or maximum over a long range is approximate: ask for a shorter range to see every Reading. Archived Assets keep their Readings.")]
+    public async Task<string> GetReadingsAsync(
+        [Description("The Asset's id, from list_assets.")] Guid assetId,
+        [Description("Start of the range, inclusive, ISO 8601 UTC such as 2026-11-29T08:00:00Z.")] DateTimeOffset from,
+        [Description("End of the range, exclusive, ISO 8601 UTC; at most 31 days after from.")] DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        TimeRange.Check(from, to);
+        var readings = await api.GetAsync<List<Reading>>(
+            $"assets/{assetId}/readings?from={TimeRange.Query(from)}&to={TimeRange.Query(to)}&thinTo={MaxReadings}", cancellationToken);
+        return ToolJson.Serialize(readings ?? throw new McpException($"No Asset has id {assetId}."));
     }
 
     private sealed record Asset(Guid Id, string Name, string Type, Guid? AssetGroupId, bool Archived);
 
-    private sealed record LiveAsset(Guid Id, string Status, DateTimeOffset? LastReceivedAt);
+    private sealed record AssetGroup(Guid Id, string Name);
+
+    private sealed record LiveAsset(Guid Id, string Name, string Type, Guid? AssetGroupId, string Status, DateTimeOffset? LastReceivedAt, Reading? Latest);
+
+    // Position is nullable so a 0 latitude or longitude is written. Device, Boot, Sequence number and received time are left out.
+    private sealed record Reading(
+        DateTimeOffset DeviceTime,
+        double? Latitude,
+        double? Longitude,
+        float? SpeedKph,
+        float? EngineTempC,
+        float? FuelPct,
+        float? VibrationMmS,
+        float? BatteryV);
 
     private sealed record AssetWithStatus(Guid Id, string Name, string Type, Guid? AssetGroupId, bool Archived, string? Status, DateTimeOffset? LastReceivedAt);
 }

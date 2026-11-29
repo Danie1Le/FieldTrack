@@ -17,13 +17,13 @@ using static FieldTrack.IntegrationTests.FieldTrackMcpFactory;
 namespace FieldTrack.IntegrationTests;
 
 /// <summary>Seam 1 of spec #182: an MCP client against the MCP server, against the real API.</summary>
-public sealed class McpServerTests(FieldTrackFixture fixture) : IntegrationTest(fixture)
+public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixture)
 {
     private const string DemoEmail = "demo@fieldtrack.test";
     private const string DemoPassword = "Demo-pass-1";
 
     [Fact]
-    public async Task An_MCP_client_lists_the_Asset_tools()
+    public async Task An_MCP_client_lists_the_read_tools()
     {
         await using var api = DemoApi();
         await using var mcp = McpServerFor(api);
@@ -31,7 +31,9 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : IntegrationTest(
 
         var tools = await client.ListToolsAsync(cancellationToken: CancellationToken);
 
-        tools.Select(tool => tool.Name).ShouldBe(["get_asset", "list_assets"], ignoreOrder: true);
+        tools.Select(tool => tool.Name).ShouldBe(
+            ["get_asset", "get_readings", "list_alert_rules", "list_alerts", "list_asset_groups", "list_assets", "list_geofences", "list_live_assets"],
+            ignoreOrder: true);
         tools.ShouldAllBe(tool => tool.ProtocolTool.Annotations!.ReadOnlyHint == true && !string.IsNullOrEmpty(tool.Description));
     }
 
@@ -94,6 +96,202 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : IntegrationTest(
 
         result.IsError.ShouldBe(true);
         result.Content.OfType<TextContentBlock>().Single().Text.ShouldContain($"No Asset has id {unknown}");
+    }
+
+    [Fact]
+    public async Task List_asset_groups_returns_the_Asset_Groups_by_name()
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var south = await CreateAsync(admin, "/asset-groups", new { name = "South yard" });
+        var north = await CreateAsync(admin, "/asset-groups", new { name = "North yard" });
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var groups = await CallAsync(client, "list_asset_groups");
+
+        groups.ShouldBe($$"""[{"id":"{{north}}","name":"North yard"},{"id":"{{south}}","name":"South yard"}]""");
+    }
+
+    [Fact]
+    public async Task List_geofences_returns_the_Geofences_by_name_without_their_areas()
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var quarry = await CreateAsync(admin, "/geofences", new { name = "Quarry", kind = "Exclusion", area = Square(-0.2, 51.4) });
+        var depot = await CreateAsync(admin, "/geofences", new { name = "Depot", kind = "Inclusion", area = Square(-0.13, 51.5) });
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var geofences = await CallAsync(client, "list_geofences");
+
+        geofences.ShouldBe($$"""[{"id":"{{depot}}","name":"Depot","kind":"Inclusion"},{"id":"{{quarry}}","name":"Quarry","kind":"Exclusion"}]""");
+    }
+
+    [Fact]
+    public async Task List_alert_rules_returns_each_rule_with_the_settings_of_its_kind()
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var truck = await CreateAsync(admin, "/assets", new { name = "Truck 7", type = "Truck" });
+        var group = await CreateAsync(admin, "/asset-groups", new { name = "Generators" });
+        var depot = await CreateAsync(admin, "/geofences", new { name = "Depot", kind = "Inclusion", area = Square(-0.13, 51.5) });
+        var leftDepot = await CreateAsync(admin, "/alert-rules", new { name = "Left depot", kind = "GeofenceExit", assetId = truck, severity = "Warning", geofenceId = depot });
+        var silent = await CreateAsync(admin, "/alert-rules", Silent(truck) with { assetId = null, assetGroupId = group, enabled = false });
+        // A threshold of 0 is a real setting, so it must not be dropped as a default.
+        var frozen = await CreateAsync(admin, "/alert-rules", new RuleRequest("Frozen engine", "Threshold", truck, null, "Warning", true, "EngineTempC", "LessThan", 0, 2));
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var rules = await CallAsync(client, "list_alert_rules");
+
+        rules.ShouldBe($$"""
+            [{"id":"{{frozen}}","name":"Frozen engine","kind":"Threshold","assetId":"{{truck}}","severity":"Warning","enabled":true,"sensor":"EngineTempC","operator":"LessThan","threshold":0},{"id":"{{silent}}","name":"Generator silent","kind":"Offline","assetGroupId":"{{group}}","severity":"Critical","enabled":false,"offlineSeconds":60},{"id":"{{leftDepot}}","name":"Left depot","kind":"GeofenceExit","assetId":"{{truck}}","severity":"Warning","enabled":true,"geofenceId":"{{depot}}"}]
+            """);
+    }
+
+    [Fact]
+    public async Task List_live_assets_returns_each_Asset_Status_with_its_latest_Reading()
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var (_, truck) = await AttachedDeviceAsync(admin);
+        var generator = await CreateAsync(admin, "/assets", new { name = "Generator 2", type = "Generator" });
+        var t = WholeSecondsNow();
+        await WriteAsync([Received(0, t, 90) with { ReceivedTime = t }]);
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var assets = await CallAsync(client, "list_live_assets");
+
+        assets.ShouldBe($$$"""
+            [{"id":"{{{truck}}}","name":"Asset of TRK-007","type":"Truck","status":"Normal","lastReceivedAt":"{{{Iso(t)}}}","latest":{"deviceTime":"{{{Iso(t)}}}","latitude":51.5,"longitude":-0.12,"engineTempC":90}},{"id":"{{{generator}}}","name":"Generator 2","type":"Generator","status":"NoDevice"}]
+            """);
+    }
+
+    [Fact]
+    public async Task List_alerts_filters_by_status_Asset_Alert_Rule_and_time_raised()
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var truck = await CreateAsync(admin, "/assets", new { name = "Truck 7", type = "Truck" });
+        var generator = await CreateAsync(admin, "/assets", new { name = "Generator 2", type = "Generator" });
+        var overheat = await CreateAsync(admin, "/alert-rules", Overheat(truck));
+        var truckSilent = await CreateAsync(admin, "/alert-rules", Silent(truck) with { name = "Truck silent" });
+        var silent = await CreateAsync(admin, "/alert-rules", Silent(generator));
+        var t = WholeSecondsNow();
+        // A rule has at most one Active Alert per Asset, so the two Active Alerts on the truck come from two rules.
+        var open = await InsertAlertAsync(overheat, truck, "Open", t.AddHours(-1));
+        var acknowledged = await InsertAlertAsync(truckSilent, truck, "Open", t.AddHours(-2), offline: true);
+        (await admin.PostAsync($"/alerts/{acknowledged}/acknowledge", null, CancellationToken)).EnsureSuccessStatusCode();
+        var resolved = await InsertAlertAsync(overheat, truck, "Resolved", t.AddHours(-3));
+        var offline = await InsertAlertAsync(silent, generator, "Open", t.AddMinutes(-30), offline: true);
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        async Task<Guid[]> AlertsAsync(Dictionary<string, object?> arguments) =>
+            [.. JsonDocument.Parse(await CallAsync(client, "list_alerts", arguments)).RootElement.EnumerateArray().Select(alert => alert.GetProperty("id").GetGuid())];
+
+        (await AlertsAsync(new())).ShouldBe([offline, open, acknowledged, resolved]);
+        (await AlertsAsync(new() { ["status"] = "Active" })).ShouldBe([offline, open, acknowledged]);
+        (await AlertsAsync(new() { ["status"] = "Acknowledged" })).ShouldBe([acknowledged]);
+        (await AlertsAsync(new() { ["status"] = "Resolved", ["assetId"] = truck })).ShouldBe([resolved]);
+        (await AlertsAsync(new() { ["status"] = "Open", ["assetId"] = truck })).ShouldBe([open]);
+        (await AlertsAsync(new() { ["alertRuleId"] = silent })).ShouldBe([offline]);
+        // From inclusive, to exclusive, like Readings.
+        (await AlertsAsync(new() { ["from"] = Iso(t.AddHours(-2)), ["to"] = Iso(t.AddMinutes(-30)) })).ShouldBe([open, acknowledged]);
+        (await CallAsync(client, "list_alerts", new() { ["alertRuleId"] = overheat, ["status"] = "Open" })).ShouldBe($$"""
+            [{"id":"{{open}}","alertRuleId":"{{overheat}}","assetId":"{{truck}}","severity":"Critical","status":"Open","message":"Engine temp 108.4 °C, above 105 (clears below 100)","raisedAt":"{{Iso(t.AddHours(-1))}}"}]
+            """);
+    }
+
+    [Fact]
+    public async Task List_alerts_refuses_to_answer_from_a_list_the_API_cut_short()
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var truck = await CreateAsync(admin, "/assets", new { name = "Truck 7", type = "Truck" });
+        var silent = await CreateAsync(admin, "/alert-rules", Silent(truck));
+        // One more Offline Alert than the API's newest-first list returns, one a minute.
+        var now = WholeSecondsNow();
+        await using (var database = await OpenDatabaseAsync())
+        {
+            await SqlAsync(database, """
+                INSERT INTO alerts (id, alert_rule_id, asset_id, severity, message, status, raised_at, created_at, resolved_at, resolve_reason, from_backlog)
+                SELECT gen_random_uuid(), @p0, @p1, 'Critical', 'No Reading received for 60 s', 'Resolved', @p2 - make_interval(mins => i), now(), now(), 'Cleared', false
+                FROM generate_series(1, 501) i
+                """, Guid.Parse(silent), Guid.Parse(truck), now);
+        }
+
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var everything = await client.CallToolAsync("list_alerts", cancellationToken: CancellationToken);
+        var lastHour = await CallAsync(client, "list_alerts", new() { ["from"] = Iso(now.AddHours(-1)), ["to"] = Iso(now) });
+
+        everything.IsError.ShouldBe(true);
+        everything.Content.OfType<TextContentBlock>().Single().Text.ShouldContain("More than 500 Alerts match");
+        JsonDocument.Parse(lastHour).RootElement.GetArrayLength().ShouldBe(60);
+    }
+
+    [Fact]
+    public async Task Get_readings_returns_an_Assets_Readings_in_the_range_by_Device_time()
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var (_, truck) = await AttachedDeviceAsync(admin);
+        var t = WholeSecondsNow();
+        await WriteAsync([Received(0, t, 90), Received(1, t.AddSeconds(1), 0), Received(2, t.AddSeconds(2), 92)]);
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var readings = await CallAsync(client, "get_readings", new() { ["assetId"] = truck, ["from"] = Iso(t), ["to"] = Iso(t.AddSeconds(2)) });
+
+        readings.ShouldBe($$"""
+            [{"deviceTime":"{{Iso(t)}}","latitude":51.5,"longitude":-0.12,"engineTempC":90},{"deviceTime":"{{Iso(t.AddSeconds(1))}}","latitude":51.5,"longitude":-0.12,"engineTempC":0}]
+            """);
+    }
+
+    [Fact]
+    public async Task Get_readings_thins_a_long_range_to_at_most_100_Readings()
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var (_, truck) = await AttachedDeviceAsync(admin);
+        var t = WholeSecondsNow();
+        await WriteAsync([.. Enumerable.Range(0, 150).Select(i => Received(i, t.AddSeconds(i), 90))]);
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var readings = JsonDocument.Parse(await CallAsync(client, "get_readings", new() { ["assetId"] = truck, ["from"] = Iso(t), ["to"] = Iso(t.AddHours(1)) }))
+            .RootElement.EnumerateArray().Select(reading => reading.GetProperty("deviceTime").GetDateTimeOffset()).ToArray();
+
+        readings.Length.ShouldBe(100);
+        readings[0].ShouldBe(t);
+        readings[^1].ShouldBe(t.AddSeconds(149));
+    }
+
+    [Theory]
+    [InlineData("get_readings", """{"assetId":"00000000-0000-0000-0000-000000000184","from":"2026-11-01T00:00:00Z","to":"2026-11-02T00:00:00Z"}""", "No Asset has id 00000000-0000-0000-0000-000000000184")]
+    [InlineData("get_readings", """{"assetId":"00000000-0000-0000-0000-000000000184","from":"2026-11-02T00:00:00Z","to":"2026-11-01T00:00:00Z"}""", "to must be after from")]
+    [InlineData("get_readings", """{"assetId":"00000000-0000-0000-0000-000000000184","from":"2026-10-01T00:00:00Z","to":"2026-11-02T00:00:00Z"}""", "at most 31 days")]
+    [InlineData("list_alerts", """{"assetId":"00000000-0000-0000-0000-000000000184"}""", "No Asset has id 00000000-0000-0000-0000-000000000184")]
+    [InlineData("list_alerts", """{"alertRuleId":"00000000-0000-0000-0000-000000000184"}""", "No Alert Rule has id 00000000-0000-0000-0000-000000000184")]
+    [InlineData("list_alerts", """{"status":"Closed"}""", "status must be Active, Open, Acknowledged or Resolved")]
+    [InlineData("list_alerts", """{"from":"2026-11-01T00:00:00Z"}""", "Give both from and to, or neither")]
+    [InlineData("list_alerts", """{"from":"2026-11-01T00:00:00Z","to":"2026-11-01T00:00:00Z"}""", "to must be after from")]
+    [InlineData("list_alerts", """{"from":"2026-10-01T00:00:00Z","to":"2026-11-02T00:00:00Z"}""", "at most 31 days")]
+    public async Task Invalid_arguments_are_a_tool_error_that_says_what_is_wrong(string tool, string arguments, string error)
+    {
+        await using var api = DemoApi();
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var result = await client.CallToolAsync(
+            tool, JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments), cancellationToken: CancellationToken);
+
+        result.IsError.ShouldBe(true);
+        result.Content.OfType<TextContentBlock>().Single().Text.ShouldContain(error);
     }
 
     [Fact]
@@ -229,6 +427,17 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : IntegrationTest(
         asset.GetProperty("status").GetString().ShouldBe("Normal");
         asset.GetProperty("lastReceivedAt").GetDateTimeOffset().ShouldBeInRange(before, DateTimeOffset.UtcNow);
     }
+
+    // Now rounded up to a whole second, so a time written as JSON reads back the same and a Reading at it falls after
+    // an Attachment made just before.
+    private static DateTimeOffset WholeSecondsNow() =>
+        DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1);
+
+    // How System.Text.Json writes a UTC time, the form the tools return.
+    private static string Iso(DateTimeOffset time) => JsonSerializer.Serialize(time).Trim('"');
+
+    private static object Square(double lon, double lat) =>
+        new { type = "Polygon", coordinates = new[] { new[] { new[] { lon, lat }, [lon + 0.01, lat], [lon + 0.01, lat + 0.01], [lon, lat + 0.01], [lon, lat] } } };
 
     private static Action<IWebHostBuilder> WithPrimaryHandler(HttpMessageHandler handler) =>
         builder => builder.ConfigureTestServices(services => services
