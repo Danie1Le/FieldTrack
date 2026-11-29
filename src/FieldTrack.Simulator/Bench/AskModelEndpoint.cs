@@ -72,9 +72,9 @@ internal sealed class AskModelEndpoint : IAsyncDisposable
     {
         // The agent asks once per step of a question: the conversation ends with the question, then one assistant message per earlier
         // step, each followed by its tool results.
-        var messages = request["messages"]!.AsArray().Select(message => message!.AsObject()).ToList();
+        var messages = (request["messages"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         var asked = messages.FindLastIndex(message => (string?)message["role"] == "user");
-        var question = _questionIds.GetValueOrDefault(Text(messages[asked]));
+        var question = asked < 0 ? null : _questionIds.GetValueOrDefault(Text(messages[asked]));
         var step = messages.Skip(asked).Count(message => (string?)message["role"] == "assistant");
         List<string> toolResults = [.. messages.Skip(asked).Where(message => (string?)message["role"] == "tool").Select(Text)];
 
@@ -92,7 +92,8 @@ internal sealed class AskModelEndpoint : IAsyncDisposable
         }
 
         var steps = question is null ? null : Recording.Questions.GetValueOrDefault(question);
-        var mismatch = steps is null ? "a question the recording does not hold"
+        var mismatch = asked < 0 ? "a request with no question (no user message)"
+            : steps is null ? "a question the recording does not hold"
             : step >= steps.Count ? $"{question} asked the model more often than recorded"
             : !AskRecording.SameToolResults(steps[step].ToolResults, toolResults) ? $"{question}: the tool results before reply {step + 1} differ from the recording: {string.Join(" | ", toolResults)}"
             : null;

@@ -14,7 +14,7 @@ internal sealed record AskPrices(double UsdPerMillionPromptTokens, double UsdPer
 /// overall and by category, tool-call validity, answer time, tokens and cost per answer, and the model. A baseline answerer (the same
 /// agent with no tools, #188) answers every question too, graded against the same truth and reported beside the agent.
 /// <para>
-/// The stack must be frozen: demo Assets, Geofence and Alert Rules plus <c>bench seed-history</c> data, with nothing publishing, so the
+/// The stack must be frozen: demo Assets, Asset Groups, Geofence and Alert Rules plus <c>bench seed-history</c> data, with nothing publishing, so the
 /// answer and its truth read the same data. The run passes only if the Readings and Alerts are unchanged from its start to its end.
 /// </para>
 /// </summary>
@@ -30,7 +30,7 @@ internal static class AskBench
 
     private static readonly string DemoFleet = Path.Combine("src", "FieldTrack.Simulator", "fleets", "demo.json");
 
-    // Longer than the 2 minutes of the question file's silence question, with a margin.
+    // Longer than the 2 minutes after which an Asset counts as Offline in the question file's Asset Status question, with a margin.
     private static readonly TimeSpan _settle = TimeSpan.FromSeconds(150);
 
     /// <summary>The command line: signs in as the Admin at <paramref name="api"/> and runs the question file through its <c>POST /ask</c>.</summary>
@@ -59,7 +59,7 @@ internal static class AskBench
             "false" => null,
             var other => throw new SimulatorException($"--baseline must be true or false, got '{other}'."),
         };
-        return await RunAsync(target, questions, await endpoint.AnswererAsync(tools: true, cancellationToken), baseline, prices, ollama, requireCorrect: false, Console.Out, cancellationToken);
+        return await RunAsync(target, questions, await endpoint.AnswererAsync(tools: true, cancellationToken), baseline, prices, ollama, replayMismatches: null, Console.Out, cancellationToken);
     }
 
     /// <summary>The text of the user's turn that asks <paramref name="question"/>: the question and how to end the answer.</summary>
@@ -70,7 +70,8 @@ internal static class AskBench
     /// else (no Readings, no Alerts), which this seeds, so a recording made on one fresh stack replays on another. The API's
     /// <c>Ask:Endpoint</c> must point at <c>--model-listen</c> plus <c>/v1</c>. Recording passes each request on to the model at
     /// <c>--ollama</c> and writes what it replied to the <c>--record</c> file; replaying asks only the recorded questions and passes only if
-    /// every answer is correct and every tool call valid, so a pull request that breaks a tool or the grader fails CI with no model.
+    /// nothing failed to replay, every answer is correct and every tool call valid, so a pull request that breaks a tool or the grader fails
+    /// CI with no model.
     /// </summary>
     internal static async Task<BenchOutcome> RecordedAsync(
         BenchTarget target, Options options, AskQuestionFile questions, FieldTrackApi api, AskEndpoint endpoint, Uri ollama, CancellationToken cancellationToken)
@@ -91,10 +92,7 @@ internal static class AskBench
             }
         }
 
-        // Not an API address: CI listens on every interface so the API container reaches it, and nothing secret crosses it.
-        var listen = Uri.TryCreate(options.Get("model-listen") ?? DefaultModelListen, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttp
-            ? address
-            : throw new SimulatorException($"--model-listen must be an http URL to listen on, such as {DefaultModelListen}.");
+        var listen = ModelListen(options.Get("model-listen"), recording: record is not null);
         var recording = replay is null ? null : AskRecording.Load(replay);
         if (recording is not null)
         {
@@ -110,7 +108,7 @@ internal static class AskBench
             ? await AskModelEndpoint.RecordAsync(listen, questions.Questions, ollama, cancellationToken)
             : await AskModelEndpoint.ReplayAsync(listen, questions.Questions, recording, cancellationToken);
         var outcome = await RunAsync(
-            target, questions, await endpoint.AnswererAsync(tools: true, cancellationToken), baseline: null, new AskPrices(0, 0), ollama: null, requireCorrect: recording is not null,
+            target, questions, await endpoint.AnswererAsync(tools: true, cancellationToken), baseline: null, new AskPrices(0, 0), ollama: null, replayMismatches: recording is null ? null : model.Mismatches,
             Console.Out, cancellationToken);
         model.Mismatches.ForEach(Console.WriteLine);
         if (record is not null)
@@ -122,6 +120,22 @@ internal static class AskBench
         return outcome;
     }
 
+    /// <summary>
+    /// Where the stand-in model listens: <c>--model-listen</c>, or loopback by default. Recording forwards every request to the model
+    /// unauthenticated, so it listens on loopback only; a replay serves only recorded replies, and CI gives it every interface so the API
+    /// container reaches it.
+    /// </summary>
+    /// <exception cref="SimulatorException">Not an http URL, or a recording asked to listen off loopback.</exception>
+    internal static Uri ModelListen(string? listen, bool recording)
+    {
+        var address = Uri.TryCreate(listen ?? DefaultModelListen, UriKind.Absolute, out var parsed) && parsed.Scheme == Uri.UriSchemeHttp
+            ? parsed
+            : throw new SimulatorException($"--model-listen must be an http URL to listen on, such as {DefaultModelListen}.");
+        return !recording || address.IsLoopback
+            ? address
+            : throw new SimulatorException($"--model-listen must be a loopback address when recording, which forwards to the model unauthenticated; got {address}.");
+    }
+
     /// <summary>Asks every question of <paramref name="questions"/> through <paramref name="answerer"/>, grades the answers and writes the result file.</summary>
     /// <param name="target">The local stack whose database holds the ground truth.</param>
     /// <param name="questions">What to ask.</param>
@@ -129,7 +143,10 @@ internal static class AskBench
     /// <param name="baseline">Answers every question too, to compare with <paramref name="answerer"/>: the agent without tools; null for none.</param>
     /// <param name="prices">What the model charges.</param>
     /// <param name="ollama">An Ollama server to read the model's quantization and sampling settings from; null when the model is not served by Ollama.</param>
-    /// <param name="requireCorrect">Pass only if every answer of <paramref name="answerer"/> is correct and every tool call valid, as a replayed run must.</param>
+    /// <param name="replayMismatches">
+    /// For a replayed run, why replies could not be replayed, filled while it runs: the run then passes only if there are none, every answer
+    /// of <paramref name="answerer"/> is correct and every tool call valid. Null for a run with a real model.
+    /// </param>
     /// <param name="log">One line per question.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="SimulatorException">A question's SQL does not give a usable ground truth, or <paramref name="answerer"/> cannot answer.</exception>
@@ -140,7 +157,7 @@ internal static class AskBench
         AskAnswerer? baseline,
         AskPrices prices,
         Uri? ollama,
-        bool requireCorrect,
+        IReadOnlyList<string>? replayMismatches,
         TextWriter log,
         CancellationToken cancellationToken)
     {
@@ -150,7 +167,7 @@ internal static class AskBench
         await using (var newest = dataSource.CreateCommand("SELECT max(received_time) FROM readings"))
         {
             // Truths are taken at the start but the agent reads the clock as it answers, so an Asset whose silence crosses the
-            // 2 minutes of the silence question mid-run would be graded against a stale truth.
+            // 2 minutes of the Offline Asset Status question mid-run would be graded against a stale truth.
             if (await newest.ExecuteScalarAsync(cancellationToken) is DateTime last && started - new DateTimeOffset(last) < _settle)
             {
                 throw new SimulatorException(
@@ -203,6 +220,7 @@ internal static class AskBench
                 gpu = await GpuAsync(cancellationToken),
                 agent = Summary(agent.Graded, prices),
                 baseline = withoutTools is null ? null : Summary(withoutTools.Graded, prices),
+                replayMismatches,
                 data = new { frozen = before == after, before, after },
                 answers = questions.Questions.Select((question, index) => new
                 {
@@ -217,7 +235,7 @@ internal static class AskBench
                     baseline = withoutTools is null ? null : Answer(withoutTools.Graded[index]),
                 }),
             },
-            pass: before == after && (!requireCorrect || agent.Graded.All(answer => answer.Verdict.Correct && answer.Reply.ToolCalls.All(call => call.Ok))),
+            pass: before == after && (replayMismatches is null || (replayMismatches.Count == 0 && agent.Graded.All(answer => answer.Verdict.Correct && answer.Reply.ToolCalls.All(call => call.Ok)))),
             cancellationToken);
     }
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using FieldTrack.Api.Ask;
 using FieldTrack.Simulator;
@@ -43,6 +44,7 @@ public sealed class AskReplayTests(FieldTrackFixture fixture) : IntegrationTest(
         agent.GetProperty("accuracy").GetProperty("questions").GetInt32().ShouldBe(AskRecording.Load(CommittedRecording).Questions.Count);
         agent.GetProperty("toolCalls").GetProperty("validity").GetDouble().ShouldBe(1);
         results.GetProperty("baseline").ValueKind.ShouldBe(JsonValueKind.Null);
+        results.GetProperty("replayMismatches").GetArrayLength().ShouldBe(0);
     }
 
     [Fact]
@@ -62,6 +64,25 @@ public sealed class AskReplayTests(FieldTrackFixture fixture) : IntegrationTest(
             .Single(answer => answer.GetProperty("id").GetString() == question).GetProperty("agent");
         answer.GetProperty("correct").GetBoolean().ShouldBeFalse();
         answer.GetProperty("answer").GetString()!.ShouldStartWith($"Replay mismatch: {question}: the tool results");
+        // The result file says why, for whoever reads the CI artifact.
+        JsonElement.Parse(outcome.Json).GetProperty("results").GetProperty("replayMismatches").EnumerateArray().ShouldHaveSingleItem()
+            .GetString()!.ShouldStartWith($"{question}: the tool results");
+    }
+
+    [Theory]
+    [InlineData("""{ "model": "replay", "messages": [{ "role": "system", "content": "You are Ask FieldTrack." }] }""")]
+    [InlineData("""{ "model": "replay" }""")]
+    public async Task A_model_request_without_a_question_is_a_replay_mismatch_not_a_server_error(string request)
+    {
+        await using var model = await AskModelEndpoint.ReplayAsync(
+            new Uri($"http://127.0.0.1:{FreePort()}"), AskQuestionFile.Load(QuestionFile).Questions, AskRecording.Load(CommittedRecording), CancellationToken);
+        using var http = new HttpClient { BaseAddress = model.Address };
+
+        using var response = await http.PostAsync("v1/chat/completions", new StringContent(request, Encoding.UTF8, "application/json"), CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("Replay mismatch: a request with no question");
+        model.Mismatches.ShouldHaveSingleItem().ShouldStartWith("a request with no question");
     }
 
     [Fact]
