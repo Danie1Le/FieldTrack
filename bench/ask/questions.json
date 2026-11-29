@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "questions": [
     {
       "id": "assets-in-use",
@@ -48,7 +48,7 @@
       "category": "time-ranges",
       "question": "How many Alerts did Generator 1 raise in the last 24 hours?",
       "answer": { "kind": "number" },
-      "sql": "SELECT count(*) FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE a.name = 'Generator 1' AND al.raised_at >= now() - interval '24 hours'"
+      "sql": "SELECT count(*) FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE a.name = 'Generator 1' AND al.raised_at >= @as_of - interval '24 hours' AND al.raised_at <= @as_of"
     },
     {
       "id": "truck-1-alerts-24h",
@@ -56,7 +56,7 @@
       "question": "And Haul truck 1?",
       "followUpTo": "generator-alerts-24h",
       "answer": { "kind": "number" },
-      "sql": "SELECT count(*) FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE a.name = 'Haul truck 1' AND al.raised_at >= now() - interval '24 hours'"
+      "sql": "SELECT count(*) FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE a.name = 'Haul truck 1' AND al.raised_at >= @as_of - interval '24 hours' AND al.raised_at <= @as_of"
     },
     {
       "id": "generator-latest-fuel",
@@ -66,18 +66,18 @@
       "sql": "SELECT r.fuel_pct FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Generator 1' ORDER BY r.device_time DESC LIMIT 1"
     },
     {
-      "id": "offline-assets",
-      "category": "offline",
-      "question": "Which Assets are offline, with no Reading received for over 2 minutes?",
+      "id": "silent-assets",
+      "category": "silence",
+      "question": "Which Assets' latest Reading was received more than 2 minutes ago?",
       "answer": { "kind": "names" },
-      "sql": "SELECT a.name FROM assets a WHERE NOT a.archived AND (SELECT max(r.received_time) FROM readings r WHERE r.asset_id = a.id) < now() - interval '120 seconds'"
+      "sql": "SELECT a.name FROM assets a WHERE NOT a.archived AND (SELECT max(r.received_time) FROM readings r WHERE r.asset_id = a.id) < @as_of - interval '120 seconds'"
     },
     {
       "id": "truck-1-hottest-yesterday",
       "category": "extremes",
       "question": "What was the highest engine temperature, in °C, that Haul truck 1 reported yesterday (UTC)?",
       "answer": { "kind": "number", "tolerance": 0.5 },
-      "sql": "SELECT max(r.engine_temp_c) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.device_time >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '1 day' AND r.device_time < date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+      "sql": "SELECT max(r.engine_temp_c) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '1 day' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
     }
   ]
 }

@@ -35,6 +35,14 @@ public sealed class AskQuestionsTests
         ]);
     }
 
+    [Fact]
+    public void The_hash_is_the_same_for_LF_and_CRLF_line_endings_so_a_Windows_and_a_Linux_checkout_agree()
+    {
+        const string json = "{ \"version\": 1, \"questions\": [\n  { \"id\": \"a\", \"category\": \"c\", \"question\": \"q\", \"answer\": { \"kind\": \"number\" }, \"sql\": \"SELECT 1\" }\n] }\n";
+
+        Parse(json.Replace("\n", "\r\n", StringComparison.Ordinal)).Sha256.ShouldBe(Parse(json).Sha256);
+    }
+
     [Theory]
     [InlineData("""{ "version": 1, "questions": [ { "id": "a", "category": "c", "question": "q", "answer": { "kind": "number" }, "sql": "SELECT 1", "followUpTo": "b" } ] }""")]
     [InlineData("""{ "version": 1, "questions": [ { "id": "a", "category": "c", "question": "q", "answer": { "kind": "number" }, "sql": "SELECT 1" }, { "id": "a", "category": "c", "question": "q", "answer": { "kind": "number" }, "sql": "SELECT 1" } ] }""")]
@@ -44,6 +52,18 @@ public sealed class AskQuestionsTests
     [InlineData("""{ "version": 0, "questions": [ { "id": "a", "category": "c", "question": "q", "answer": { "kind": "number" }, "sql": "SELECT 1" } ] }""")]
     public void A_follow_up_of_no_earlier_question_a_repeated_id_an_unknown_kind_or_a_missing_field_is_refused(string json) =>
         Should.Throw<SimulatorException>(() => Parse(json));
+
+    [Theory]
+    [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= now() - interval '24 hours'")]
+    [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= CURRENT_DATE")]
+    [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= 'yesterday'::timestamptz")]
+    public void SQL_that_reads_the_clock_instead_of_as_of_is_refused(string sql)
+    {
+        var json = $$"""{ "version": 1, "questions": [ { "id": "a", "category": "c", "question": "q", "answer": { "kind": "number" }, "sql": "{{sql}}" } ] }""";
+
+        Should.Throw<SimulatorException>(() => Parse(json)).Message.ShouldContain("@as_of");
+        Parse(json.Replace(sql, "SELECT count(*) FROM alerts WHERE raised_at >= @as_of - interval '24 hours'", StringComparison.Ordinal)).Questions.Count.ShouldBe(1);
+    }
 
     private static AskQuestionFile Parse(string json) => AskQuestionFile.Parse(Encoding.UTF8.GetBytes(json));
 }
