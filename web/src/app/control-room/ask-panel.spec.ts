@@ -154,6 +154,7 @@ describe('AskPanel', () => {
       [504, 'ran out of time'],
       [429, 'too many questions this minute'],
       [502, 'model or its tools cannot be reached'],
+      [404, 'turned off'],
       [500, 'could not be answered'],
     ])('says in plain words why a question got no answer (%i), and gives the question back', async (code, words) => {
       await ask('Which Assets are offline?');
@@ -164,6 +165,38 @@ describe('AskPanel', () => {
       expect(page().querySelectorAll('.message')).toHaveLength(0);
       expect(page().querySelector<HTMLTextAreaElement>('#ask-question')!.value).toBe('Which Assets are offline?');
       expect(working()).toBe('');
+    });
+
+    it('shows the validation message of a refused question (400)', async () => {
+      await ask('Which Assets are offline?');
+      api.expectOne('/api/ask').flush({ errors: { Messages: ["The conversation must end with the user's question."] } }, { status: 400, statusText: 'Bad Request' });
+      await settle();
+
+      expect(text('[role="alert"]')).toBe("The conversation must end with the user's question.");
+    });
+
+    it('keeps a follow-up typed while waiting when the question fails', async () => {
+      await ask('Which Assets are offline?');
+      const field = page().querySelector<HTMLTextAreaElement>('#ask-question')!;
+      field.value = 'And Alerts?';
+      field.dispatchEvent(new Event('input'));
+
+      api.expectOne('/api/ask').flush(null, { status: 500, statusText: 'Error' });
+      await settle();
+
+      expect(field.value).toBe('And Alerts?');
+    });
+
+    it('does not keep an empty answer: says so, and the next question carries no empty message', async () => {
+      await ask('Which Assets are offline?');
+      await answer({ answer: '  ', toolCalls: [] });
+
+      expect(text('[role="alert"]')).toContain('no answer');
+      expect(page().querySelectorAll('.message')).toHaveLength(0);
+
+      await ask('Which Assets are offline, please?');
+      const sent = await answer({ answer: 'T-102 is offline.', toolCalls: [] });
+      expect(sent).toEqual({ messages: [{ role: 'User', content: 'Which Assets are offline, please?' }] });
     });
 
     it('closes on Escape and gives focus back to Ask, keeping the conversation', async () => {

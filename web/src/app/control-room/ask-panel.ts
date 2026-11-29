@@ -97,15 +97,26 @@ export class AskPanel {
       // The newest messages within the API's limits, so a long conversation can still go on.
       const conversation = asked.slice(-maxMessages).map(({ role, content }) => ({ role, content: content.slice(0, maxLength) }));
       const reply = await firstValueFrom(this.http.post<{ answer: string; toolCalls: ToolCall[] }>('/api/ask', { messages: conversation }));
-      this.messages.update((held) => [...held, { role: 'Assistant', content: reply.answer, toolCalls: reply.toolCalls }]);
+      // An empty answer (the model only reasoned) must never join the conversation: the API refuses empty messages.
+      if (!reply.answer.trim()) {
+        this.giveBack(before, question, 'The agent gave no answer. Try rephrasing the question.');
+      } else {
+        this.messages.update((held) => [...held, { role: 'Assistant', content: reply.answer, toolCalls: reply.toolCalls }]);
+      }
     } catch (error) {
-      // Take the question back into the field, so asking again is one keypress.
-      this.messages.set(before);
-      this.draft.set(question);
-      this.failure.set(failureOf(error));
+      this.giveBack(before, question, failureOf(error));
     } finally {
       this.working.set(false);
     }
+  }
+
+  /** Drops the unanswered question and takes it back into the field (unless the user has typed something new), so asking again is one keypress. */
+  private giveBack(before: Message[], question: string, why: string): void {
+    this.messages.set(before);
+    if (!this.draft().trim()) {
+      this.draft.set(question);
+    }
+    this.failure.set(why);
   }
 
   private async loadStatus(): Promise<void> {
