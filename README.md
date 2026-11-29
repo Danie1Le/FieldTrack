@@ -88,6 +88,7 @@ Needs Docker (Docker Desktop on Windows or macOS) and, for the simulator, the .N
    FIELDTRACK_DEMO_PASSWORD=<a password>
    # Optional Ask FieldTrack: a model behind an OpenAI-compatible API. Ollama on this machine, for example
    # (`ollama pull qwen3:8b`); Ask also needs demo mode, because its tools read the API as the Demo Operator.
+   # On Linux, Ollama must listen beyond loopback (e.g. OLLAMA_HOST=0.0.0.0) for containers to reach it through host.docker.internal.
    FIELDTRACK_ASK_ENDPOINT=http://host.docker.internal:11434/v1
    FIELDTRACK_ASK_MODEL=qwen3:8b
    ```
