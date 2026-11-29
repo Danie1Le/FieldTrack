@@ -30,10 +30,17 @@ public sealed record AskMessage([Required] AskRole? Role, [Required, MaxLength(A
     public const int MaxLength = 4000;
 }
 
-/// <summary>The agent's answer and the tool calls it made to reach it.</summary>
+/// <summary>The agent's answer, the tool calls it made to reach it, and what the model spent on it.</summary>
 /// <param name="Answer">The answer, as plain text.</param>
 /// <param name="ToolCalls">Every tool call, in the order the agent made them.</param>
-public sealed record AskResponse(string Answer, IReadOnlyList<ToolCallResponse> ToolCalls);
+/// <param name="Model">The model that answered, as its provider names it; null when the provider does not say.</param>
+/// <param name="Usage">Tokens over every model request of the answer, so <c>bench ask</c> can report the cost of an answer; null when the provider reports none.</param>
+public sealed record AskResponse(string Answer, IReadOnlyList<ToolCallResponse> ToolCalls, string? Model, AskUsage? Usage);
+
+/// <summary>The tokens one answer took, summed over the agent loop's model requests.</summary>
+/// <param name="PromptTokens">Tokens sent to the model: prompts, conversation and tool results.</param>
+/// <param name="CompletionTokens">Tokens the model generated, thinking and tool calls included.</param>
+public sealed record AskUsage(long? PromptTokens, long? CompletionTokens);
 
 /// <summary>One tool call of the agent.</summary>
 /// <param name="Name">The MCP tool.</param>

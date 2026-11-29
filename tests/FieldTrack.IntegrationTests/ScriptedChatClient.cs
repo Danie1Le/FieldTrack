@@ -5,10 +5,20 @@ namespace FieldTrack.IntegrationTests;
 
 /// <summary>
 /// A chat client that answers from a script instead of a model (spec #182, seam 2), so tests drive the Ask agent loop
-/// with no model running. It records every request the agent sends.
+/// with no model running. It records every request the agent sends, and reports <see cref="PromptTokens"/> and
+/// <see cref="CompletionTokens"/> as the usage of every reply, from the model <see cref="ModelId"/>.
 /// </summary>
 internal sealed class ScriptedChatClient(Func<IReadOnlyList<ChatMessage>, CancellationToken, Task<ChatMessage>> reply) : IChatClient
 {
+    /// <summary>The model every reply says it came from.</summary>
+    public const string ModelId = "scripted-model";
+
+    /// <summary>Prompt tokens each reply reports.</summary>
+    public const long PromptTokens = 100;
+
+    /// <summary>Completion tokens each reply reports.</summary>
+    public const long CompletionTokens = 7;
+
     /// <summary>The messages and options of every request, in order.</summary>
     public ConcurrentQueue<(IReadOnlyList<ChatMessage> Messages, ChatOptions? Options)> Requests { get; } = new();
 
@@ -32,7 +42,11 @@ internal sealed class ScriptedChatClient(Func<IReadOnlyList<ChatMessage>, Cancel
     {
         var sent = messages.ToList();
         Requests.Enqueue((sent, options));
-        return new ChatResponse(await reply(sent, cancellationToken));
+        return new ChatResponse(await reply(sent, cancellationToken))
+        {
+            ModelId = ModelId,
+            Usage = new UsageDetails { InputTokenCount = PromptTokens, OutputTokenCount = CompletionTokens },
+        };
     }
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
