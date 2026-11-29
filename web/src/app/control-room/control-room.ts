@@ -3,6 +3,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth';
 import { AlertFeed, activeAlerts } from './alert-feed';
+import { AskPanel } from './ask-panel';
 import { breachedSensors, groupByStatus, lastSeen, onMap } from './asset-status';
 import { FleetMap } from './fleet-map';
 import { LiveAsset } from './live';
@@ -11,10 +12,13 @@ import { LiveFleet } from './live-fleet';
 /** Below this width the three columns become tabs (Dashboard UX, #20); matches the media query in control-room.css. */
 const narrow = '(max-width: 1000px)';
 
-/** The Control room: Assets grouped by Asset Status, the live map and the Alert feed (Dashboard UX prototype, variant B). */
+/**
+ * The Control room: Assets grouped by Asset Status, the live map and the Alert feed (Dashboard UX prototype, variant B),
+ * with the Ask panel when Ask is on.
+ */
 @Component({
   selector: 'app-control-room',
-  imports: [AlertFeed, DecimalPipe, FleetMap, RouterLink],
+  imports: [AlertFeed, AskPanel, DecimalPipe, FleetMap, RouterLink],
   providers: [LiveFleet],
   templateUrl: './control-room.html',
   styleUrl: './control-room.css',

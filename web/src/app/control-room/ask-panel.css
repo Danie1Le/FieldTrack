@@ -1,0 +1,165 @@
+/* The Ask button sits in the Control room's header bar with the other buttons. */
+:host {
+  display: contents;
+}
+
+/* A side panel over the right of the Control room; the dashboard stays usable beside it. */
+section {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  bottom: 12px;
+  width: min(420px, calc(100vw - 32px));
+  /* Above Leaflet's map controls (z-index 1000). */
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .2);
+  font-size: 14px;
+}
+
+header {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+header .muted {
+  font-size: 13px;
+}
+
+header .btn {
+  margin-left: auto;
+}
+
+/* column-reverse keeps the scroll at the newest message as answers arrive, with no script. */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.scroll > ol {
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.message {
+  display: grid;
+  gap: 6px;
+  max-width: 92%;
+  overflow-wrap: anywhere;
+}
+
+.message p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.message.user {
+  justify-self: end;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.empty {
+  font-size: 13px;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.calls {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.calls > li {
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+}
+
+.calls > li.failed {
+  border-left-color: var(--alert);
+}
+
+.line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+code {
+  font-family: var(--font-data);
+  font-weight: 600;
+}
+
+pre {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+
+.working {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.error {
+  margin: 0;
+  color: var(--alert);
+}
+
+section > .error {
+  padding: 0 12px;
+}
+
+form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  align-items: end;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+label {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 16px, so focusing it does not zoom the page on iOS. */
+textarea {
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 7px;
+  resize: vertical;
+}
