@@ -219,7 +219,8 @@ export FIELDTRACK_ADMIN_EMAIL=... FIELDTRACK_ADMIN_PASSWORD=...
 sim() { dotnet run --project src/FieldTrack.Simulator -c Release -- "$@"; }
 sim bench seed-history --fleet src/FieldTrack.Simulator/fleets/demo.json --compose-project fieldtrack
 sim demo --fleet src/FieldTrack.Simulator/fleets/demo.json --scenario src/FieldTrack.Simulator/fleets/demo-scenario.json --rate 5 --duration 300
-# demo stops publishing after 300 s; wait over two more minutes so the Offline rule and Asset Status settle.
+# demo stops publishing after 300 s; wait 2.5 more minutes so the Offline rule and Asset Status settle
+# (bench ask refuses to start while a Reading was received in the last 150 s).
 sim bench ask --compose-project fieldtrack
 ```
 

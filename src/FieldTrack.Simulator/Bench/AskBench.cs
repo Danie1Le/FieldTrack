@@ -24,6 +24,9 @@ internal static class AskBench
 
     private const string DefaultOllama = "http://localhost:11434";
 
+    // Longer than the 2 minutes of the question file's silence question, with a margin.
+    private static readonly TimeSpan _settle = TimeSpan.FromSeconds(150);
+
     /// <summary>The command line: signs in as the Admin at <paramref name="api"/> and runs the question file through its <c>POST /ask</c>.</summary>
     /// <exception cref="SimulatorException">An option is unusable, or Ask cannot answer.</exception>
     public static async Task<BenchOutcome> RunAsync(BenchTarget target, Options options, Uri api, CancellationToken cancellationToken)
@@ -63,6 +66,17 @@ internal static class AskBench
         var started = DateTimeOffset.UtcNow;
         var dataSource = target.Database.DataSource;
         var before = await DataStateAsync(dataSource, cancellationToken);
+        await using (var newest = dataSource.CreateCommand("SELECT max(received_time) FROM readings"))
+        {
+            // Truths are taken at the start but the agent reads the clock as it answers, so an Asset whose silence crosses the
+            // 2 minutes of the silence question mid-run would be graded against a stale truth.
+            if (await newest.ExecuteScalarAsync(cancellationToken) is DateTime last && started - new DateTimeOffset(last) < _settle)
+            {
+                throw new SimulatorException(
+                    $"A Reading was received {(started - new DateTimeOffset(last)).TotalSeconds:0} s ago; the stack is not frozen yet. Wait until nothing has been received for {_settle.TotalSeconds:0} s.");
+            }
+        }
+
         var conversations = new Dictionary<string, List<AskTurn>>();
         var graded = new List<GradedAnswer>();
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using FieldTrack.Api.Ask;
+using FieldTrack.Simulator;
 using FieldTrack.Simulator.Bench;
 using Microsoft.Extensions.AI;
 using Npgsql;
@@ -122,6 +123,36 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
         var truths = result.GetProperty("results").GetProperty("answers").EnumerateArray()
             .Select(answer => double.Parse(answer.GetProperty("truth")[0].GetString()!, CultureInfo.InvariantCulture)).ToList();
         truths.ShouldAllBe(truth => Math.Abs(truth - (asOf.ToUnixTimeMilliseconds() / 1000.0)) < 0.001);
+    }
+
+    [Fact]
+    public async Task A_run_refuses_to_start_while_Readings_were_received_in_the_last_150_seconds()
+    {
+        var model = Replying(Answer("ANSWER: 1"));
+        await using var stack = AskHosts.Start(Fixture, model);
+        using var admin = await AdminClientAsync(stack.Api);
+        var asset = await CreateAsync(admin, "/assets", new { name = "Generator 1", type = "Generator" });
+        var device = await CreateAsync(admin, "/devices", new { serialNumber = "GEN-1" });
+        await using (var insert = _dataSource.CreateCommand("""
+            INSERT INTO readings (device_id, boot, seq, asset_id, device_time, received_time, location)
+            VALUES (@device, 1, 0, @asset, now() - interval '100 seconds', now() - interval '100 seconds', ST_SetSRID(ST_MakePoint(0, 0), 4326)::geography)
+            """))
+        {
+            insert.Parameters.AddWithValue("device", Guid.Parse(device));
+            insert.Parameters.AddWithValue("asset", Guid.Parse(asset));
+            await insert.ExecuteNonQueryAsync(CancellationToken);
+        }
+
+        var questions = Questions("""
+            { "id": "count", "category": "counts", "question": "How many Assets are in use?", "answer": { "kind": "number" }, "sql": "SELECT count(*) FROM assets" }
+            """);
+
+        var answerer = await AnswererAsync(admin);
+
+        var refusal = await Should.ThrowAsync<SimulatorException>(
+            () => AskBench.RunAsync(Target, questions, answerer, new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken));
+        refusal.Message.ShouldContain("not frozen");
+        model.Requests.ShouldBeEmpty();
     }
 
     private static Task<AskAnswerer> AnswererAsync(HttpClient admin) => new AskEndpoint(admin, _ => Task.CompletedTask).AnswererAsync(CancellationToken);
