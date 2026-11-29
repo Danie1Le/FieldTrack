@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace FieldTrack.Mcp;
 
@@ -32,6 +33,20 @@ internal sealed class Program
             .WithTools<AssetTools>();
 
         var app = builder.Build();
+
+        // DNS rebinding: AllowedHosts (appsettings.json) refuses foreign Host names, and a browser always sends Origin,
+        // which the MCP transport spec says to validate. The Ask endpoint and MCP clients send none.
+        // shortcut: refuses every Origin rather than checking an allowlist; add one when a browser-based client needs it.
+        app.Use((context, next) =>
+        {
+            if (!context.Request.Headers.ContainsKey(HeaderNames.Origin))
+            {
+                return next(context);
+            }
+
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        });
         app.MapMcp("/mcp");
         app.Run();
     }

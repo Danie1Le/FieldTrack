@@ -31,7 +31,8 @@ internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTr
     {
         using var http = clients.CreateClient(HttpClientName);
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await AccessTokenAsync(http, cancellationToken));
+        var used = await AccessTokenAsync(http, cancellationToken);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", used.AccessToken);
         using var response = await http.SendAsync(request, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
@@ -40,8 +41,9 @@ internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTr
 
         if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
-            // The API refused a token it issued (a new signing key, a reset Demo Operator): sign in afresh on the next call.
-            _tokens = null;
+            // The API refused a token it issued (a new signing key, a reset Demo Operator): sign in afresh on the next call,
+            // unless a concurrent call has already replaced the tokens this request used.
+            Interlocked.CompareExchange(ref _tokens, null, used);
         }
 
         response.EnsureSuccessStatusCode();
@@ -51,22 +53,24 @@ internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTr
     /// <inheritdoc />
     public void Dispose() => _tokensLock.Dispose();
 
-    private async Task<string> AccessTokenAsync(HttpClient http, CancellationToken cancellationToken)
+    private async Task<Tokens> AccessTokenAsync(HttpClient http, CancellationToken cancellationToken)
     {
         // One sign-in or refresh at a time: a refresh token is single-use (ADR 0002).
         await _tokensLock.WaitAsync(cancellationToken);
         try
         {
-            if (_tokens is null)
+            var tokens = Volatile.Read(ref _tokens);
+            if (tokens is null)
             {
-                _tokens = await SignInAsync(http, cancellationToken);
+                tokens = await SignInAsync(http, cancellationToken);
             }
-            else if (_tokens.AccessTokenExpiresAt - RefreshBefore <= time.GetUtcNow())
+            else if (tokens.AccessTokenExpiresAt - RefreshBefore <= time.GetUtcNow())
             {
-                _tokens = await RefreshAsync(http, _tokens.RefreshToken, cancellationToken) ?? await SignInAsync(http, cancellationToken);
+                tokens = await RefreshAsync(http, tokens.RefreshToken, cancellationToken) ?? await SignInAsync(http, cancellationToken);
             }
 
-            return _tokens.AccessToken;
+            Volatile.Write(ref _tokens, tokens);
+            return tokens;
         }
         finally
         {
