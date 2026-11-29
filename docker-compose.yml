@@ -80,6 +80,17 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       # The default 60 s would leave the dashboard empty for a minute after every start.
       OTEL_METRIC_EXPORT_INTERVAL: "5000"
+      # Ask FieldTrack (spec #182), off unless a model is set. Any OpenAI-compatible chat API works: Ollama on the host
+      # is FIELDTRACK_ASK_ENDPOINT=http://host.docker.internal:11434/v1 with FIELDTRACK_ASK_MODEL=qwen3:8b (no key);
+      # Azure OpenAI is https://<resource>.openai.azure.com/openai/v1/, the deployment name and its key.
+      Ask__Endpoint: ${FIELDTRACK_ASK_ENDPOINT:-}
+      Ask__Model: ${FIELDTRACK_ASK_MODEL:-}
+      Ask__ApiKey: ${FIELDTRACK_ASK_API_KEY:-}
+      # The agent's tools. The MCP server accepts only Host names in its AllowedHosts, which list "mcp".
+      Ask__McpEndpoint: http://mcp:8080/mcp
+    extra_hosts:
+      # Docker Desktop resolves host.docker.internal itself; Linux engines need this to reach Ollama on the host.
+      - "host.docker.internal:host-gateway"
     ports:
       # Loopback only: Development serves the developer exception page over plain HTTP.
       - "127.0.0.1:8080:8080"
