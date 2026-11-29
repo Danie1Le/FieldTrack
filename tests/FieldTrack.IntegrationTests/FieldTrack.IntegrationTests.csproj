@@ -35,5 +35,8 @@
     <None Include="..\..\web\Dockerfile" Link="web\Dockerfile" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\nginx.conf.template" Link="web\nginx.conf.template" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- AskReplayTests replays the committed bench ask recording on the demo fleet. -->
+    <None Include="..\..\bench\ask\*.json" LinkBase="bench-ask" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\FieldTrack.Simulator\fleets\**" LinkBase="fleets" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

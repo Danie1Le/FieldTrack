@@ -42,7 +42,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
             { "id": "first", "category": "lists", "question": "Which Asset comes first by name?", "answer": { "kind": "exact" }, "sql": "SELECT min(name) FROM assets" }
             """);
 
-        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), baseline: null, new AskPrices(1, 2), ollama: null, TextWriter.Null, CancellationToken);
+        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), baseline: null, new AskPrices(1, 2), ollama: null, replayMismatches: null, TextWriter.Null, CancellationToken);
 
         var result = JsonElement.Parse(outcome.Json);
         result.GetProperty("bench").GetString().ShouldBe("ask");
@@ -100,7 +100,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
 
         var outcome = await AskBench.RunAsync(
             Target, questions, await endpoint.AnswererAsync(tools: true, CancellationToken), await endpoint.AnswererAsync(tools: false, CancellationToken),
-            new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken);
+            new AskPrices(0, 0), ollama: null, replayMismatches: null, TextWriter.Null, CancellationToken);
 
         var result = JsonElement.Parse(outcome.Json);
         Compact(result.GetProperty("parameters").GetProperty("baseline")).ShouldBe("""{"id":"no-tools","settings":{"enabled":true,"maxToolCalls":10,"timeLimitSeconds":120}}""");
@@ -138,7 +138,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
             { "id": "count", "category": "counts", "question": "How many Assets are in use?", "answer": { "kind": "number" }, "sql": "SELECT count(*) FROM assets" }
             """);
 
-        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), baseline: null, new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken);
+        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), baseline: null, new AskPrices(0, 0), ollama: null, replayMismatches: null, TextWriter.Null, CancellationToken);
 
         outcome.Pass.ShouldBeFalse();
         var data = JsonElement.Parse(outcome.Json).GetProperty("results").GetProperty("data");
@@ -157,7 +157,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
             { "id": "second", "category": "time", "question": "And now?", "answer": { "kind": "number" }, "sql": "SELECT extract(epoch FROM @as_of)" }
             """);
 
-        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), baseline: null, new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken);
+        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), baseline: null, new AskPrices(0, 0), ollama: null, replayMismatches: null, TextWriter.Null, CancellationToken);
 
         var result = JsonElement.Parse(outcome.Json);
         var asOf = result.GetProperty("parameters").GetProperty("asOf").GetDateTimeOffset();
@@ -191,7 +191,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
         var answerer = await AnswererAsync(admin);
 
         var refusal = await Should.ThrowAsync<SimulatorException>(
-            () => AskBench.RunAsync(Target, questions, answerer, baseline: null, new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken));
+            () => AskBench.RunAsync(Target, questions, answerer, baseline: null, new AskPrices(0, 0), ollama: null, replayMismatches: null, TextWriter.Null, CancellationToken));
         refusal.Message.ShouldContain("not frozen");
         model.Requests.ShouldBeEmpty();
     }
