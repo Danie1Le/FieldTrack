@@ -11,9 +11,12 @@ internal sealed class AlertTools(FieldTrackApi api)
     // The most Alerts the API's list returns, newest first (AlertsController).
     private const int ApiMaxAlerts = 500;
 
+    // How many Alerts a result lists; count says how many matched, so a count question never needs the list.
+    private const int MaxListed = 50;
+
     /// <summary>Lists Alerts, Active and Resolved, filtered by status, Asset, Alert Rule and time raised.</summary>
     [McpServerTool(Name = "list_alerts", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Lists Alerts, newest first by raisedAt: id, alertRuleId, assetId, severity (Warning or Critical), status (Open, Acknowledged or Resolved), message, raisedAt and, once Resolved, resolvedAt. raisedAt is the Device time of the Reading that raised it; an Offline Alert's is when the silence was noticed. Times are ISO 8601 UTC. Every argument is an optional filter; give from and to together. A call that could match more than 500 Alerts is refused: narrow it by assetId, status or a shorter range.")]
+    [Description("Lists Alerts as {count, alerts}: count is how many Alerts match, alerts the newest 50 of them (all, if 50 or fewer), newest first by raisedAt: id, alertRuleId, assetId, severity (Warning or Critical), status (Open, Acknowledged or Resolved), message, raisedAt and, once Resolved, resolvedAt. raisedAt is the Device time of the Reading that raised it; an Offline Alert's is when the silence was noticed. Times are ISO 8601 UTC. Every argument is an optional filter; give from and to together. The API lists only the newest 500 Alerts; a call that needs older ones is refused: give assetId, status Active or Resolved, or a from within the newest 500.")]
     public async Task<string> ListAlertsAsync(
         [Description("Active (Open or Acknowledged: still needs attention), Open (Active and not Acknowledged), Acknowledged or Resolved; leave out for every Alert.")] string? status = null,
         [Description("Only this Asset's Alerts: an id from list_assets.")] Guid? assetId = null,
@@ -65,13 +68,16 @@ internal sealed class AlertTools(FieldTrackApi api)
         // The API returns only its newest Alerts; when it returns that many, older ones this call asks for may be cut off.
         if (alerts.Count >= ApiMaxAlerts && (from is null || alerts[^1].RaisedAt >= from))
         {
-            throw new McpException($"More than {ApiMaxAlerts} Alerts match; narrow the list by assetId, status or a shorter from and to.");
+            throw new McpException(
+                $"The API lists only the newest {ApiMaxAlerts} Alerts{(assetId is null ? "" : " of this Asset")}, back to {alerts[^1].RaisedAt:O}; this call needs older ones, so its count is unknown. "
+                + "Give assetId, or status Active or Resolved, or a from after that time.");
         }
 
-        return ToolJson.Serialize(alerts.Where(alert =>
+        var matching = alerts.Where(alert =>
             (status is not ("Open" or "Acknowledged") || alert.Status == status)
             && (alertRuleId is null || alert.AlertRuleId == alertRuleId)
-            && (from is null || (alert.RaisedAt >= from && alert.RaisedAt < to))));
+            && (from is null || (alert.RaisedAt >= from && alert.RaisedAt < to))).ToList();
+        return ToolJson.Serialize(new AlertList(matching.Count, matching.Take(MaxListed)));
     }
 
     /// <summary>Lists the Alert Rules.</summary>
@@ -101,6 +107,9 @@ internal sealed class AlertTools(FieldTrackApi api)
         double? Threshold,
         Guid? GeofenceId,
         int? OfflineSeconds);
+
+    // Count is nullable so a 0 is written.
+    private sealed record AlertList(int? Count, IEnumerable<Alert> Alerts);
 
     private sealed record Geofence(Guid Id, string Name, string Kind);
 

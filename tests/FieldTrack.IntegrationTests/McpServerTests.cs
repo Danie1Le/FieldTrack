@@ -190,7 +190,7 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
         await using var client = await ConnectAsync(mcp);
 
         async Task<Guid[]> AlertsAsync(Dictionary<string, object?> arguments) =>
-            [.. JsonDocument.Parse(await CallAsync(client, "list_alerts", arguments)).RootElement.EnumerateArray().Select(alert => alert.GetProperty("id").GetGuid())];
+            [.. JsonDocument.Parse(await CallAsync(client, "list_alerts", arguments)).RootElement.GetProperty("alerts").EnumerateArray().Select(alert => alert.GetProperty("id").GetGuid())];
 
         (await AlertsAsync(new())).ShouldBe([offline, open, acknowledged, resolved]);
         (await AlertsAsync(new() { ["status"] = "Active" })).ShouldBe([offline, open, acknowledged]);
@@ -201,23 +201,8 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
         // From inclusive, to exclusive, like Readings.
         (await AlertsAsync(new() { ["from"] = Iso(t.AddHours(-2)), ["to"] = Iso(t.AddMinutes(-30)) })).ShouldBe([open, acknowledged]);
         (await CallAsync(client, "list_alerts", new() { ["alertRuleId"] = overheat, ["status"] = "Open" })).ShouldBe($$"""
-            [{"id":"{{open}}","alertRuleId":"{{overheat}}","assetId":"{{truck}}","severity":"Critical","status":"Open","message":"Engine temp 108.4 °C, above 105 (clears below 100)","raisedAt":"{{Iso(t.AddHours(-1))}}"}]
+            {"count":1,"alerts":[{"id":"{{open}}","alertRuleId":"{{overheat}}","assetId":"{{truck}}","severity":"Critical","status":"Open","message":"Engine temp 108.4 °C, above 105 (clears below 100)","raisedAt":"{{Iso(t.AddHours(-1))}}"}]}
             """);
-    }
-
-    [Fact]
-    public async Task The_Asset_Status_descriptions_say_an_Alerting_Asset_can_be_silent()
-    {
-        await using var api = DemoApi();
-        await using var mcp = McpServerFor(api);
-        await using var client = await ConnectAsync(mcp);
-
-        var tools = await client.ListToolsAsync(cancellationToken: CancellationToken);
-
-        foreach (var name in new[] { "get_asset", "list_live_assets" })
-        {
-            tools.Single(tool => tool.Name == name).Description.ShouldContain("even if its Device is silent");
-        }
     }
 
     [Fact]
@@ -242,11 +227,35 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
         await using var client = await ConnectAsync(mcp);
 
         var everything = await client.CallToolAsync("list_alerts", cancellationToken: CancellationToken);
-        var lastHour = await CallAsync(client, "list_alerts", new() { ["from"] = Iso(now.AddHours(-1)), ["to"] = Iso(now) });
+        // The 500th Alert returned is about 8.3 h old, so a range from 10 h ago needs Alerts the API did not return.
+        var pastTheOldest = await client.CallToolAsync(
+            "list_alerts", new Dictionary<string, object?> { ["from"] = Iso(now.AddHours(-10)), ["to"] = Iso(now) }, cancellationToken: CancellationToken);
+        var lastHour = JsonDocument.Parse(await CallAsync(client, "list_alerts", new() { ["from"] = Iso(now.AddHours(-1)), ["to"] = Iso(now) })).RootElement;
 
-        everything.IsError.ShouldBe(true);
-        everything.Content.OfType<TextContentBlock>().Single().Text.ShouldContain("More than 500 Alerts match");
-        JsonDocument.Parse(lastHour).RootElement.GetArrayLength().ShouldBe(60);
+        foreach (var refused in new[] { everything, pastTheOldest })
+        {
+            refused.IsError.ShouldBe(true);
+            refused.Content.OfType<TextContentBlock>().Single().Text.ShouldContain("this call needs older ones, so its count is unknown");
+        }
+
+        // The exact count comes with only the newest 50.
+        lastHour.GetProperty("count").GetInt32().ShouldBe(60);
+        lastHour.GetProperty("alerts").GetArrayLength().ShouldBe(50);
+    }
+
+    [Fact]
+    public async Task The_Asset_Status_descriptions_say_an_Alerting_Asset_can_be_silent()
+    {
+        await using var api = DemoApi();
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var tools = await client.ListToolsAsync(cancellationToken: CancellationToken);
+
+        foreach (var name in new[] { "get_asset", "list_live_assets" })
+        {
+            tools.Single(tool => tool.Name == name).Description.ShouldContain("even if its Device is silent");
+        }
     }
 
     [Fact]
