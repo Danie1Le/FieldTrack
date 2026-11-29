@@ -105,8 +105,13 @@ internal static class AskBench
             started,
             new
             {
-                questionsVersion = questions.Version, questionsSha256 = questions.Sha256, questions = questions.Questions.Count, asOf = started,
-                answerer = new { answerer.Id, answerer.Settings }, prices, finalLinePrefix = AskGrader.FinalLinePrefix,
+                questionsVersion = questions.Version,
+                questionsSha256 = questions.Sha256,
+                questions = questions.Questions.Count,
+                asOf = started,
+                answerer = new { answerer.Id, answerer.Settings },
+                prices,
+                finalLinePrefix = AskGrader.FinalLinePrefix,
             },
             Results(graded, prices, models, ollama is null || models.Count != 1 ? null : await OllamaAsync(ollama, models[0], cancellationToken), await GpuAsync(cancellationToken), before, after),
             pass: before == after,
@@ -137,7 +142,9 @@ internal static class AskBench
             // A call is valid when its arguments fit the tool's schema and it returned without error (spec #182).
             toolCalls = new
             {
-                total = calls.Count, valid = calls.Count(call => call.Ok), validity = calls.Count == 0 ? (double?)null : (double)calls.Count(call => call.Ok) / calls.Count,
+                total = calls.Count,
+                valid = calls.Count(call => call.Ok),
+                validity = calls.Count == 0 ? (double?)null : (double)calls.Count(call => call.Ok) / calls.Count,
                 answers = graded.Count(answer => answer.Reply.Answer is not null),
             },
             answerTimeMs = LatencySummary.Of([.. graded.Select(answer => answer.Reply.ElapsedMs)]),
