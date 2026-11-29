@@ -1,5 +1,7 @@
 # FieldTrack
 
+[![CI](https://github.com/Danie1Le/FieldTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Danie1Le/FieldTrack/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Real-time monitoring of field equipment and vehicles. Devices report their position and sensor values over MQTT; the
 platform stores every Reading, evaluates Alert Rules (Geofence exit or enter, sensor thresholds with Hysteresis, Offline
 Devices) inside the same transaction, and pushes Asset Status and Alerts live to a map dashboard.
@@ -194,3 +196,7 @@ dashboard's proxy. The other benches need the local broker and database. The ste
 **API load test (k6).** 50 Operators for 5 minutes against the dashboard API while the simulator runs at demo rate; bar
 p95 < 150 ms and < 0.1% failed. The steps are at the top of [`bench/k6/dashboard.js`](bench/k6/dashboard.js); the stack
 uses `bench/docker-compose.k6.yml` and needs the Demo Operator variables set.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
