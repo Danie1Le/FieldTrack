@@ -1,4 +1,5 @@
 using FieldTrack.Api;
+using FieldTrack.Api.Ask;
 using FieldTrack.Api.Auth;
 using FieldTrack.Api.Health;
 using FieldTrack.Api.Ingest;
@@ -35,6 +36,7 @@ builder.Services.PostConfigure<HealthCheckServiceOptions>(options =>
     }
 });
 builder.Services.AddFieldTrackAuth();
+builder.Services.AddFieldTrackAsk();
 builder.Services.AddHostedService<DatabaseMaintenanceJob>();
 builder.Services.AddOptions<IngestOptions>()
     .BindConfiguration(IngestOptions.SectionName)

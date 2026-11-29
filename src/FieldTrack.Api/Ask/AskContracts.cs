@@ -1,0 +1,48 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+
+namespace FieldTrack.Api.Ask;
+
+/// <summary>Who said a message of an Ask conversation. The system prompt is the API's own, so a client cannot send one.</summary>
+public enum AskRole
+{
+    /// <summary>The signed-in user's question.</summary>
+    User,
+
+    /// <summary>An earlier answer of the agent.</summary>
+    Assistant,
+}
+
+/// <summary>A question with the conversation so far, oldest first; the last message is the question to answer.</summary>
+/// <param name="Messages">The conversation, which lives in the browser tab (spec #182).</param>
+public sealed record AskRequest([Required, MinLength(1), MaxLength(AskRequest.MaxMessages)] AskMessage[]? Messages)
+{
+    /// <summary>The longest conversation accepted.</summary>
+    public const int MaxMessages = 20;
+}
+
+/// <summary>One message of an Ask conversation.</summary>
+/// <param name="Role">Who said it.</param>
+/// <param name="Content">What was said, as plain text.</param>
+public sealed record AskMessage([Required] AskRole? Role, [Required, MaxLength(AskMessage.MaxLength)] string? Content)
+{
+    /// <summary>The longest message accepted, in characters.</summary>
+    public const int MaxLength = 4000;
+}
+
+/// <summary>The agent's answer and the tool calls it made to reach it.</summary>
+/// <param name="Answer">The answer, as plain text.</param>
+/// <param name="ToolCalls">Every tool call, in the order the agent made them.</param>
+public sealed record AskResponse(string Answer, IReadOnlyList<ToolCallResponse> ToolCalls);
+
+/// <summary>One tool call of the agent.</summary>
+/// <param name="Name">The MCP tool.</param>
+/// <param name="Arguments">The arguments the agent passed, as a JSON object.</param>
+/// <param name="Ok">False when the tool refused the call or failed.</param>
+/// <param name="Error">Why the call failed; null when it succeeded.</param>
+/// <param name="DurationMs">How long the call took.</param>
+public sealed record ToolCallResponse(string Name, JsonElement Arguments, bool Ok, string? Error, double DurationMs);
+
+/// <summary>Whether Ask is on, so the dashboard shows its panel only then.</summary>
+/// <param name="Enabled">True when a model is configured.</param>
+public sealed record AskStatusResponse(bool Enabled);
