@@ -42,7 +42,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
 
         var outcome = await AskBench.RunAsync(Target, questions, new AskEndpoint(admin, _ => Task.CompletedTask).AskAsync, new AskPrices(1, 2), ollama: null, TextWriter.Null, CancellationToken);
 
-        var result = JsonDocument.Parse(outcome.Json).RootElement;
+        var result = JsonElement.Parse(outcome.Json);
         result.GetProperty("bench").GetString().ShouldBe("ask");
         outcome.Pass.ShouldBeTrue();
         var results = result.GetProperty("results");
@@ -93,7 +93,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
         var outcome = await AskBench.RunAsync(Target, questions, new AskEndpoint(admin, _ => Task.CompletedTask).AskAsync, new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken);
 
         outcome.Pass.ShouldBeFalse();
-        var data = JsonDocument.Parse(outcome.Json).RootElement.GetProperty("results").GetProperty("data");
+        var data = JsonElement.Parse(outcome.Json).GetProperty("results").GetProperty("data");
         data.GetProperty("frozen").GetBoolean().ShouldBeFalse();
         data.GetProperty("before").GetString()!.ShouldEndWith("Alerts none");
         data.GetProperty("after").GetString()!.ShouldEndWith("Alerts Open 1");

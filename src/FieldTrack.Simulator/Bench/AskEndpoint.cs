@@ -73,7 +73,7 @@ internal sealed class AskEndpoint(HttpClient http, Func<CancellationToken, Task>
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
         try
         {
-            return JsonDocument.Parse(text).RootElement.TryGetProperty("detail", out var detail) ? detail.ToString() : text;
+            return JsonElement.Parse(text).TryGetProperty("detail", out var detail) ? detail.ToString() : text;
         }
         catch (JsonException)
         {
