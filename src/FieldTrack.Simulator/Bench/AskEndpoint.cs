@@ -41,19 +41,23 @@ internal sealed class AskEndpoint(HttpClient http, Func<CancellationToken, Task>
     // The Ask rate limit is a fixed one-minute window per user.
     private static readonly TimeSpan _rateLimitWait = TimeSpan.FromMinutes(1);
 
-    /// <summary>This endpoint as the <c>agent</c> answerer, with the Ask settings <c>GET /ask/status</c> reports.</summary>
-    public async Task<AskAnswerer> AnswererAsync(CancellationToken cancellationToken) =>
-        new("agent", await http.GetFromJsonAsync<JsonElement>("ask/status", _json, cancellationToken), AskAsync);
+    /// <summary>
+    /// This endpoint as the <c>agent</c> answerer, or without <paramref name="tools"/> as the <c>no-tools</c> baseline (the same model, prompt
+    /// and limits with no tools), with the Ask settings <c>GET /ask/status</c> reports.
+    /// </summary>
+    public async Task<AskAnswerer> AnswererAsync(bool tools, CancellationToken cancellationToken) =>
+        new(tools ? "agent" : "no-tools", await http.GetFromJsonAsync<JsonElement>("ask/status", _json, cancellationToken),
+            (conversation, token) => AskAsync(conversation, tools, token));
 
-    /// <summary>Asks the last turn of <paramref name="conversation"/>.</summary>
+    /// <summary>Asks the last turn of <paramref name="conversation"/>, with the agent's tools or with none.</summary>
     /// <exception cref="SimulatorException">Ask is off, refused the conversation, or could not reach the model or its tools.</exception>
-    public async Task<AskReply> AskAsync(IReadOnlyList<AskTurn> conversation, CancellationToken cancellationToken)
+    public async Task<AskReply> AskAsync(IReadOnlyList<AskTurn> conversation, bool tools, CancellationToken cancellationToken)
     {
         var signedInAgain = false;
         while (true)
         {
             var started = Stopwatch.GetTimestamp();
-            using var response = await http.PostAsJsonAsync("ask", new { messages = conversation }, _json, cancellationToken);
+            using var response = await http.PostAsJsonAsync("ask", new { messages = conversation, tools }, _json, cancellationToken);
             var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             switch (response.StatusCode)
             {
