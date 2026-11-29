@@ -15,7 +15,8 @@ public enum AskRole
 
 /// <summary>A question with the conversation so far, oldest first; the last message is the question to answer.</summary>
 /// <param name="Messages">The conversation, which lives in the browser tab (spec #182).</param>
-public sealed record AskRequest([Required, MinLength(1), MaxLength(AskRequest.MaxMessages)] AskMessage[]? Messages)
+/// <param name="Tools">False to ask the model with no tools at all: <c>bench ask</c>'s baseline, which measures what the tools add (#188).</param>
+public sealed record AskRequest([Required, MinLength(1), MaxLength(AskRequest.MaxMessages)] AskMessage[]? Messages, bool Tools = true)
 {
     /// <summary>The longest conversation accepted.</summary>
     public const int MaxMessages = 20;

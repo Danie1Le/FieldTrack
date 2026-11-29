@@ -19,18 +19,19 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
     public const string McpHttpClientName = "FieldTrackMcp";
 
     /// <summary>
-    /// Answers the last message of <paramref name="conversation"/>.
+    /// Answers the last message of <paramref name="conversation"/>; without <paramref name="useTools"/>, with no tools at all and the same
+    /// prompt, so <c>bench ask</c>'s baseline differs from the agent in the tools only (#188).
     /// </summary>
     /// <exception cref="AskStoppedException">A cap was reached, or the model or the tools could not be reached.</exception>
-    public async Task<AskResponse> AskAsync(IReadOnlyList<AskMessage> conversation, CancellationToken cancellationToken)
+    public async Task<AskResponse> AskAsync(IReadOnlyList<AskMessage> conversation, bool useTools, CancellationToken cancellationToken)
     {
         var settings = options.Value;
         using var timeLimit = new CancellationTokenSource(TimeSpan.FromSeconds(settings.TimeLimitSeconds), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
         try
         {
-            await using var mcp = await ConnectAsync(settings, linked.Token);
-            var tools = await mcp.ListToolsAsync(cancellationToken: linked.Token);
+            await using var mcp = useTools ? await ConnectAsync(settings, linked.Token) : null;
+            var tools = mcp is null ? null : await mcp.ListToolsAsync(cancellationToken: linked.Token);
             var loop = new ToolLoop(settings.MaxToolCalls, time);
             // Not disposed: disposing a delegating client disposes the shared model client inside it.
             var agent = new FunctionInvokingChatClient(model)
@@ -44,7 +45,7 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
             ChatResponse response;
             try
             {
-                response = await agent.GetResponseAsync(Prompt(conversation), new ChatOptions { Tools = [.. tools] }, linked.Token);
+                response = await agent.GetResponseAsync(Prompt(conversation), new ChatOptions { Tools = tools is null ? null : [.. tools] }, linked.Token);
             }
             // FunctionInvokingChatClient rethrows a tool's exception after repeated failures.
             catch (Exception exception) when (ReferenceEquals(exception, loop.ToolFailure))

@@ -19,7 +19,7 @@ public sealed class AskController(IOptions<AskOptions> options) : ControllerBase
     [HttpGet("status")]
     public AskStatusResponse Status() => new(options.Value.Enabled, options.Value.MaxToolCalls, options.Value.TimeLimitSeconds);
 
-    /// <summary>Answers the last message of the conversation, with the tool calls the agent made.</summary>
+    /// <summary>Answers the last message of the conversation, with the tool calls the agent made; with <c>tools: false</c>, without tools.</summary>
     /// <response code="400">An empty conversation, one that does not end with the user's question, or an unknown role.</response>
     /// <response code="404">Ask is off: no model is configured.</response>
     /// <response code="422">The agent reached the tool call cap without an answer.</response>
@@ -52,7 +52,7 @@ public sealed class AskController(IOptions<AskOptions> options) : ControllerBase
         try
         {
             // Resolved only when Ask is on: the model client needs its configured endpoint.
-            return await HttpContext.RequestServices.GetRequiredService<AskAgent>().AskAsync(request.Messages, cancellationToken);
+            return await HttpContext.RequestServices.GetRequiredService<AskAgent>().AskAsync(request.Messages, request.Tools, cancellationToken);
         }
         catch (AskStoppedException stopped)
         {
