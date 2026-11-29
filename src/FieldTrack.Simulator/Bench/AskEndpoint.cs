@@ -42,8 +42,8 @@ internal sealed class AskEndpoint(HttpClient http, Func<CancellationToken, Task>
     private static readonly TimeSpan _rateLimitWait = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// This endpoint as the <c>agent</c> answerer, or without <paramref name="tools"/> as the <c>no-tools</c> baseline (the same model, prompt
-    /// and limits with no tools), with the Ask settings <c>GET /ask/status</c> reports.
+    /// This endpoint as the <c>agent</c> answerer, or without <paramref name="tools"/> as the <c>no-tools</c> baseline (the same model and
+    /// limits with no tools, told to answer from its own knowledge), with the Ask settings <c>GET /ask/status</c> reports.
     /// </summary>
     public async Task<AskAnswerer> AnswererAsync(bool tools, CancellationToken cancellationToken) =>
         new(tools ? "agent" : "no-tools", await http.GetFromJsonAsync<JsonElement>("ask/status", _json, cancellationToken),
