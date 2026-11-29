@@ -42,9 +42,10 @@ public sealed class AskController(IOptions<AskOptions> options) : ControllerBase
             return Problem("Ask is off: no model is configured.", statusCode: StatusCodes.Status404NotFound);
         }
 
-        if (request.Messages![^1].Role != AskRole.User)
+        // [Required] on the members skips a null element, which JSON allows in an array.
+        if (request.Messages!.Contains(null!) || request.Messages![^1] is not { Role: AskRole.User })
         {
-            ModelState.AddModelError(nameof(request.Messages), "The conversation must end with the user's question.");
+            ModelState.AddModelError(nameof(request.Messages), "The conversation must end with the user's question, and hold no empty message.");
             return ValidationProblem(ModelState);
         }
 
