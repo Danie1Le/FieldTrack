@@ -92,7 +92,7 @@ internal static class SimulatorCli
               validity, answer time p50/p95, prompt and completion tokens and $ per answer (from the two prices, 0 for a local model), the model
               with its quantization, sampling parameters and context length (read from --ollama when Ollama serves it), Ask's tool call
               cap and time limit, and the GPU. Truth SQL takes "now" from @as_of, the run's start. Unless --baseline false, every question is
-              also asked with no tools (POST /ask with tools: false: same model, prompt and limits) and that baseline is reported beside the
+              also asked with no tools (POST /ask with tools: false: same model and limits, own knowledge only) and that baseline is reported beside the
               agent. Passes when the Readings and Alerts did not change during the run.
 
         bench ask --record <file> | --replay <file> --compose-project <name> [--model-listen http://127.0.0.1:5099] [--questions ...] [--ollama ...]

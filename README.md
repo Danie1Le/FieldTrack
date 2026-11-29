@@ -207,8 +207,8 @@ uses `bench/docker-compose.k6.yml` and needs the Demo Operator variables set.
 
 ### Ask FieldTrack
 
-`bench ask` grades the Ask agent through the real `POST /ask`, on a frozen stack: the demo Assets, Geofence and Alert
-Rules, 30 days of history from `bench seed-history`, and nothing publishing. It needs demo mode and Ask on in `.env`
+`bench ask` grades the Ask agent through the real `POST /ask`, on a frozen stack: the demo Assets, Asset Groups, Geofence
+and Alert Rules, 30 days of history from `bench seed-history`, and nothing publishing. It needs demo mode and Ask on in `.env`
 (`FIELDTRACK_DEMO_*`, `FIELDTRACK_ASK_ENDPOINT`, `FIELDTRACK_ASK_MODEL`) and the model running (`ollama pull qwen3:8b`).
 The bench layer is not needed. Run it from a clean checkout: like the other benches it refuses uncommitted changes, so
 the git SHA in the result identifies the code measured (`--allow-dirty true` for a trial run).
@@ -237,6 +237,13 @@ how many); answer time covers every question. The result records the answerer an
 temperature, and the context length when the server reports it), the GPU and the question file's version and hash.
 `--usd-per-million-prompt-tokens` and `--usd-per-million-completion-tokens` price a hosted model; a local one costs 0.
 Ask allows 6 questions a minute per user by default; the bench waits out the limit when it hits it.
+
+The bench also asks every question a second time with `tools: false` as a baseline: the same model and limits, told
+to answer from its own knowledge. The gap between the two is what the tools add. The result has both scores, in
+`results.agent` and `results.baseline`, and each answer in `results.answers[].agent` and `.baseline`.
+`--baseline false` skips the baseline. With it, a run is 100 `POST /ask` calls and takes about an hour on qwen3:8b.
+Start it well before 00:00 UTC: the truths for "yesterday" are taken at the run's start, so a run that crosses midnight
+grades the later answers against the wrong day.
 
 ## License
 

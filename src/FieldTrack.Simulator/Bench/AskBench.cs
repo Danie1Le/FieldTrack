@@ -14,7 +14,7 @@ internal sealed record AskPrices(double UsdPerMillionPromptTokens, double UsdPer
 /// overall and by category, tool-call validity, answer time, tokens and cost per answer, and the model. A baseline answerer (the same
 /// agent with no tools, #188) answers every question too, graded against the same truth and reported beside the agent.
 /// <para>
-/// The stack must be frozen: demo Assets, Geofence and Alert Rules plus <c>bench seed-history</c> data, with nothing publishing, so the
+/// The stack must be frozen: demo Assets, Asset Groups, Geofence and Alert Rules plus <c>bench seed-history</c> data, with nothing publishing, so the
 /// answer and its truth read the same data. The run passes only if the Readings and Alerts are unchanged from its start to its end.
 /// </para>
 /// </summary>
@@ -30,7 +30,7 @@ internal static class AskBench
 
     private static readonly string DemoFleet = Path.Combine("src", "FieldTrack.Simulator", "fleets", "demo.json");
 
-    // Longer than the 2 minutes of the question file's silence question, with a margin.
+    // Longer than the 2 minutes after which an Asset counts as Offline in the question file's Asset Status question, with a margin.
     private static readonly TimeSpan _settle = TimeSpan.FromSeconds(150);
 
     /// <summary>The command line: signs in as the Admin at <paramref name="api"/> and runs the question file through its <c>POST /ask</c>.</summary>
@@ -150,7 +150,7 @@ internal static class AskBench
         await using (var newest = dataSource.CreateCommand("SELECT max(received_time) FROM readings"))
         {
             // Truths are taken at the start but the agent reads the clock as it answers, so an Asset whose silence crosses the
-            // 2 minutes of the silence question mid-run would be graded against a stale truth.
+            // 2 minutes of the Offline Asset Status question mid-run would be graded against a stale truth.
             if (await newest.ExecuteScalarAsync(cancellationToken) is DateTime last && started - new DateTimeOffset(last) < _settle)
             {
                 throw new SimulatorException(
