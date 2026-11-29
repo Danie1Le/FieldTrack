@@ -95,6 +95,13 @@ internal static class SimulatorCli
               also asked with no tools (POST /ask with tools: false: same model, prompt and limits) and that baseline is reported beside the
               agent. Passes when the Readings and Alerts did not change during the run.
 
+        bench ask --record <file> | --replay <file> --compose-project <name> [--model-listen http://127.0.0.1:5099] [--questions ...] [--ollama ...]
+              A recorded run (#188) on a stack with no Readings or Alerts, which it seeds with the demo fleet, Asset Groups, Geofence and Alert
+              Rules, whose API asks its model at http://host.docker.internal:5099/v1 (FIELDTRACK_ASK_ENDPOINT). The bench serves that model at
+              --model-listen: --record passes each request on to --ollama and writes the replies, with the tool results before each, to the
+              file; --replay asks only the file's questions and answers from it, after checking each tool result against the recorded one
+              (ids aside). A replay passes only if every answer is correct and every tool call valid; CI's smoke job runs bench/ask/replay.json.
+
         Credentials: the Admin's password is read from FIELDTRACK_ADMIN_PASSWORD and the email from
         FIELDTRACK_ADMIN_EMAIL unless --email is given. A first Admin must have replaced its temporary password, unless
         FIELDTRACK_ADMIN_TEMPORARY_PASSWORD holds it: then the simulator replaces it with FIELDTRACK_ADMIN_PASSWORD itself, and

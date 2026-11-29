@@ -3,6 +3,11 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
 
+  <!-- Kestrel, for the stand-in model of a recorded bench ask run (#188). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\FieldTrack.Domain\FieldTrack.Domain.csproj" />
   </ItemGroup>

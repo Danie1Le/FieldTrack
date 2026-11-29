@@ -7,15 +7,18 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace FieldTrack.IntegrationTests;
 
-/// <summary>The API in demo mode with Ask on, a scripted model, and the real MCP server it reads FieldTrack through.</summary>
+/// <summary>The API in demo mode with Ask on, a scripted model (or its real model client), and the real MCP server it reads FieldTrack through.</summary>
 internal sealed record AskHosts(WebApplicationFactory<Program> Api, FieldTrackMcpFactory Mcp, AskHosts.SwitchableHandler McpDown) : IAsyncDisposable
 {
     public const string DemoEmail = "demo@fieldtrack.test";
     public const string DemoPassword = "Demo-pass-1";
     public const string ModelApiKey = "model-api-key-secret";
 
-    /// <summary>Starts the hosts on <paramref name="fixture"/>'s database and broker, with <paramref name="settings"/> over the Ask defaults.</summary>
-    public static AskHosts Start(FieldTrackFixture fixture, ScriptedChatClient model, params (string Key, string Value)[] settings)
+    /// <summary>
+    /// Starts the hosts on <paramref name="fixture"/>'s database and broker, with <paramref name="settings"/> over the Ask defaults; without
+    /// <paramref name="model"/>, the API's own OpenAI-compatible client asks the model at its <c>Ask:Endpoint</c>.
+    /// </summary>
+    public static AskHosts Start(FieldTrackFixture fixture, ScriptedChatClient? model, params (string Key, string Value)[] settings)
     {
         FieldTrackMcpFactory? mcp = null;
         var down = new SwitchableHandler();
@@ -35,7 +38,11 @@ internal sealed record AskHosts(WebApplicationFactory<Program> Api, FieldTrackMc
 
             builder.ConfigureTestServices(services =>
             {
-                services.AddSingleton<IChatClient>(model);
+                if (model is not null)
+                {
+                    services.AddSingleton<IChatClient>(model);
+                }
+
                 // The Ask agent's MCP client reaches the MCP server's test host in process.
                 services.AddHttpClient(AskAgent.McpHttpClientName).ConfigurePrimaryHttpMessageHandler(() => down.Over(mcp!.Server.CreateHandler()));
             });

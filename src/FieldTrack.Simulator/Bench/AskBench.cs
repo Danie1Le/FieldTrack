@@ -25,6 +25,11 @@ internal static class AskBench
 
     private const string DefaultOllama = "http://localhost:11434";
 
+    // Where a recorded run's model listens; the compose API reaches it as http://host.docker.internal:5099/v1.
+    private const string DefaultModelListen = "http://127.0.0.1:5099";
+
+    private static readonly string DemoFleet = Path.Combine("src", "FieldTrack.Simulator", "fleets", "demo.json");
+
     // Longer than the 2 minutes of the question file's silence question, with a margin.
     private static readonly TimeSpan _settle = TimeSpan.FromSeconds(150);
 
@@ -41,15 +46,80 @@ internal static class AskBench
         using var http = new HttpClient { BaseAddress = api, Timeout = TimeSpan.FromMinutes(30) };
         async Task SignInAsync(CancellationToken token) => await FieldTrackApi.SignInAsync(http, email, password, token);
         await SignInAsync(cancellationToken);
-        Console.WriteLine($"Benchmark ask: {questions.Questions.Count} questions (version {questions.Version}).");
         var endpoint = new AskEndpoint(http, SignInAsync);
+        if (options.Get("record") is not null || options.Get("replay") is not null)
+        {
+            return await RecordedAsync(target, options, questions, await FieldTrackApi.SignInAsync(http, email, password, cancellationToken), endpoint, ollama, cancellationToken);
+        }
+
+        Console.WriteLine($"Benchmark ask: {questions.Questions.Count} questions (version {questions.Version}).");
         var baseline = options.Get("baseline") switch
         {
             null or "true" => await endpoint.AnswererAsync(tools: false, cancellationToken),
             "false" => null,
             var other => throw new SimulatorException($"--baseline must be true or false, got '{other}'."),
         };
-        return await RunAsync(target, questions, await endpoint.AnswererAsync(tools: true, cancellationToken), baseline, prices, ollama, Console.Out, cancellationToken);
+        return await RunAsync(target, questions, await endpoint.AnswererAsync(tools: true, cancellationToken), baseline, prices, ollama, requireCorrect: false, Console.Out, cancellationToken);
+    }
+
+    /// <summary>The text of the user's turn that asks <paramref name="question"/>: the question and how to end the answer.</summary>
+    public static string Turn(AskQuestion question) => $"{question.Question}\n\n{AskGrader.Instruction(question.Expected.Kind)}";
+
+    /// <summary>
+    /// <c>--record</c> or <c>--replay</c> (#188): the agent alone, on a stack holding the demo fleet and <see cref="DemoSetup"/> and nothing
+    /// else (no Readings, no Alerts), which this seeds, so a recording made on one fresh stack replays on another. The API's
+    /// <c>Ask:Endpoint</c> must point at <c>--model-listen</c> plus <c>/v1</c>. Recording passes each request on to the model at
+    /// <c>--ollama</c> and writes what it replied to the <c>--record</c> file; replaying asks only the recorded questions and passes only if
+    /// every answer is correct and every tool call valid, so a pull request that breaks a tool or the grader fails CI with no model.
+    /// </summary>
+    internal static async Task<BenchOutcome> RecordedAsync(
+        BenchTarget target, Options options, AskQuestionFile questions, FieldTrackApi api, AskEndpoint endpoint, Uri ollama, CancellationToken cancellationToken)
+    {
+        var (record, replay) = (options.Get("record"), options.Get("replay"));
+        if (record is not null && replay is not null)
+        {
+            throw new SimulatorException("Give --record or --replay, not both.");
+        }
+
+        await Seeder.SeedAsync(api, FleetFile.Load(options.Get("fleet") ?? DemoFleet), TextWriter.Null, cancellationToken);
+        await DemoSetup.ApplyAsync(api, TextWriter.Null, cancellationToken);
+        await using (var empty = target.Database.DataSource.CreateCommand("SELECT EXISTS (SELECT 1 FROM readings) OR EXISTS (SELECT 1 FROM alerts)"))
+        {
+            if ((bool)(await empty.ExecuteScalarAsync(cancellationToken))!)
+            {
+                throw new SimulatorException("A recorded run needs a stack with no Readings and no Alerts, so it replays on any fresh stack: start from an empty database.");
+            }
+        }
+
+        // Not an API address: CI listens on every interface so the API container reaches it, and nothing secret crosses it.
+        var listen = Uri.TryCreate(options.Get("model-listen") ?? DefaultModelListen, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttp
+            ? address
+            : throw new SimulatorException($"--model-listen must be an http URL to listen on, such as {DefaultModelListen}.");
+        var recording = replay is null ? null : AskRecording.Load(replay);
+        if (recording is not null)
+        {
+            questions = questions with { Questions = [.. questions.Questions.Where(question => recording.Questions.ContainsKey(question.Id))] };
+            if (questions.Questions.Count != recording.Questions.Count || questions.Questions.Any(question => question.FollowUpTo is { } earlier && !recording.Questions.ContainsKey(earlier)))
+            {
+                throw new SimulatorException($"{replay} records a question the question file does not hold, or a follow-up without the question it follows.");
+            }
+        }
+
+        Console.WriteLine($"Benchmark ask: {(recording is null ? "recording" : "replaying")} {questions.Questions.Count} questions (version {questions.Version}) at {listen}.");
+        await using var model = recording is null
+            ? await AskModelEndpoint.RecordAsync(listen, questions.Questions, ollama, cancellationToken)
+            : await AskModelEndpoint.ReplayAsync(listen, questions.Questions, recording, cancellationToken);
+        var outcome = await RunAsync(
+            target, questions, await endpoint.AnswererAsync(tools: true, cancellationToken), baseline: null, new AskPrices(0, 0), ollama: null, requireCorrect: recording is not null,
+            Console.Out, cancellationToken);
+        model.Mismatches.ForEach(Console.WriteLine);
+        if (record is not null)
+        {
+            model.Recording.Save(record);
+            Console.WriteLine($"Recorded {model.Recording.Questions.Count} questions to {record}.");
+        }
+
+        return outcome;
     }
 
     /// <summary>Asks every question of <paramref name="questions"/> through <paramref name="answerer"/>, grades the answers and writes the result file.</summary>
@@ -59,6 +129,7 @@ internal static class AskBench
     /// <param name="baseline">Answers every question too, to compare with <paramref name="answerer"/>: the agent without tools; null for none.</param>
     /// <param name="prices">What the model charges.</param>
     /// <param name="ollama">An Ollama server to read the model's quantization and sampling settings from; null when the model is not served by Ollama.</param>
+    /// <param name="requireCorrect">Pass only if every answer of <paramref name="answerer"/> is correct and every tool call valid, as a replayed run must.</param>
     /// <param name="log">One line per question.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="SimulatorException">A question's SQL does not give a usable ground truth, or <paramref name="answerer"/> cannot answer.</exception>
@@ -69,6 +140,7 @@ internal static class AskBench
         AskAnswerer? baseline,
         AskPrices prices,
         Uri? ollama,
+        bool requireCorrect,
         TextWriter log,
         CancellationToken cancellationToken)
     {
@@ -145,7 +217,7 @@ internal static class AskBench
                     baseline = withoutTools is null ? null : Answer(withoutTools.Graded[index]),
                 }),
             },
-            pass: before == after,
+            pass: before == after && (!requireCorrect || agent.Graded.All(answer => answer.Verdict.Correct && answer.Reply.ToolCalls.All(call => call.Ok))),
             cancellationToken);
     }
 
@@ -167,7 +239,7 @@ internal static class AskBench
             List<AskTurn> conversation =
             [
                 .. question.FollowUpTo is null ? [] : _conversations[question.FollowUpTo],
-                new("User", $"{question.Question}\n\n{AskGrader.Instruction(question.Expected.Kind)}"),
+                new("User", Turn(question)),
             ];
             var reply = await answerer.AskAsync(conversation, cancellationToken);
             var verdict = reply.Answer is null ? new AskVerdict(false, false, null) : AskGrader.Grade(question.Expected, truth, reply.Answer);

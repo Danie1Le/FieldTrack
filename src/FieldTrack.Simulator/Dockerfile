@@ -12,7 +12,8 @@ RUN dotnet restore src/FieldTrack.Simulator/FieldTrack.Simulator.csproj
 COPY src/ src/
 RUN dotnet publish src/FieldTrack.Simulator/FieldTrack.Simulator.csproj --configuration Release --no-restore --output /app
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0.15@sha256:64a538092439382d055c87c0f49092efb8bca883c736c54ae523da7fd8e02d18 AS runtime
+# ASP.NET Core runtime, as the API's image: bench ask's recorded runs host a stand-in model with Kestrel (#188).
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:bfd912c83295ce66d4b706ebb8541b9f14259b0e76fbb88b2751f58ce2399d2e AS runtime
 WORKDIR /app
 COPY --from=build /app .
 # Fleet and Scenario files, so arguments such as `demo --fleet fleets/demo.json` resolve against the working directory.
