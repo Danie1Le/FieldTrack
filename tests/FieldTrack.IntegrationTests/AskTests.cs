@@ -52,6 +52,10 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
         call.GetProperty("ok").GetBoolean().ShouldBeTrue();
         call.GetProperty("error").ValueKind.ShouldBe(JsonValueKind.Null);
         call.GetProperty("durationMs").GetDouble().ShouldBeGreaterThan(0);
+        // The model was asked twice (the tool call, then the answer): the usage is the sum, so a benchmark can count tokens per answer.
+        answer.GetProperty("model").GetString().ShouldBe(ModelId);
+        answer.GetProperty("usage").GetProperty("promptTokens").GetInt64().ShouldBe(2 * PromptTokens);
+        answer.GetProperty("usage").GetProperty("completionTokens").GetInt64().ShouldBe(2 * CompletionTokens);
         // The model was offered the MCP server's tools and got the real tool result back.
         model.Requests.First().Options!.Tools!.Select(tool => tool.Name).ShouldContain("get_asset");
         model.Requests.Last().Messages.SelectMany(message => message.Contents).OfType<FunctionResultContent>()

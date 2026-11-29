@@ -64,7 +64,9 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
                     $"The agent needed more than {settings.MaxToolCalls} tool calls for this question and was stopped; ask a narrower question.");
             }
 
-            return new AskResponse(Thinking().Replace(response.Text, string.Empty), loop.Trace(response));
+            // FunctionInvokingChatClient sums the usage of the loop's requests into the final response.
+            var usage = response.Usage is { } used ? new AskUsage(used.InputTokenCount, used.OutputTokenCount) : null;
+            return new AskResponse(Thinking().Replace(response.Text, string.Empty), loop.Trace(response), response.ModelId, usage);
         }
         catch (OperationCanceledException) when (timeLimit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
