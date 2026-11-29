@@ -10,7 +10,8 @@ public sealed class SimulatorDemoTests(FieldTrackFixture fixture) : IntegrationT
           { "serial": "TRK-001", "assetName": "Haul truck 1", "assetType": "Truck" },
           { "serial": "TRK-002", "assetName": "Haul truck 2", "assetType": "Truck" },
           { "serial": "EXC-001", "assetName": "Excavator 1", "assetType": "Excavator" },
-          { "serial": "GEN-001", "assetName": "Generator 1", "assetType": "Generator", "position": { "lat": 45.5231, "lon": -122.6765 } }
+          { "serial": "GEN-001", "assetName": "Generator 1", "assetType": "Generator", "position": { "lat": 45.5231, "lon": -122.6765 } },
+          { "serial": "SUB-001", "assetName": "Substation sensor 1", "assetType": "Sensor", "position": { "lat": 45.5262, "lon": -122.6742 } }
         ] }
         """, AppContext.BaseDirectory);
 
@@ -21,17 +22,30 @@ public sealed class SimulatorDemoTests(FieldTrackFixture fixture) : IntegrationT
         return api;
     }
 
-    private async Task<(string Name, string Kind, string Asset)[]> RulesAsync()
+    // Each rule with the Asset or Asset Group it covers.
+    private async Task<(string Name, string Kind, string Target)[]> RulesAsync()
     {
         using var admin = await AdminClientAsync();
-        var assets = (await ListAsync(admin, "/assets")).ToDictionary(asset => asset.GetProperty("id").GetString()!, asset => asset.GetProperty("name").GetString()!);
+        var targets = (await ListAsync(admin, "/assets")).Concat(await ListAsync(admin, "/asset-groups"))
+            .ToDictionary(target => target.GetProperty("id").GetString()!, target => target.GetProperty("name").GetString()!);
         return [.. (await ListAsync(admin, "/alert-rules"))
-            .Select(rule => (rule.GetProperty("name").GetString()!, rule.GetProperty("kind").GetString()!, assets[rule.GetProperty("assetId").GetString()!]))
+            .Select(rule => (rule.GetProperty("name").GetString()!, rule.GetProperty("kind").GetString()!,
+                targets[(rule.GetProperty("assetId").GetString() ?? rule.GetProperty("assetGroupId").GetString())!]))
             .OrderBy(rule => rule.Item1)];
     }
 
+    // Each Asset with its Asset Group's name, or null.
+    private async Task<(string Asset, string? Group)[]> GroupsAsync()
+    {
+        using var admin = await AdminClientAsync();
+        var groups = (await ListAsync(admin, "/asset-groups")).ToDictionary(group => group.GetProperty("id").GetString()!, group => group.GetProperty("name").GetString()!);
+        return [.. (await ListAsync(admin, "/assets"))
+            .Select(asset => (asset.GetProperty("name").GetString()!, asset.GetProperty("assetGroupId").GetString() is { } id ? groups[id] : null))
+            .OrderBy(asset => asset.Item1)];
+    }
+
     [Fact]
-    public async Task The_demo_adds_its_Geofence_and_a_rule_for_each_event_it_shows()
+    public async Task The_demo_adds_its_Geofence_its_Asset_Groups_and_a_rule_for_each_event_it_shows()
     {
         var api = await SeededAsync();
 
@@ -42,8 +56,16 @@ public sealed class SimulatorDemoTests(FieldTrackFixture fixture) : IntegrationT
         (await RulesAsync()).ShouldBe([
             ("Demo: Generator 1 offline", "Offline", "Generator 1"),
             ("Demo: Generator 1 overheat", "Threshold", "Generator 1"),
+            ("Demo: Haul fleet low fuel", "Threshold", "Haul fleet"),
             ("Demo: Haul truck 1 overheat", "Threshold", "Haul truck 1"),
             ("Demo: Haul truck 2 left North yard", "GeofenceExit", "Haul truck 2"),
+        ]);
+        (await GroupsAsync()).ShouldBe([
+            ("Excavator 1", null),
+            ("Generator 1", "Power site"),
+            ("Haul truck 1", "Haul fleet"),
+            ("Haul truck 2", "Haul fleet"),
+            ("Substation sensor 1", "Power site"),
         ]);
     }
 
@@ -57,7 +79,8 @@ public sealed class SimulatorDemoTests(FieldTrackFixture fixture) : IntegrationT
 
         using var admin = await AdminClientAsync();
         (await ListAsync(admin, "/geofences")).Length.ShouldBe(1);
-        (await RulesAsync()).Length.ShouldBe(4);
+        (await ListAsync(admin, "/asset-groups")).Length.ShouldBe(2);
+        (await RulesAsync()).Length.ShouldBe(5);
     }
 
     [Fact]

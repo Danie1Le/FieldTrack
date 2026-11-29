@@ -144,8 +144,9 @@ dotnet run --project src/FieldTrack.Simulator -- demo --fleet src/FieldTrack.Sim
   --scenario src/FieldTrack.Simulator/fleets/demo-scenario.json --rate 5 --duration 300
 ```
 
-`demo` seeds the fleet, adds the Geofence "North yard" and four Alert Rules (two Overheat thresholds, a Geofence exit and an
-Offline rule; any that exist are skipped by name), then runs the Scenario: five Devices, one Reading per second each. Open http://localhost:8081 and watch:
+`demo` seeds the fleet, adds the Geofence "North yard", the Asset Groups "Haul fleet" and "Power site", and five Alert Rules (two
+Overheat thresholds, a Geofence exit, an Offline rule and a low-fuel rule on Haul fleet that the demo never breaches; any that exist are
+skipped by name), then runs the Scenario: five Devices, one Reading per second each. Open http://localhost:8081 and watch:
 
 | Time | What happens | What the dashboard shows |
 |---|---|---|

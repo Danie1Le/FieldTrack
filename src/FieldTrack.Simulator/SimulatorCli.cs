@@ -36,8 +36,8 @@ internal static class SimulatorCli
               only wss may carry it beyond this machine.
 
           demo --fleet fleets/demo.json --scenario fleets/demo-scenario.json --rate 5 [--duration 300] [run's other options]
-              The scripted demo: seeds the fleet, adds the Geofence "North yard" and the demo's Alert Rules (skipping those that exist by
-              name), then runs as `run` does. The demo Scenario shows an Overheat, a Geofence exit, an Offline Device and a Coverage gap
+              The scripted demo: seeds the fleet, adds the Geofence "North yard", the Asset Groups "Haul fleet" and "Power site" and the
+              demo's Alert Rules (skipping those that exist by name), then runs as `run` does. The demo Scenario shows an Overheat, a Geofence exit, an Offline Device and a Coverage gap
               backlog on the dashboard within five minutes.
 
           bench throughput|flood|crash|duplicates --fleet <file> [--rate <readings per second>] [--duration <seconds>]
