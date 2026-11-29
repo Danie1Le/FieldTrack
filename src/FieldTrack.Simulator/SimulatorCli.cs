@@ -36,8 +36,8 @@ internal static class SimulatorCli
               only wss may carry it beyond this machine.
 
           demo --fleet fleets/demo.json --scenario fleets/demo-scenario.json --rate 5 [--duration 300] [run's other options]
-              The scripted demo: seeds the fleet, adds the Geofence "North yard" and the demo's Alert Rules (skipping those that exist by
-              name), then runs as `run` does. The demo Scenario shows an Overheat, a Geofence exit, an Offline Device and a Coverage gap
+              The scripted demo: seeds the fleet, adds the Geofence "North yard", the Asset Groups "Haul fleet" and "Power site" and the
+              demo's Alert Rules (skipping those that exist by name), then runs as `run` does. The demo Scenario shows an Overheat, a Geofence exit, an Offline Device and a Coverage gap
               backlog on the dashboard within five minutes.
 
           bench throughput|flood|crash|duplicates --fleet <file> [--rate <readings per second>] [--duration <seconds>]
@@ -84,15 +84,16 @@ internal static class SimulatorCli
               Device's Boot. Use a stack not shared with another benchmark: Alerts from earlier runs and rules stay in the database.
 
         bench ask --compose-project <name> [--questions bench/ask/questions.json] [--ollama http://localhost:11434]
-                  [--usd-per-million-prompt-tokens 0 --usd-per-million-completion-tokens 0]
-              Ask FieldTrack's agent (#187) on a frozen stack: demo Assets, Geofence and Alert Rules plus `bench seed-history` data, with nothing
+                  [--usd-per-million-prompt-tokens 0 --usd-per-million-completion-tokens 0] [--baseline true]
+              Ask FieldTrack's agent (#187) on a frozen stack: demo Assets, Asset Groups, Geofence and Alert Rules plus `bench seed-history` data, with nothing
               publishing. Asks each question of the question file through POST /ask as the Admin, computes its ground truth with the question's
               SQL (read-only) just before asking, and grades the answer's final line `ANSWER: <value>` (a number within tolerance, an exact
               value or a set of names); an answer without that line is wrong and counted as a miss. Reports accuracy overall and by category, tool-call
               validity, answer time p50/p95, prompt and completion tokens and $ per answer (from the two prices, 0 for a local model), the model
               with its quantization, sampling parameters and context length (read from --ollama when Ollama serves it), Ask's tool call
-              cap and time limit, and the GPU. Truth SQL takes "now" from @as_of, the run's start. Passes when the Readings and Alerts did not change
-              during the run.
+              cap and time limit, and the GPU. Truth SQL takes "now" from @as_of, the run's start. Unless --baseline false, every question is
+              also asked with no tools (POST /ask with tools: false: same model and limits, own knowledge only) and that baseline is reported beside the
+              agent. Passes when the Readings and Alerts did not change during the run.
 
         Credentials: the Admin's password is read from FIELDTRACK_ADMIN_PASSWORD and the email from
         FIELDTRACK_ADMIN_EMAIL unless --email is given. A first Admin must have replaced its temporary password, unless

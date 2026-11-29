@@ -11,9 +11,10 @@ internal sealed record AskPrices(double UsdPerMillionPromptTokens, double UsdPer
 /// <summary>
 /// <c>bench ask</c> (spec #182, #187): asks each question of a <see cref="AskQuestionFile"/> through an answerer (the real <c>POST /ask</c>),
 /// computes its ground truth with the question's SQL just before asking, grades the answer (<see cref="AskGrader"/>) and writes accuracy
-/// overall and by category, tool-call validity, answer time, tokens and cost per answer, and the model.
+/// overall and by category, tool-call validity, answer time, tokens and cost per answer, and the model. A baseline answerer (the same
+/// agent with no tools, #188) answers every question too, graded against the same truth and reported beside the agent.
 /// <para>
-/// The stack must be frozen: demo Assets, Geofence and Alert Rules plus <c>bench seed-history</c> data, with nothing publishing, so the
+/// The stack must be frozen: demo Assets, Asset Groups, Geofence and Alert Rules plus <c>bench seed-history</c> data, with nothing publishing, so the
 /// answer and its truth read the same data. The run passes only if the Readings and Alerts are unchanged from its start to its end.
 /// </para>
 /// </summary>
@@ -24,7 +25,7 @@ internal static class AskBench
 
     private const string DefaultOllama = "http://localhost:11434";
 
-    // Longer than the 2 minutes of the question file's silence question, with a margin.
+    // Longer than the 2 minutes after which an Asset counts as Offline in the question file's Asset Status question, with a margin.
     private static readonly TimeSpan _settle = TimeSpan.FromSeconds(150);
 
     /// <summary>The command line: signs in as the Admin at <paramref name="api"/> and runs the question file through its <c>POST /ask</c>.</summary>
@@ -41,14 +42,21 @@ internal static class AskBench
         async Task SignInAsync(CancellationToken token) => await FieldTrackApi.SignInAsync(http, email, password, token);
         await SignInAsync(cancellationToken);
         Console.WriteLine($"Benchmark ask: {questions.Questions.Count} questions (version {questions.Version}).");
-        var answerer = await new AskEndpoint(http, SignInAsync).AnswererAsync(cancellationToken);
-        return await RunAsync(target, questions, answerer, prices, ollama, Console.Out, cancellationToken);
+        var endpoint = new AskEndpoint(http, SignInAsync);
+        var baseline = options.Get("baseline") switch
+        {
+            null or "true" => await endpoint.AnswererAsync(tools: false, cancellationToken),
+            "false" => null,
+            var other => throw new SimulatorException($"--baseline must be true or false, got '{other}'."),
+        };
+        return await RunAsync(target, questions, await endpoint.AnswererAsync(tools: true, cancellationToken), baseline, prices, ollama, Console.Out, cancellationToken);
     }
 
     /// <summary>Asks every question of <paramref name="questions"/> through <paramref name="answerer"/>, grades the answers and writes the result file.</summary>
     /// <param name="target">The local stack whose database holds the ground truth.</param>
     /// <param name="questions">What to ask.</param>
     /// <param name="answerer">Answers a conversation: the real endpoint, or another answerer to compare with it.</param>
+    /// <param name="baseline">Answers every question too, to compare with <paramref name="answerer"/>: the agent without tools; null for none.</param>
     /// <param name="prices">What the model charges.</param>
     /// <param name="ollama">An Ollama server to read the model's quantization and sampling settings from; null when the model is not served by Ollama.</param>
     /// <param name="log">One line per question.</param>
@@ -58,6 +66,7 @@ internal static class AskBench
         BenchTarget target,
         AskQuestionFile questions,
         AskAnswerer answerer,
+        AskAnswerer? baseline,
         AskPrices prices,
         Uri? ollama,
         TextWriter log,
@@ -69,7 +78,7 @@ internal static class AskBench
         await using (var newest = dataSource.CreateCommand("SELECT max(received_time) FROM readings"))
         {
             // Truths are taken at the start but the agent reads the clock as it answers, so an Asset whose silence crosses the
-            // 2 minutes of the silence question mid-run would be graded against a stale truth.
+            // 2 minutes of the Offline Asset Status question mid-run would be graded against a stale truth.
             if (await newest.ExecuteScalarAsync(cancellationToken) is DateTime last && started - new DateTimeOffset(last) < _settle)
             {
                 throw new SimulatorException(
@@ -77,29 +86,27 @@ internal static class AskBench
             }
         }
 
-        var conversations = new Dictionary<string, List<AskTurn>>();
-        var graded = new List<GradedAnswer>();
+        var agent = new Answering(answerer);
+        var withoutTools = baseline is null ? null : new Answering(baseline);
+        Answering[] answerings = withoutTools is null ? [agent] : [agent, withoutTools];
+        var truths = new List<IReadOnlyList<string>>();
 
         foreach (var (question, index) in questions.Questions.Select((question, index) => (question, index)))
         {
             // Just before asking, so the answer and its truth read the same data; "now" is the run's start for every question.
             var truth = await TruthAsync(dataSource, question, started, cancellationToken);
-            List<AskTurn> conversation =
-            [
-                .. question.FollowUpTo is null ? [] : conversations[question.FollowUpTo],
-                new("User", $"{question.Question}\n\n{AskGrader.Instruction(question.Expected.Kind)}"),
-            ];
-            var reply = await answerer.AskAsync(conversation, cancellationToken);
-            var verdict = reply.Answer is null ? new AskVerdict(false, false, null) : AskGrader.Grade(question.Expected, truth, reply.Answer);
-            conversations[question.Id] = [.. conversation, new("Assistant", reply.Answer ?? reply.Failure!)];
-            graded.Add(new GradedAnswer(question, truth, reply, verdict));
-            await log.WriteLineAsync(
-                $"[{index + 1}/{questions.Questions.Count}] {question.Id}: {(verdict.Correct ? "correct" : "wrong")}{(reply.Failure is null ? string.Empty : $" ({reply.Failure})")}, "
-                + $"{reply.ElapsedMs / 1000:0.0} s, {reply.ToolCalls.Count} tool calls");
+            truths.Add(truth);
+            foreach (var answering in answerings)
+            {
+                var reply = await answering.AskAsync(question, truth, cancellationToken);
+                await log.WriteLineAsync(
+                    $"[{index + 1}/{questions.Questions.Count}] {question.Id} ({answering.Answerer.Id}): {(answering.Graded[^1].Verdict.Correct ? "correct" : "wrong")}"
+                    + $"{(reply.Failure is null ? string.Empty : $" ({reply.Failure})")}, {reply.ElapsedMs / 1000:0.0} s, {reply.ToolCalls.Count} tool calls");
+            }
         }
 
         var after = await DataStateAsync(dataSource, cancellationToken);
-        var models = graded.Select(answer => answer.Reply.Model).OfType<string>().Distinct().ToList();
+        var models = answerings.SelectMany(answering => answering.Graded).Select(answer => answer.Reply.Model).OfType<string>().Distinct().ToList();
         return await target.WriteResultAsync(
             "ask",
             started,
@@ -110,19 +117,80 @@ internal static class AskBench
                 questions = questions.Questions.Count,
                 asOf = started,
                 answerer = new { answerer.Id, answerer.Settings },
+                baseline = baseline is null ? null : new { baseline.Id, baseline.Settings },
                 prices,
                 finalLinePrefix = AskGrader.FinalLinePrefix,
             },
-            Results(graded, prices, models, ollama is null || models.Count != 1 ? null : await OllamaAsync(ollama, models[0], cancellationToken), await GpuAsync(cancellationToken), before, after),
+            new
+            {
+                model = new
+                {
+                    name = models.Count == 0 ? null : string.Join(", ", models),
+                    ollama = ollama is null || models.Count != 1 ? null : await OllamaAsync(ollama, models[0], cancellationToken),
+                },
+                gpu = await GpuAsync(cancellationToken),
+                agent = Summary(agent.Graded, prices),
+                baseline = withoutTools is null ? null : Summary(withoutTools.Graded, prices),
+                data = new { frozen = before == after, before, after },
+                answers = questions.Questions.Select((question, index) => new
+                {
+                    question.Id,
+                    question.Category,
+                    question.Question,
+                    kind = question.Expected.Kind,
+                    question.Expected.Tolerance,
+                    question.FollowUpTo,
+                    truth = truths[index],
+                    agent = Answer(agent.Graded[index]),
+                    baseline = withoutTools is null ? null : Answer(withoutTools.Graded[index]),
+                }),
+            },
             pass: before == after,
             cancellationToken);
     }
 
-    /// <summary>One question with its ground truth, what the agent replied and the grader's verdict.</summary>
-    private sealed record GradedAnswer(AskQuestion Question, IReadOnlyList<string> Truth, AskReply Reply, AskVerdict Verdict);
+    /// <summary>One question with what an answerer replied and the grader's verdict.</summary>
+    private sealed record GradedAnswer(AskQuestion Question, AskReply Reply, AskVerdict Verdict);
 
-    private static object Results(
-        List<GradedAnswer> graded, AskPrices prices, List<string> models, OllamaModel? ollama, string? gpu, string before, string after)
+    /// <summary>One answerer's run through the questions: its own conversations, for follow-ups, and its graded answers.</summary>
+    private sealed class Answering(AskAnswerer answerer)
+    {
+        private readonly Dictionary<string, List<AskTurn>> _conversations = [];
+
+        public AskAnswerer Answerer => answerer;
+
+        public List<GradedAnswer> Graded { get; } = [];
+
+        // A follow-up comes after the question it follows and this answerer's own answer to it.
+        public async Task<AskReply> AskAsync(AskQuestion question, IReadOnlyList<string> truth, CancellationToken cancellationToken)
+        {
+            List<AskTurn> conversation =
+            [
+                .. question.FollowUpTo is null ? [] : _conversations[question.FollowUpTo],
+                new("User", $"{question.Question}\n\n{AskGrader.Instruction(question.Expected.Kind)}"),
+            ];
+            var reply = await answerer.AskAsync(conversation, cancellationToken);
+            var verdict = reply.Answer is null ? new AskVerdict(false, false, null) : AskGrader.Grade(question.Expected, truth, reply.Answer);
+            _conversations[question.Id] = [.. conversation, new("Assistant", reply.Answer ?? reply.Failure!)];
+            Graded.Add(new GradedAnswer(question, reply, verdict));
+            return reply;
+        }
+    }
+
+    private static object Answer(GradedAnswer answer) => new
+    {
+        answer.Verdict.Correct,
+        answer.Verdict.FinalLine,
+        answer.Verdict.Given,
+        answer.Reply.Answer,
+        answer.Reply.Failure,
+        answer.Reply.ElapsedMs,
+        answer.Reply.PromptTokens,
+        answer.Reply.CompletionTokens,
+        answer.Reply.ToolCalls,
+    };
+
+    private static object Summary(List<GradedAnswer> graded, AskPrices prices)
     {
         var calls = graded.SelectMany(answer => answer.Reply.ToolCalls).ToList();
         var used = graded.Where(answer => answer.Reply.PromptTokens is not null).Select(answer => answer.Reply).ToList();
@@ -130,8 +198,6 @@ internal static class AskBench
         double? completionTokens = used.Count == 0 ? null : used.Average(reply => (double)(reply.CompletionTokens ?? 0));
         return new
         {
-            model = new { name = models.Count == 0 ? null : string.Join(", ", models), ollama },
-            gpu,
             accuracy = Accuracy(graded),
             byCategory = graded.GroupBy(answer => answer.Question.Category).ToDictionary(group => group.Key, group => Accuracy([.. group])),
             // Answers without the final line, graded wrong; a stopped question has no answer at all.
@@ -155,26 +221,6 @@ internal static class AskBench
                     : ((promptTokens.Value * prices.UsdPerMillionPromptTokens) + (completionTokens!.Value * prices.UsdPerMillionCompletionTokens)) / 1_000_000,
                 answersWithUsage = used.Count,
             },
-            data = new { frozen = before == after, before, after },
-            answers = graded.Select(answer => new
-            {
-                answer.Question.Id,
-                answer.Question.Category,
-                answer.Question.Question,
-                kind = answer.Question.Expected.Kind,
-                answer.Question.Expected.Tolerance,
-                answer.Question.FollowUpTo,
-                truth = answer.Truth,
-                answer.Verdict.Correct,
-                answer.Verdict.FinalLine,
-                answer.Verdict.Given,
-                answer.Reply.Answer,
-                answer.Reply.Failure,
-                answer.Reply.ElapsedMs,
-                answer.Reply.PromptTokens,
-                answer.Reply.CompletionTokens,
-                answer.Reply.ToolCalls,
-            }),
         };
     }
 

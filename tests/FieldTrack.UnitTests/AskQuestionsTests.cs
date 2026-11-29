@@ -7,14 +7,22 @@ namespace FieldTrack.UnitTests;
 public sealed class AskQuestionsTests
 {
     [Fact]
-    public void The_committed_question_file_loads_with_a_question_for_every_answer_kind_and_a_follow_up()
+    public void The_committed_question_file_holds_50_questions_over_every_category_and_answer_kind_with_units_on_numbers()
     {
         var file = AskQuestionFile.Load(Path.Combine("bench-ask", "questions.json"));
 
         file.Version.ShouldBeGreaterThan(0);
-        file.Questions.Count.ShouldBeGreaterThanOrEqualTo(10);
+        file.Questions.Count.ShouldBe(50);
         file.Questions.Select(question => question.Expected.Kind).Distinct().Count().ShouldBe(Enum.GetValues<AskAnswerKind>().Length);
-        file.Questions.ShouldContain(question => question.FollowUpTo != null);
+        // The categories #188 asks for, a few questions each, so the score is not one easy category.
+        file.Questions.GroupBy(question => question.Category).ToDictionary(group => group.Key, group => group.Count())
+            .ShouldSatisfyAllConditions(
+                categories => categories.Keys.ShouldBe(
+                    ["counts", "lists", "alerts", "extremes", "follow-ups", "time-ranges", "geofences", "offline", "rules", "asset-groups", "latest"], ignoreOrder: true),
+                categories => categories.Values.ShouldAllBe(count => count >= 2));
+        file.Questions.Where(question => question.Category == "follow-ups").ShouldAllBe(question => question.FollowUpTo != null);
+        // A number names something (°C, Alerts, seconds), so the grader knows the one word that may follow it.
+        file.Questions.Where(question => question.Expected.Kind == AskAnswerKind.Number).ShouldAllBe(question => question.Expected.Unit != null);
     }
 
     [Fact]

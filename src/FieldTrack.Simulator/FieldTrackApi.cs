@@ -8,7 +8,10 @@ using FieldTrack.Domain.Assets;
 namespace FieldTrack.Simulator;
 
 /// <summary>An Asset as the API returns it.</summary>
-internal sealed record ApiAsset(Guid Id, string Name, AssetType Type);
+internal sealed record ApiAsset(Guid Id, string Name, AssetType Type, Guid? AssetGroupId);
+
+/// <summary>An Asset Group as the API returns it.</summary>
+internal sealed record ApiAssetGroup(Guid Id, string Name);
 
 /// <summary>A Device as the API returns it.</summary>
 internal sealed record ApiDevice(Guid Id, string SerialNumber, bool Archived);
@@ -100,6 +103,17 @@ internal sealed class FieldTrackApi
     public Task<ApiAttachment> AttachAsync(Guid deviceId, Guid assetId, CancellationToken cancellationToken) =>
         PostAsync<ApiAttachment>("attachments", new { deviceId, assetId }, cancellationToken);
 
+    /// <summary>Moves <paramref name="asset"/> into the Asset Group <paramref name="assetGroupId"/>, keeping its name and Asset Type.</summary>
+    public Task<ApiAsset> MoveToAssetGroupAsync(ApiAsset asset, Guid assetGroupId, CancellationToken cancellationToken) =>
+        SendAsync<ApiAsset>(HttpMethod.Put, $"assets/{asset.Id}", new { asset.Name, asset.Type, assetGroupId }, cancellationToken);
+
+    /// <summary>Lists every Asset Group.</summary>
+    public Task<ApiAssetGroup[]> ListAssetGroupsAsync(CancellationToken cancellationToken) => GetAsync<ApiAssetGroup[]>("asset-groups", cancellationToken);
+
+    /// <summary>Creates an Asset Group.</summary>
+    public Task<ApiAssetGroup> CreateAssetGroupAsync(string name, CancellationToken cancellationToken) =>
+        PostAsync<ApiAssetGroup>("asset-groups", new { name }, cancellationToken);
+
     /// <summary>Lists every Alert Rule.</summary>
     public Task<ApiAlertRule[]> ListAlertRulesAsync(CancellationToken cancellationToken) => GetAsync<ApiAlertRule[]>("alert-rules", cancellationToken);
 
@@ -162,10 +176,12 @@ internal sealed class FieldTrackApi
         return (await response.Content.ReadFromJsonAsync<T>(_json, cancellationToken))!;
     }
 
-    private async Task<T> PostAsync<T>(string path, object body, CancellationToken cancellationToken)
+    private Task<T> PostAsync<T>(string path, object body, CancellationToken cancellationToken) => SendAsync<T>(HttpMethod.Post, path, body, cancellationToken);
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, object body, CancellationToken cancellationToken)
     {
-        using var response = await _http.PostAsJsonAsync(path, body, _json, cancellationToken);
-        await EnsureSuccessAsync(response, $"POST {path}");
+        using var response = await _http.SendAsync(new HttpRequestMessage(method, path) { Content = JsonContent.Create(body, options: _json) }, cancellationToken);
+        await EnsureSuccessAsync(response, $"{method} {path}");
         return (await response.Content.ReadFromJsonAsync<T>(_json, cancellationToken))!;
     }
 
