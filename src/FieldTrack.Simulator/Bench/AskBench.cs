@@ -110,7 +110,7 @@ internal static class AskBench
             gpu,
             accuracy = Accuracy(graded),
             byCategory = graded.GroupBy(answer => answer.Question.Category).ToDictionary(group => group.Key, group => Accuracy([.. group])),
-            // Answers graded from their prose because the final line was missing; a stopped question has no answer at all.
+            // Answers without the final line, graded wrong; a stopped question has no answer at all.
             finalLineMissing = graded.Count(answer => answer.Reply.Answer is not null && !answer.Verdict.FinalLine),
             stopped = graded.Count(answer => answer.Reply.Failure is not null),
             // A call is valid when its arguments fit the tool's schema and it returned without error (spec #182). Stopped questions carry no calls.

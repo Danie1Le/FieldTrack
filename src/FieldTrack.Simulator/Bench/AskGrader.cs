@@ -23,14 +23,14 @@ internal sealed record AskExpectation(AskAnswerKind Kind, double Tolerance = 0);
 
 /// <summary>The grader's verdict on one answer.</summary>
 /// <param name="Correct">Whether the answer matches the ground truth.</param>
-/// <param name="FinalLine">Whether the answer ended with the machine-readable final line; without it the prose was graded, more leniently.</param>
+/// <param name="FinalLine">Whether the answer ended with the machine-readable final line; without it the answer is wrong.</param>
 /// <param name="Given">The value on the final line, or null when there was none.</param>
 internal sealed record AskVerdict(bool Correct, bool FinalLine, string? Given);
 
 /// <summary>
-/// Grades an Ask answer against the ground truth its question's SQL returned. The agent is asked to end with a final line
-/// <c>ANSWER: &lt;value&gt;</c>; when that line is missing, the grader looks for the truth in the prose instead and records the miss
-/// (spec #182). Prose grading is lenient: any number within the tolerance, or every expected name mentioned, counts.
+/// Grades an Ask answer against the ground truth its question's SQL returned. The agent is told the exact final line to end with,
+/// <c>ANSWER: &lt;value&gt;</c>, and only that line is graded: an answer without it is wrong, and counted as a miss (spec #182). Prose is
+/// never graded, since it repeats the question's own names and numbers ("Generator 1", "the last 24 hours") and would credit them.
 /// </summary>
 internal static partial class AskGrader
 {
@@ -43,9 +43,9 @@ internal static partial class AskGrader
     /// <summary>What the bench adds to a question so the agent ends with the final line the grader reads.</summary>
     public static string Instruction(AskAnswerKind kind) => kind switch
     {
-        AskAnswerKind.Number => $"End your reply with a last line of the form {FinalLinePrefix} <number>, the number alone without units.",
-        AskAnswerKind.Exact => $"End your reply with a last line of the form {FinalLinePrefix} <value>.",
-        _ => $"End your reply with a last line of the form {FinalLinePrefix} <name>; <name>; ... listing every name, or {FinalLinePrefix} {NoNames} if there are none.",
+        AskAnswerKind.Number => $"End your reply with a last line of exactly the form {FinalLinePrefix} <number>, with the number alone: no name, unit or other words.",
+        AskAnswerKind.Exact => $"End your reply with a last line of exactly the form {FinalLinePrefix} <value>, with the value alone.",
+        _ => $"End your reply with a last line of exactly the form {FinalLinePrefix} <name>; <name>; ... listing every name, separated by semicolons, or {FinalLinePrefix} {NoNames} if there are none.",
     };
 
     /// <summary>Grades <paramref name="answer"/>:<paramref name="truth"/> is the first column of the SQL's rows, as invariant text.</summary>
@@ -60,22 +60,16 @@ internal static partial class AskGrader
             return new AskVerdict(FinalLineMatches(expected, truth, given), FinalLine: true, given);
         }
 
-        return new AskVerdict(ProseMatches(expected, truth, answer), FinalLine: false, Given: null);
+        return new AskVerdict(Correct: false, FinalLine: false, Given: null);
     }
 
     private static bool FinalLineMatches(AskExpectation expected, IReadOnlyList<string> truth, string given) => expected.Kind switch
     {
-        AskAnswerKind.Number => Numbers(given).Take(1).Any(number => Near(expected, truth, number)),
-        AskAnswerKind.Exact => string.Equals(Bare(given), truth.Single(), StringComparison.OrdinalIgnoreCase),
-        _ => (Bare(given).Equals(NoNames, StringComparison.OrdinalIgnoreCase) ? [] : given.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Bare))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(truth),
-    };
-
-    private static bool ProseMatches(AskExpectation expected, IReadOnlyList<string> truth, string prose) => expected.Kind switch
-    {
-        AskAnswerKind.Number => Numbers(prose).Any(number => Near(expected, truth, number)),
-        // An empty set has nothing to look for in prose, so only the final line can answer it.
-        _ => truth.Count > 0 && truth.All(value => Regex.IsMatch(prose, $@"(?<!\w){Regex.Escape(value)}(?!\w)", RegexOptions.IgnoreCase)),
+        // A label before the number ("Haul truck 1: 4") is dropped; more than one number left is ambiguous, so wrong.
+        AskAnswerKind.Number => Numbers(given[(given.LastIndexOf(':') + 1)..]).ToList() is [var number] && Near(expected, truth, number),
+        AskAnswerKind.Exact => string.Equals(Bare(given), Bare(truth.Single()), StringComparison.OrdinalIgnoreCase),
+        _ => (Bare(given).Equals(NoNames, StringComparison.OrdinalIgnoreCase) ? [] : NameSeparator().Split(given).Select(Bare).Where(name => name.Length > 0))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(truth.Select(Bare)),
     };
 
     private static bool Near(AskExpectation expected, IReadOnlyList<string> truth, double number) =>
@@ -84,8 +78,16 @@ internal static partial class AskGrader
     private static IEnumerable<double> Numbers(string text) =>
         NumberPattern().Matches(text).Select(match => double.Parse(match.Value.Replace(",", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture));
 
-    // Quotes and a closing full stop are punctuation around the value, not part of it.
-    private static string Bare(string value) => value.Trim().TrimEnd('.').Trim('"', '\'', ' ');
+    // Quotes and a closing full stop are punctuation around the value, not part of it; a run of spaces is one space.
+    private static string Bare(string value) => Spaces().Replace(value, " ").Trim().TrimEnd('.').Trim('"', '\'', ' ');
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
+
+    // "a; b", "a, b", "a and b" and "a, b, and c" all list names.
+    // shortcut: a name containing the word "and" would be split (none in the demo fleet); match known names first if one appears.
+    [GeneratedRegex(@"[;,]|\band\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NameSeparator();
 
     [GeneratedRegex(@"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?")]
     private static partial Regex NumberPattern();

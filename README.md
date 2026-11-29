@@ -224,8 +224,8 @@ sim bench ask --compose-project fieldtrack
 
 Each question in the versioned question file has a category, an answer kind (a number with a tolerance, an exact value
 or a set of names) and a SQL query for its ground truth, which the bench runs in a read-only transaction just before
-asking. The bench asks the agent to end with a line `ANSWER: <value>`; when that line is missing it grades the prose
-instead and counts the miss (`finalLineMissing`). A question stopped by the tool call cap or the time limit counts as
+asking. The bench tells the agent the exact last line to end with, `ANSWER: <value>`, and grades only that line: an
+answer without it is wrong and counted as a miss (`finalLineMissing`). A question stopped by the tool call cap or the time limit counts as
 wrong. The result records the model, its quantization (from Ollama), the GPU and the question file's version and hash.
 `--usd-per-million-prompt-tokens` and `--usd-per-million-completion-tokens` price a hosted model; a local one costs 0.
 Ask allows 6 questions a minute per user by default; the bench waits out the limit when it hits it.

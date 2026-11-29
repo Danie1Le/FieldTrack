@@ -46,9 +46,10 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
         result.GetProperty("bench").GetString().ShouldBe("ask");
         outcome.Pass.ShouldBeTrue();
         var results = result.GetProperty("results");
-        Compact(results.GetProperty("accuracy")).ShouldBe("""{"questions":3,"correct":2,"accuracy":0.6666666666666666}""");
-        Compact(results.GetProperty("byCategory").GetProperty("lists")).ShouldBe("""{"questions":2,"correct":1,"accuracy":0.5}""");
-        // The follow-up answered in prose; the third question hit the cap of one tool call and was stopped.
+        // The follow-up named the right trucks, but in prose without the final line, so it is wrong.
+        Compact(results.GetProperty("accuracy")).ShouldBe("""{"questions":3,"correct":1,"accuracy":0.3333333333333333}""");
+        Compact(results.GetProperty("byCategory").GetProperty("lists")).ShouldBe("""{"questions":2,"correct":0,"accuracy":0}""");
+        // The third question hit the cap of one tool call and was stopped.
         results.GetProperty("finalLineMissing").GetInt32().ShouldBe(1);
         results.GetProperty("stopped").GetInt32().ShouldBe(1);
         Compact(results.GetProperty("toolCalls")).ShouldBe("""{"total":1,"valid":1,"validity":1}""");

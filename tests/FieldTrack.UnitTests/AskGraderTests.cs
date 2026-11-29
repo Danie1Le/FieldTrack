@@ -54,29 +54,64 @@ public sealed class AskGraderTests
         AskGrader.Grade(Names, ["Haul truck 2"], "ANSWER: none").Correct.ShouldBeFalse();
     }
 
+    [Theory]
+    // Digits of the names and time ranges the question itself mentions are not the answer.
+    [InlineData("1", "Generator 1 raised 5 Alerts in the last 24 hours.")]
+    [InlineData("24", "Generator 1 raised 5 Alerts in the last 24 hours.")]
+    [InlineData("24", "There were 7 alerts in the last 24 hours.")]
+    // Even the right number in prose is not graded: only the final line is.
+    [InlineData("3", "Generator 1 raised 3 Alerts in the last 24 hours.")]
+    public void Without_a_final_line_a_number_in_the_prose_is_wrong(string truth, string answer) =>
+        AskGrader.Grade(Number, [truth], answer).ShouldBe(new AskVerdict(Correct: false, FinalLine: false, Given: null));
+
     [Fact]
-    public void Without_a_final_line_the_value_in_the_prose_still_counts_and_the_miss_is_recorded()
+    public void Without_a_final_line_names_or_a_value_in_the_prose_are_wrong()
     {
-        AskGrader.Grade(Number, ["3"], "Generator 1 raised 3 Alerts in the last 24 hours.").ShouldBe(new AskVerdict(Correct: true, FinalLine: false, Given: null));
-        AskGrader.Grade(Exact, ["North yard"], "Haul truck 2 must stay inside North yard.").ShouldBe(new AskVerdict(true, false, null));
-        AskGrader.Grade(Names, ["Haul truck 1", "Generator 1"], "Generator 1 and Haul truck 1 have Active Alerts.").ShouldBe(new AskVerdict(true, false, null));
+        // A superset, or a negation, mentions every expected value.
+        AskGrader.Grade(Names, ["Haul truck 1"], "Assets: Haul truck 1, Haul truck 2, Generator 1 are trucks").Correct.ShouldBeFalse();
+        AskGrader.Grade(Exact, ["North yard"], "It is not the North yard.").Correct.ShouldBeFalse();
+        AskGrader.Grade(Names, ["Haul truck 1", "Generator 1"], "Generator 1 and Haul truck 1 have Active Alerts.").Correct.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("1", "ANSWER: Generator 1 raised 5 Alerts in the last 24 hours")]
+    [InlineData("24", "ANSWER: Generator 1 raised 5 Alerts in the last 24 hours")]
+    [InlineData("5", "ANSWER: Generator 1 raised 5 Alerts in the last 24 hours")]
+    [InlineData("1", "ANSWER: Haul truck 1: 4")]
+    public void A_final_line_with_more_than_one_number_after_its_last_colon_is_wrong(string truth, string answer) =>
+        AskGrader.Grade(Number, [truth], answer).Correct.ShouldBeFalse();
+
+    [Fact]
+    public void A_number_after_a_label_on_the_final_line_counts()
+    {
+        AskGrader.Grade(Number, ["4"], "ANSWER: Haul truck 1: 4").ShouldBe(new AskVerdict(true, true, "Haul truck 1: 4"));
+        AskGrader.Grade(Number, ["94.7"], "ANSWER: 94.7 °C").Correct.ShouldBeTrue();
     }
 
     [Fact]
-    public void Without_a_final_line_an_answer_whose_prose_lacks_the_value_is_wrong()
+    public void Names_on_the_final_line_may_be_joined_with_and_and_carry_extra_spaces()
     {
-        AskGrader.Grade(Number, ["3"], "Generator 1 raised 7 Alerts.").ShouldBe(new AskVerdict(false, false, null));
-        // A name inside a longer name is not that name.
-        AskGrader.Grade(Names, ["Haul truck 1"], "Haul truck 12 has an Active Alert.").Correct.ShouldBeFalse();
-        // Prose cannot say "no names" in a way the grader can check.
-        AskGrader.Grade(Names, [], "None of them.").Correct.ShouldBeFalse();
+        AskGrader.Grade(Names, ["Haul truck 1", "Haul truck 2"], "ANSWER: Haul truck 1 and Haul truck 2").Correct.ShouldBeTrue();
+        AskGrader.Grade(Names, ["Haul truck 1", "Haul truck 2", "Generator 1"], "ANSWER: Haul truck 1, Haul truck 2, and Generator 1").Correct.ShouldBeTrue();
+        AskGrader.Grade(Names, ["Haul truck 1"], "ANSWER: Haul  truck 1").Correct.ShouldBeTrue();
+        AskGrader.Grade(Exact, ["North yard"], "ANSWER: North  yard").Correct.ShouldBeTrue();
+        // Joining with "and" does not make a negation a name.
+        AskGrader.Grade(Names, ["Haul truck 1"], "ANSWER: Haul truck 1 and not Haul truck 2").Correct.ShouldBeFalse();
     }
 
     [Fact]
-    public void A_final_line_that_is_not_the_last_line_is_a_miss()
+    public void The_instruction_spells_out_the_final_line_for_each_kind()
+    {
+        AskGrader.Instruction(AskAnswerKind.Number).ShouldContain("ANSWER: <number>");
+        AskGrader.Instruction(AskAnswerKind.Number).ShouldContain("no name, unit or other words");
+        AskGrader.Instruction(AskAnswerKind.Names).ShouldContain("separated by semicolons");
+    }
+
+    [Fact]
+    public void A_final_line_that_is_not_the_last_line_is_a_miss_and_wrong()
     {
         var verdict = AskGrader.Grade(Number, ["3"], "ANSWER: 3\nLet me know if you need more.");
 
-        verdict.ShouldBe(new AskVerdict(Correct: true, FinalLine: false, Given: null));
+        verdict.ShouldBe(new AskVerdict(Correct: false, FinalLine: false, Given: null));
     }
 }
