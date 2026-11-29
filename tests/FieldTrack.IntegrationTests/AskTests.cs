@@ -182,8 +182,11 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
         answer.GetProperty("usage").GetProperty("promptTokens").GetInt64().ShouldBe(PromptTokens);
         var request = model.Requests.ShouldHaveSingleItem();
         (request.Options?.Tools ?? []).ShouldBeEmpty();
-        // The same system prompt as with tools: only the tools differ.
-        request.Messages[0].Text.ShouldContain("Answer only from tool results");
+        // Told to call tools it does not have, a model would measure that contradiction instead of what it knows.
+        var prompt = request.Messages[0].Text;
+        prompt.ShouldNotContain("tool", Case.Insensitive);
+        prompt.ShouldContain("own knowledge");
+        prompt.ShouldContain("The current UTC time is ");
     }
 
     [Fact]
