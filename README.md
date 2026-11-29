@@ -209,7 +209,8 @@ uses `bench/docker-compose.k6.yml` and needs the Demo Operator variables set.
 `bench ask` grades the Ask agent through the real `POST /ask`, on a frozen stack: the demo Assets, Geofence and Alert
 Rules, 30 days of history from `bench seed-history`, and nothing publishing. It needs demo mode and Ask on in `.env`
 (`FIELDTRACK_DEMO_*`, `FIELDTRACK_ASK_ENDPOINT`, `FIELDTRACK_ASK_MODEL`) and the model running (`ollama pull qwen3:8b`).
-The bench layer is not needed.
+The bench layer is not needed. Run it from a clean checkout: like the other benches it refuses uncommitted changes, so
+the git SHA in the result identifies the code measured (`--allow-dirty true` for a trial run).
 
 ```sh
 docker compose down -v
@@ -218,15 +219,20 @@ export FIELDTRACK_ADMIN_EMAIL=... FIELDTRACK_ADMIN_PASSWORD=...
 sim() { dotnet run --project src/FieldTrack.Simulator -c Release -- "$@"; }
 sim bench seed-history --fleet src/FieldTrack.Simulator/fleets/demo.json --compose-project fieldtrack
 sim demo --fleet src/FieldTrack.Simulator/fleets/demo.json --scenario src/FieldTrack.Simulator/fleets/demo-scenario.json --rate 5 --duration 300
-# demo stops publishing after 300 s; wait two more minutes so the Offline rule and Asset Status settle.
+# demo stops publishing after 300 s; wait over two more minutes so the Offline rule and Asset Status settle.
 sim bench ask --compose-project fieldtrack
 ```
 
 Each question in the versioned question file has a category, an answer kind (a number with a tolerance, an exact value
 or a set of names) and a SQL query for its ground truth, which the bench runs in a read-only transaction just before
-asking. The bench tells the agent the exact last line to end with, `ANSWER: <value>`, and grades only that line: an
-answer without it is wrong and counted as a miss (`finalLineMissing`). A question stopped by the tool call cap or the time limit counts as
-wrong. The result records the model, its quantization (from Ollama), the GPU and the question file's version and hash.
+asking. The SQL takes "now" from `@as_of`, the run's start (`asOf` in the result), never from the clock, so every
+truth is taken at one instant and a recorded run can be graded again. The bench tells the agent the exact last line to
+end with, `ANSWER: <value>`, and grades only that line: an answer without it is wrong and counted as a miss
+(`finalLineMissing`). A question stopped by the tool call cap or the time limit counts as wrong. Stopped questions have
+no tool calls or token usage, so tool-call validity, tokens and $ per answer cover answered questions only (each says
+how many); answer time covers every question. The result records the answerer and Ask's limits (`MaxToolCalls`,
+`TimeLimitSeconds`), the model with what Ollama reports about it (version, quantization, sampling parameters such as
+temperature, and the context length when the server reports it), the GPU and the question file's version and hash.
 `--usd-per-million-prompt-tokens` and `--usd-per-million-completion-tokens` price a hosted model; a local one costs 0.
 Ask allows 6 questions a minute per user by default; the bench waits out the limit when it hits it.
 

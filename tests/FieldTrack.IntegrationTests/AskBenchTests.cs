@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using FieldTrack.Api.Ask;
@@ -40,11 +41,13 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
             { "id": "first", "category": "lists", "question": "Which Asset comes first by name?", "answer": { "kind": "exact" }, "sql": "SELECT min(name) FROM assets" }
             """);
 
-        var outcome = await AskBench.RunAsync(Target, questions, new AskEndpoint(admin, _ => Task.CompletedTask).AskAsync, new AskPrices(1, 2), ollama: null, TextWriter.Null, CancellationToken);
+        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), new AskPrices(1, 2), ollama: null, TextWriter.Null, CancellationToken);
 
         var result = JsonElement.Parse(outcome.Json);
         result.GetProperty("bench").GetString().ShouldBe("ask");
         outcome.Pass.ShouldBeTrue();
+        // The settings that decide the score are in the result, read from the API that answered.
+        Compact(result.GetProperty("parameters").GetProperty("answerer")).ShouldBe("""{"id":"agent","settings":{"enabled":true,"maxToolCalls":1,"timeLimitSeconds":120}}""");
         var results = result.GetProperty("results");
         // The follow-up named the right trucks, but in prose without the final line, so it is wrong.
         Compact(results.GetProperty("accuracy")).ShouldBe("""{"questions":3,"correct":1,"accuracy":0.3333333333333333}""");
@@ -52,11 +55,13 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
         // The third question hit the cap of one tool call and was stopped.
         results.GetProperty("finalLineMissing").GetInt32().ShouldBe(1);
         results.GetProperty("stopped").GetInt32().ShouldBe(1);
-        Compact(results.GetProperty("toolCalls")).ShouldBe("""{"total":1,"valid":1,"validity":1}""");
+        // Tool calls, tokens and $ cover the two answered questions; answer time covers all three.
+        Compact(results.GetProperty("toolCalls")).ShouldBe("""{"total":1,"valid":1,"validity":1,"answers":2}""");
         results.GetProperty("answerTimeMs").GetProperty("count").GetInt32().ShouldBe(3);
         // Two answers report usage: the first asked the model twice (200 prompt, 14 completion tokens), the second once (100, 7).
         Compact(results.GetProperty("tokensPerAnswer")).ShouldBe("""{"prompt":150,"completion":10.5,"answersWithUsage":2}""");
-        results.GetProperty("usdPerAnswer").GetDouble().ShouldBe((150 * 1 + 10.5 * 2) / 1_000_000, 1e-12);
+        results.GetProperty("usdPerAnswer").GetProperty("usd").GetDouble().ShouldBe((150 * 1 + 10.5 * 2) / 1_000_000, 1e-12);
+        results.GetProperty("usdPerAnswer").GetProperty("answersWithUsage").GetInt32().ShouldBe(2);
         results.GetProperty("model").GetProperty("name").GetString().ShouldBe(ModelId);
         results.GetProperty("data").GetProperty("frozen").GetBoolean().ShouldBeTrue();
         var answers = results.GetProperty("answers").EnumerateArray().ToList();
@@ -91,7 +96,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
             { "id": "count", "category": "counts", "question": "How many Assets are in use?", "answer": { "kind": "number" }, "sql": "SELECT count(*) FROM assets" }
             """);
 
-        var outcome = await AskBench.RunAsync(Target, questions, new AskEndpoint(admin, _ => Task.CompletedTask).AskAsync, new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken);
+        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken);
 
         outcome.Pass.ShouldBeFalse();
         var data = JsonElement.Parse(outcome.Json).GetProperty("results").GetProperty("data");
@@ -99,6 +104,27 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
         data.GetProperty("before").GetString()!.ShouldEndWith("Alerts none");
         data.GetProperty("after").GetString()!.ShouldEndWith("Alerts Open 1");
     }
+
+    [Fact]
+    public async Task Every_truth_is_taken_at_the_run_start_which_the_result_records_as_as_of()
+    {
+        await using var stack = AskHosts.Start(Fixture, Replying(Answer("ANSWER: 0"), Answer("ANSWER: 0")));
+        using var admin = await AdminClientAsync(stack.Api);
+        var questions = Questions("""
+            { "id": "first", "category": "time", "question": "What time is it?", "answer": { "kind": "number" }, "sql": "SELECT extract(epoch FROM @as_of)" },
+            { "id": "second", "category": "time", "question": "And now?", "answer": { "kind": "number" }, "sql": "SELECT extract(epoch FROM @as_of)" }
+            """);
+
+        var outcome = await AskBench.RunAsync(Target, questions, await AnswererAsync(admin), new AskPrices(0, 0), ollama: null, TextWriter.Null, CancellationToken);
+
+        var result = JsonElement.Parse(outcome.Json);
+        var asOf = result.GetProperty("parameters").GetProperty("asOf").GetDateTimeOffset();
+        var truths = result.GetProperty("results").GetProperty("answers").EnumerateArray()
+            .Select(answer => double.Parse(answer.GetProperty("truth")[0].GetString()!, CultureInfo.InvariantCulture)).ToList();
+        truths.ShouldAllBe(truth => Math.Abs(truth - (asOf.ToUnixTimeMilliseconds() / 1000.0)) < 0.001);
+    }
+
+    private static Task<AskAnswerer> AnswererAsync(HttpClient admin) => new AskEndpoint(admin, _ => Task.CompletedTask).AnswererAsync(CancellationToken);
 
     // The result file is indented; compare its parts as compact JSON.
     private static string Compact(JsonElement element) => JsonSerializer.Serialize(element);

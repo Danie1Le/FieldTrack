@@ -50,6 +50,8 @@ public sealed record AskUsage(long? PromptTokens, long? CompletionTokens);
 /// <param name="DurationMs">How long the call took.</param>
 public sealed record ToolCallResponse(string Name, JsonElement Arguments, bool Ok, string? Error, double DurationMs);
 
-/// <summary>Whether Ask is on, so the dashboard shows its panel only then.</summary>
+/// <summary>Whether Ask is on, so the dashboard shows its panel only then, and the limits that stop a question (<c>bench ask</c> records them).</summary>
 /// <param name="Enabled">True when a model is configured.</param>
-public sealed record AskStatusResponse(bool Enabled);
+/// <param name="MaxToolCalls">Tool calls allowed per question.</param>
+/// <param name="TimeLimitSeconds">Seconds allowed per question.</param>
+public sealed record AskStatusResponse(bool Enabled, int MaxToolCalls, int TimeLimitSeconds);

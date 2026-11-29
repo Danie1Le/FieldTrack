@@ -15,9 +15,9 @@ namespace FieldTrack.Api.Ask;
 [Route("ask")]
 public sealed class AskController(IOptions<AskOptions> options) : ControllerBase
 {
-    /// <summary>Whether Ask is on; the dashboard shows its panel only then.</summary>
+    /// <summary>Whether Ask is on (the dashboard shows its panel only then), with its per-question limits.</summary>
     [HttpGet("status")]
-    public AskStatusResponse Status() => new(options.Value.Enabled);
+    public AskStatusResponse Status() => new(options.Value.Enabled, options.Value.MaxToolCalls, options.Value.TimeLimitSeconds);
 
     /// <summary>Answers the last message of the conversation, with the tool calls the agent made.</summary>
     /// <response code="400">An empty conversation, one that does not end with the user's question, or an unknown role.</response>

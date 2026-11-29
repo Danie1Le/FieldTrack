@@ -38,22 +38,23 @@ internal static class AskBench
         async Task SignInAsync(CancellationToken token) => await FieldTrackApi.SignInAsync(http, email, password, token);
         await SignInAsync(cancellationToken);
         Console.WriteLine($"Benchmark ask: {questions.Questions.Count} questions (version {questions.Version}).");
-        return await RunAsync(target, questions, new AskEndpoint(http, SignInAsync).AskAsync, prices, ollama, Console.Out, cancellationToken);
+        var answerer = await new AskEndpoint(http, SignInAsync).AnswererAsync(cancellationToken);
+        return await RunAsync(target, questions, answerer, prices, ollama, Console.Out, cancellationToken);
     }
 
-    /// <summary>Asks every question of <paramref name="questions"/> through <paramref name="ask"/>, grades the answers and writes the result file.</summary>
+    /// <summary>Asks every question of <paramref name="questions"/> through <paramref name="answerer"/>, grades the answers and writes the result file.</summary>
     /// <param name="target">The local stack whose database holds the ground truth.</param>
     /// <param name="questions">What to ask.</param>
-    /// <param name="ask">Answers a conversation: the real endpoint, or another answerer to compare with it.</param>
+    /// <param name="answerer">Answers a conversation: the real endpoint, or another answerer to compare with it.</param>
     /// <param name="prices">What the model charges.</param>
-    /// <param name="ollama">An Ollama server to read the model's quantization from; null when the model is not served by Ollama.</param>
+    /// <param name="ollama">An Ollama server to read the model's quantization and sampling settings from; null when the model is not served by Ollama.</param>
     /// <param name="log">One line per question.</param>
     /// <param name="cancellationToken">Stops the run.</param>
-    /// <exception cref="SimulatorException">A question's SQL does not give a usable ground truth, or <paramref name="ask"/> cannot answer.</exception>
+    /// <exception cref="SimulatorException">A question's SQL does not give a usable ground truth, or <paramref name="answerer"/> cannot answer.</exception>
     public static async Task<BenchOutcome> RunAsync(
         BenchTarget target,
         AskQuestionFile questions,
-        Func<IReadOnlyList<AskTurn>, CancellationToken, Task<AskReply>> ask,
+        AskAnswerer answerer,
         AskPrices prices,
         Uri? ollama,
         TextWriter log,
@@ -67,14 +68,14 @@ internal static class AskBench
 
         foreach (var (question, index) in questions.Questions.Select((question, index) => (question, index)))
         {
-            // Just before asking, so the answer and its truth read the same data.
-            var truth = await TruthAsync(dataSource, question, cancellationToken);
+            // Just before asking, so the answer and its truth read the same data; "now" is the run's start for every question.
+            var truth = await TruthAsync(dataSource, question, started, cancellationToken);
             List<AskTurn> conversation =
             [
                 .. question.FollowUpTo is null ? [] : conversations[question.FollowUpTo],
                 new("User", $"{question.Question}\n\n{AskGrader.Instruction(question.Expected.Kind)}"),
             ];
-            var reply = await ask(conversation, cancellationToken);
+            var reply = await answerer.AskAsync(conversation, cancellationToken);
             var verdict = reply.Answer is null ? new AskVerdict(false, false, null) : AskGrader.Grade(question.Expected, truth, reply.Answer);
             conversations[question.Id] = [.. conversation, new("Assistant", reply.Answer ?? reply.Failure!)];
             graded.Add(new GradedAnswer(question, truth, reply, verdict));
@@ -88,8 +89,12 @@ internal static class AskBench
         return await target.WriteResultAsync(
             "ask",
             started,
-            new { questionsVersion = questions.Version, questionsSha256 = questions.Sha256, questions = questions.Questions.Count, prices, finalLinePrefix = AskGrader.FinalLinePrefix },
-            Results(graded, prices, models, ollama is null || models.Count != 1 ? null : await QuantizationAsync(ollama, models[0], cancellationToken), await GpuAsync(cancellationToken), before, after),
+            new
+            {
+                questionsVersion = questions.Version, questionsSha256 = questions.Sha256, questions = questions.Questions.Count, asOf = started,
+                answerer = new { answerer.Id, answerer.Settings }, prices, finalLinePrefix = AskGrader.FinalLinePrefix,
+            },
+            Results(graded, prices, models, ollama is null || models.Count != 1 ? null : await OllamaAsync(ollama, models[0], cancellationToken), await GpuAsync(cancellationToken), before, after),
             pass: before == after,
             cancellationToken);
     }
@@ -98,7 +103,7 @@ internal static class AskBench
     private sealed record GradedAnswer(AskQuestion Question, IReadOnlyList<string> Truth, AskReply Reply, AskVerdict Verdict);
 
     private static object Results(
-        List<GradedAnswer> graded, AskPrices prices, List<string> models, string? quantization, string? gpu, string before, string after)
+        List<GradedAnswer> graded, AskPrices prices, List<string> models, OllamaModel? ollama, string? gpu, string before, string after)
     {
         var calls = graded.SelectMany(answer => answer.Reply.ToolCalls).ToList();
         var used = graded.Where(answer => answer.Reply.PromptTokens is not null).Select(answer => answer.Reply).ToList();
@@ -106,20 +111,29 @@ internal static class AskBench
         double? completionTokens = used.Count == 0 ? null : used.Average(reply => (double)(reply.CompletionTokens ?? 0));
         return new
         {
-            model = new { name = models.Count == 0 ? null : string.Join(", ", models), quantization },
+            model = new { name = models.Count == 0 ? null : string.Join(", ", models), ollama },
             gpu,
             accuracy = Accuracy(graded),
             byCategory = graded.GroupBy(answer => answer.Question.Category).ToDictionary(group => group.Key, group => Accuracy([.. group])),
             // Answers without the final line, graded wrong; a stopped question has no answer at all.
             finalLineMissing = graded.Count(answer => answer.Reply.Answer is not null && !answer.Verdict.FinalLine),
             stopped = graded.Count(answer => answer.Reply.Failure is not null),
-            // A call is valid when its arguments fit the tool's schema and it returned without error (spec #182). Stopped questions carry no calls.
-            toolCalls = new { total = calls.Count, valid = calls.Count(call => call.Ok), validity = calls.Count == 0 ? (double?)null : (double)calls.Count(call => call.Ok) / calls.Count },
-            // Every question asked, stopped ones included: each is a wait the user sits through.
+            // Each metric names the answers it covers: stopped questions carry no trace and no usage, so tool calls, tokens and $ cover
+            // answered questions only (and miss the costliest ones), while answer time covers every question asked.
+            // A call is valid when its arguments fit the tool's schema and it returned without error (spec #182).
+            toolCalls = new
+            {
+                total = calls.Count, valid = calls.Count(call => call.Ok), validity = calls.Count == 0 ? (double?)null : (double)calls.Count(call => call.Ok) / calls.Count,
+                answers = graded.Count(answer => answer.Reply.Answer is not null),
+            },
             answerTimeMs = LatencySummary.Of([.. graded.Select(answer => answer.Reply.ElapsedMs)]),
             tokensPerAnswer = new { prompt = promptTokens, completion = completionTokens, answersWithUsage = used.Count },
-            usdPerAnswer = promptTokens is null ? (double?)null
-                : ((promptTokens.Value * prices.UsdPerMillionPromptTokens) + (completionTokens!.Value * prices.UsdPerMillionCompletionTokens)) / 1_000_000,
+            usdPerAnswer = new
+            {
+                usd = promptTokens is null ? (double?)null
+                    : ((promptTokens.Value * prices.UsdPerMillionPromptTokens) + (completionTokens!.Value * prices.UsdPerMillionCompletionTokens)) / 1_000_000,
+                answersWithUsage = used.Count,
+            },
             data = new { frozen = before == after, before, after },
             answers = graded.Select(answer => new
             {
@@ -146,8 +160,11 @@ internal static class AskBench
     private static object Accuracy(IReadOnlyList<GradedAnswer> answers) =>
         new { questions = answers.Count, correct = answers.Count(answer => answer.Verdict.Correct), accuracy = (double)answers.Count(answer => answer.Verdict.Correct) / answers.Count };
 
-    /// <summary>The first column of every row <paramref name="question"/>'s SQL returns, as invariant text, read in a read-only transaction.</summary>
-    private static async Task<List<string>> TruthAsync(NpgsqlDataSource dataSource, AskQuestion question, CancellationToken cancellationToken)
+    /// <summary>
+    /// The first column of every row <paramref name="question"/>'s SQL returns, as invariant text, read in a read-only transaction with
+    /// <c>@as_of</c> bound to <paramref name="asOf"/>, so a recorded run's truths can be computed again (#188).
+    /// </summary>
+    private static async Task<List<string>> TruthAsync(NpgsqlDataSource dataSource, AskQuestion question, DateTimeOffset asOf, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         // Rolled back on dispose; read-only so a question file can never change the data it grades.
@@ -158,7 +175,7 @@ internal static class AskBench
         }
 
         var values = new List<string>();
-        await using (var command = new NpgsqlCommand(question.Sql, connection, transaction))
+        await using (var command = new NpgsqlCommand(question.Sql, connection, transaction) { Parameters = { new("as_of", asOf) } })
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
@@ -189,23 +206,44 @@ internal static class AskBench
         return (string)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
-    // Ollama names the quantization of the weights it serves (Q4_K_M...); another provider does not say, and the field stays null.
-    private static async Task<string?> QuantizationAsync(Uri ollama, string model, CancellationToken cancellationToken)
+    /// <summary>What Ollama says about the model it served: these change a small model's accuracy as much as the model does.</summary>
+    /// <param name="Version">The Ollama server's version, which sets the default context length when nothing else does.</param>
+    /// <param name="Quantization">The weights' quantization, such as Q4_K_M.</param>
+    /// <param name="Parameters">The model's sampling parameters (temperature, top_k, top_p...), which apply since Ask sends none.</param>
+    /// <param name="ContextLength">The context length (num_ctx) the loaded model runs with; null when the server does not report it (before Ollama 0.11).</param>
+    private sealed record OllamaModel(string? Version, string? Quantization, string? Parameters, long? ContextLength);
+
+    // Another provider does not say, and the fields stay null.
+    private static async Task<OllamaModel?> OllamaAsync(Uri ollama, string model, CancellationToken cancellationToken)
     {
-        try
+        using var http = new HttpClient { BaseAddress = ollama, Timeout = TimeSpan.FromSeconds(10) };
+        async Task<JsonElement?> ReadAsync(Func<Task<HttpResponseMessage>> send)
         {
-            using var http = new HttpClient { BaseAddress = ollama, Timeout = TimeSpan.FromSeconds(10) };
-            using var response = await http.PostAsJsonAsync("api/show", new { model }, cancellationToken);
-            return response.IsSuccessStatusCode
-                && (await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).TryGetProperty("details", out var details)
-                && details.TryGetProperty("quantization_level", out var level)
-                ? level.GetString()
-                : null;
+            try
+            {
+                using var response = await send();
+                return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken) : null;
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException)
+            {
+                return null;
+            }
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException)
-        {
-            return null;
-        }
+
+        static string? Text(JsonElement? element, params string[] path) =>
+            path.Aggregate(element, (at, name) => at is { ValueKind: JsonValueKind.Object } found && found.TryGetProperty(name, out var next) ? next : null)?.ToString();
+
+        var show = await ReadAsync(() => http.PostAsJsonAsync("api/show", new { model }, cancellationToken));
+        // Still loaded just after the run (Ollama keeps a model for 5 minutes).
+        var running = await ReadAsync(() => http.GetAsync("api/ps", cancellationToken));
+        var loaded = running is { } ps && ps.TryGetProperty("models", out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().FirstOrDefault(entry => Text(entry, "name") == model)
+            : default;
+        var version = Text(await ReadAsync(() => http.GetAsync("api/version", cancellationToken)), "version");
+        return show is null && version is null
+            ? null
+            : new OllamaModel(version, Text(show, "details", "quantization_level"), Text(show, "parameters"),
+                long.TryParse(Text(loaded, "context_length"), out var contextLength) ? contextLength : null);
     }
 
     // A local model's speed depends on the GPU far more than on the CPU the environment block records.

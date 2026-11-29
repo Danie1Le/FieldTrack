@@ -90,7 +90,8 @@ internal static class SimulatorCli
               SQL (read-only) just before asking, and grades the answer's final line `ANSWER: <value>` (a number within tolerance, an exact
               value or a set of names); an answer without that line is wrong and counted as a miss. Reports accuracy overall and by category, tool-call
               validity, answer time p50/p95, prompt and completion tokens and $ per answer (from the two prices, 0 for a local model), the model
-              and its quantization (read from --ollama when Ollama serves it) and the GPU. Passes when the Readings and Alerts did not change
+              with its quantization, sampling parameters and context length (read from --ollama when Ollama serves it), Ask's tool call
+              cap and time limit, and the GPU. Truth SQL takes "now" from @as_of, the run's start. Passes when the Readings and Alerts did not change
               during the run.
 
         Credentials: the Admin's password is read from FIELDTRACK_ADMIN_PASSWORD and the email from

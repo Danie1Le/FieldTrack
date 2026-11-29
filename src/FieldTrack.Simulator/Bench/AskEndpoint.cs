@@ -22,6 +22,12 @@ internal sealed record AskToolCall(string Name, bool Ok, string? Error);
 internal sealed record AskReply(
     string? Answer, IReadOnlyList<AskToolCall> ToolCalls, string? Model, long? PromptTokens, long? CompletionTokens, double ElapsedMs, string? Failure);
 
+/// <summary>What answers the questions of a <c>bench ask</c> run, so two results are told apart by more than their numbers (#188's no-tools baseline).</summary>
+/// <param name="Id">Names the answerer in the result, such as <c>agent</c> for the real <c>POST /ask</c>.</param>
+/// <param name="Settings">Its settings that decide the score (tool call cap, time limit), recorded in the result.</param>
+/// <param name="AskAsync">Answers a conversation.</param>
+internal sealed record AskAnswerer(string Id, object? Settings, Func<IReadOnlyList<AskTurn>, CancellationToken, Task<AskReply>> AskAsync);
+
 /// <summary>
 /// Asks FieldTrack through the real <c>POST /ask</c> (spec #182), signed in on <paramref name="http"/>. A stopped question (the tool call
 /// cap or the time limit) is a wrong answer to grade; anything else that is not an answer (Ask off, model or tools down) ends the run.
@@ -34,6 +40,10 @@ internal sealed class AskEndpoint(HttpClient http, Func<CancellationToken, Task>
 
     // The Ask rate limit is a fixed one-minute window per user.
     private static readonly TimeSpan _rateLimitWait = TimeSpan.FromMinutes(1);
+
+    /// <summary>This endpoint as the <c>agent</c> answerer, with the Ask settings <c>GET /ask/status</c> reports.</summary>
+    public async Task<AskAnswerer> AnswererAsync(CancellationToken cancellationToken) =>
+        new("agent", await http.GetFromJsonAsync<JsonElement>("ask/status", _json, cancellationToken), AskAsync);
 
     /// <summary>Asks the last turn of <paramref name="conversation"/>.</summary>
     /// <exception cref="SimulatorException">Ask is off, refused the conversation, or could not reach the model or its tools.</exception>
