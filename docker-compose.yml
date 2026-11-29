@@ -89,6 +89,23 @@ services:
       mosquitto:
         condition: service_started
 
+  mcp:
+    # The FieldTrack MCP server (spec #182): read-only MCP tools over the API, streamable HTTP at http://localhost:8082/mcp.
+    # It holds no database connection and reads the API as the Demo Operator, so it needs demo mode: without
+    # FIELDTRACK_DEMO_EMAIL and FIELDTRACK_DEMO_PASSWORD it refuses to start.
+    build:
+      context: .
+      dockerfile: src/FieldTrack.Mcp/Dockerfile
+    environment:
+      FieldTrackApi__BaseAddress: http://api:8080/
+      FIELDTRACK_DEMO_EMAIL: ${FIELDTRACK_DEMO_EMAIL:-}
+      FIELDTRACK_DEMO_PASSWORD: ${FIELDTRACK_DEMO_PASSWORD:-}
+    ports:
+      # Loopback only: the MCP endpoint has no authentication of its own.
+      - "127.0.0.1:8082:8080"
+    depends_on:
+      - api
+
   web:
     # The dashboard, served by nginx, which proxies /api/ to the api service: http://localhost:8081.
     build: web
