@@ -36,9 +36,9 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
             var agent = new FunctionInvokingChatClient(model)
             {
                 FunctionInvoker = loop.InvokeAsync,
-                // One iteration more than the calls allowed, so the call over the cap reaches the invoker and is refused
-                // there; FunctionInvokingChatClient would instead end its last iteration quietly with a tool-less answer.
-                MaximumIterationsPerRequest = settings.MaxToolCalls + 2,
+                // One iteration more than the calls allowed, so the call over the cap is still made and then refused;
+                // FunctionInvokingChatClient would instead end its last iteration quietly with a tool-less answer.
+                MaximumIterationsPerRequest = settings.MaxToolCalls + 1,
             };
 
             ChatResponse response;
@@ -46,13 +46,19 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
             {
                 response = await agent.GetResponseAsync(Prompt(conversation), new ChatOptions { Tools = [.. tools] }, linked.Token);
             }
+            // FunctionInvokingChatClient rethrows a tool's exception after repeated failures.
+            catch (Exception exception) when (loop.ToolFailed && exception is not OperationCanceledException)
+            {
+                throw ToolsUnavailable();
+            }
             // The OpenAI client reports an unreachable host as an AggregateException of its retries' failures.
             catch (Exception exception) when (exception is HttpRequestException or ClientResultException or AggregateException)
             {
                 throw new AskStoppedException(StatusCodes.Status502BadGateway, "The model is unavailable; try again later.");
             }
 
-            if (loop.Capped)
+            // Calls of unknown tools never reach the invoker, so count what the model asked for.
+            if (loop.Capped || ToolLoop.Calls(response).Count > settings.MaxToolCalls)
             {
                 throw new AskStoppedException(StatusCodes.Status422UnprocessableEntity,
                     $"The agent needed more than {settings.MaxToolCalls} tool calls for this question and was stopped; ask a narrower question.");
@@ -85,9 +91,12 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
         }
         catch (HttpRequestException)
         {
-            throw new AskStoppedException(StatusCodes.Status502BadGateway, "FieldTrack's tools are unavailable; try again later.");
+            throw ToolsUnavailable();
         }
     }
+
+    private static AskStoppedException ToolsUnavailable() =>
+        new(StatusCodes.Status502BadGateway, "FieldTrack's tools are unavailable; try again later.");
 
     /// <summary>
     /// The system prompt, then the conversation. The prompt holds instructions and the time only: no token, password or
@@ -117,6 +126,9 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
 
         public bool Capped { get; private set; }
 
+        /// <summary>A tool call threw, which means FieldTrack's tools, not the model, are failing.</summary>
+        public bool ToolFailed { get; private set; }
+
         public async ValueTask<object?> InvokeAsync(FunctionInvocationContext context, CancellationToken cancellationToken)
         {
             if (_outcomes.Count == maxCalls)
@@ -137,16 +149,20 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                ToolFailed = true;
                 // The details may name internal hosts; FunctionInvokingChatClient also gives the model a generic error.
                 _outcomes[context.CallContent.CallId] = (false, "The tool call failed.", time.GetElapsedTime(started).TotalMilliseconds);
                 throw;
             }
         }
 
+        public static List<FunctionCallContent> Calls(ChatResponse response) =>
+            [.. response.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>()];
+
         /// <summary>Every tool call in <paramref name="response"/>, in order, including calls of tools that do not exist.</summary>
         public List<ToolCallResponse> Trace(ChatResponse response) =>
         [
-            .. response.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>().Select(call =>
+            .. Calls(response).Select(call =>
             {
                 var arguments = JsonSerializer.SerializeToElement(call.Arguments ?? new Dictionary<string, object?>(), AIJsonUtilities.DefaultOptions);
                 return _outcomes.TryGetValue(call.CallId, out var outcome)
