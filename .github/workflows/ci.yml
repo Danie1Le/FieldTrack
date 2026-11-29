@@ -87,7 +87,8 @@ jobs:
       - name: Test web
         run: npx ng test --watch=false
 
-  # One Playwright smoke test against the compose stack: sign in, the map, a simulated Fault's Alert (spec #21).
+  # One Playwright smoke test against the compose stack: sign in, the map, a simulated Fault's Alert (spec #21); then the
+  # recorded Ask questions replayed on a fresh stack (spec #182).
   smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -138,6 +139,24 @@ jobs:
       - name: Smoke test
         working-directory: web
         run: npx playwright test
+
+      # Ask replay (#188): bench ask replays the model replies recorded in bench/ask/replay.json, standing in for the model at
+      # host port 5099, through the real API, MCP server and grader on a fresh stack holding only the demo setup. No model runs
+      # here; a tool or grader change that alters an answer, a tool result or a tool call fails the job. The compose project is
+      # compose's default, the checkout directory's name.
+      - name: Ask replay
+        timeout-minutes: 5
+        env:
+          FIELDTRACK_ASK_ENDPOINT: http://host.docker.internal:5099/v1
+          FIELDTRACK_ASK_MODEL: replay
+        run: |
+          docker compose down --volumes
+          docker compose up --detach --build postgres mosquitto api mcp
+          timeout 180 sh -c 'until curl -sf http://localhost:8080/health > /dev/null; do sleep 2; done'
+          curl -sf -o /dev/null -H 'Content-Type: application/json' http://localhost:8080/auth/change-password \
+            -d "{\"email\":\"$FIELDTRACK_ADMIN_EMAIL\",\"currentPassword\":\"$FIELDTRACK_ADMIN_PASSWORD\",\"newPassword\":\"$E2E_ADMIN_PASSWORD\"}"
+          FIELDTRACK_ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" dotnet run --project src/FieldTrack.Simulator -- bench ask --replay bench/ask/replay.json \
+            --model-listen http://0.0.0.0:5099 --compose-project fieldtrack --out "$RUNNER_TEMP/ask-replay"
 
       - name: Collect compose logs
         if: failure()
