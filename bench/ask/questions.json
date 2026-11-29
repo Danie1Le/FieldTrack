@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "questions": [
     {
       "id": "assets-in-use",
@@ -9,11 +9,46 @@
       "sql": "SELECT count(*) FROM assets WHERE NOT archived"
     },
     {
+      "id": "alert-rules-count",
+      "category": "counts",
+      "question": "How many Alert Rules are there, disabled ones included?",
+      "answer": { "kind": "number", "unit": "rules" },
+      "sql": "SELECT count(*) FROM alert_rules"
+    },
+    {
+      "id": "active-alerts-count",
+      "category": "counts",
+      "question": "How many Alerts are Active right now?",
+      "answer": { "kind": "number", "unit": "Alerts" },
+      "sql": "SELECT count(*) FROM alerts WHERE status <> 'Resolved'"
+    },
+    {
+      "id": "resolved-alerts-count",
+      "category": "counts",
+      "question": "How many Alerts have been Resolved?",
+      "answer": { "kind": "number", "unit": "Alerts" },
+      "sql": "SELECT count(*) FROM alerts WHERE status = 'Resolved'"
+    },
+    {
+      "id": "critical-alerts-24h",
+      "category": "counts",
+      "question": "How many Critical Alerts were raised in the last 24 hours, across all Assets?",
+      "answer": { "kind": "number", "unit": "Alerts" },
+      "sql": "SELECT count(*) FROM alerts WHERE severity = 'Critical' AND raised_at >= @as_of - interval '24 hours' AND raised_at <= @as_of"
+    },
+    {
       "id": "trucks",
       "category": "lists",
       "question": "Which Assets are trucks?",
       "answer": { "kind": "names" },
       "sql": "SELECT name FROM assets WHERE NOT archived AND type = 'Truck'"
+    },
+    {
+      "id": "not-trucks",
+      "category": "lists",
+      "question": "Which Assets in use are not trucks?",
+      "answer": { "kind": "names" },
+      "sql": "SELECT name FROM assets WHERE NOT archived AND type <> 'Truck'"
     },
     {
       "id": "active-alert-assets",
@@ -23,25 +58,82 @@
       "sql": "SELECT DISTINCT a.name FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE al.status <> 'Resolved'"
     },
     {
-      "id": "outside-geofence",
-      "category": "geofences",
-      "question": "Which Assets are outside their Geofence right now?",
+      "id": "critical-active-assets",
+      "category": "alerts",
+      "question": "Which Assets have an Active Alert of Critical severity?",
       "answer": { "kind": "names" },
-      "sql": "SELECT DISTINCT a.name FROM alerts al JOIN alert_rules r ON r.id = al.alert_rule_id JOIN assets a ON a.id = al.asset_id WHERE al.status <> 'Resolved' AND r.kind = 'GeofenceExit'"
+      "sql": "SELECT DISTINCT a.name FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE al.status <> 'Resolved' AND al.severity = 'Critical'"
     },
     {
-      "id": "truck-2-geofence",
-      "category": "geofences",
-      "question": "Which Geofence must Haul truck 2 stay inside?",
+      "id": "open-alerts-count",
+      "category": "alerts",
+      "question": "How many Alerts are Open, that is Active and not yet Acknowledged?",
+      "answer": { "kind": "number", "unit": "Alerts" },
+      "sql": "SELECT count(*) FROM alerts WHERE status = 'Open'"
+    },
+    {
+      "id": "backlog-alert-assets",
+      "category": "alerts",
+      "question": "Which Assets have an Alert that is From backlog, raised for a condition that had already cleared before the platform created the Alert?",
+      "answer": { "kind": "names" },
+      "sql": "SELECT DISTINCT a.name FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE al.from_backlog"
+    },
+    {
+      "id": "truck-1-hottest-yesterday-morning",
+      "category": "extremes",
+      "question": "What was the highest engine temperature, in °C, that Haul truck 1 reported with a Device time from 00:00 to 12:00 UTC yesterday?",
+      "answer": { "kind": "number", "tolerance": 0.05, "unit": "°C" },
+      "sql": "SELECT max(r.engine_temp_c) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '1 day' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '12 hours'"
+    },
+    {
+      "id": "generator-coolest-yesterday",
+      "category": "extremes",
+      "question": "What was the lowest engine temperature, in °C, that Generator 1 reported with a Device time from 06:00 to 12:00 UTC yesterday?",
+      "answer": { "kind": "number", "tolerance": 0.05, "unit": "°C" },
+      "sql": "SELECT min(r.engine_temp_c) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Generator 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '18 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '12 hours'"
+    },
+    {
+      "id": "truck-2-fastest-yesterday",
+      "category": "extremes",
+      "question": "What was the highest speed, in km/h, that Haul truck 2 reported with a Device time from 12:00 to 18:00 UTC yesterday?",
+      "answer": { "kind": "number", "tolerance": 0.05, "unit": "km/h" },
+      "sql": "SELECT max(r.speed_kph) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 2' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '12 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '6 hours'"
+    },
+    {
+      "id": "truck-2-slowest-yesterday",
+      "category": "follow-ups",
+      "question": "And its lowest speed, in km/h, over the same hours?",
+      "followUpTo": "truck-2-fastest-yesterday",
+      "answer": { "kind": "number", "tolerance": 0.05, "unit": "km/h" },
+      "sql": "SELECT min(r.speed_kph) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 2' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '12 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '6 hours'"
+    },
+    {
+      "id": "substation-max-vibration-yesterday",
+      "category": "extremes",
+      "question": "What was the highest vibration, in mm/s, that Substation sensor 1 reported with a Device time from 00:00 to 06:00 UTC yesterday?",
+      "answer": { "kind": "number", "tolerance": 0.05, "unit": "mm/s" },
+      "sql": "SELECT max(r.vibration_mm_s) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Substation sensor 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '1 day' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '18 hours'"
+    },
+    {
+      "id": "excavator-min-fuel-yesterday",
+      "category": "extremes",
+      "question": "What was the lowest fuel level, in percent, that Excavator 1 reported with a Device time from 18:00 to 24:00 UTC yesterday?",
+      "answer": { "kind": "number", "tolerance": 0.05, "unit": "%" },
+      "sql": "SELECT min(r.fuel_pct) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Excavator 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '6 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+    },
+    {
+      "id": "generator-min-battery-yesterday",
+      "category": "extremes",
+      "question": "What was the lowest battery voltage, in volts, that Generator 1 reported with a Device time from 18:00 to 24:00 UTC yesterday?",
+      "answer": { "kind": "number", "tolerance": 0.005, "unit": "V" },
+      "sql": "SELECT min(r.battery_v) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Generator 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '6 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+    },
+    {
+      "id": "hottest-truck-yesterday-morning",
+      "category": "extremes",
+      "question": "Which truck reported the highest engine temperature with a Device time from 06:00 to 12:00 UTC yesterday? Give its name.",
       "answer": { "kind": "exact" },
-      "sql": "SELECT g.name FROM alert_rules r JOIN geofences g ON g.id = r.geofence_id JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 2' AND r.kind = 'GeofenceExit'"
-    },
-    {
-      "id": "overheat-threshold",
-      "category": "rules",
-      "question": "Above what engine temperature, in °C, does Haul truck 1 raise an Alert?",
-      "answer": { "kind": "number", "unit": "°C" },
-      "sql": "SELECT r.threshold FROM alert_rules r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.sensor = 'EngineTempC' AND r.operator = 'GreaterThan'"
+      "sql": "SELECT a.name FROM readings r JOIN assets a ON a.id = r.asset_id WHERE NOT a.archived AND a.type = 'Truck' AND r.engine_temp_c IS NOT NULL AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '18 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '12 hours' ORDER BY r.engine_temp_c DESC LIMIT 1"
     },
     {
       "id": "generator-alerts-24h",
@@ -59,6 +151,183 @@
       "sql": "SELECT count(*) FROM alerts al JOIN assets a ON a.id = al.asset_id WHERE a.name = 'Haul truck 1' AND al.raised_at >= @as_of - interval '24 hours' AND al.raised_at <= @as_of"
     },
     {
+      "id": "alerts-6h",
+      "category": "time-ranges",
+      "question": "How many Alerts were raised in the last 6 hours, across all Assets?",
+      "answer": { "kind": "number", "unit": "Alerts" },
+      "sql": "SELECT count(*) FROM alerts WHERE raised_at >= @as_of - interval '6 hours' AND raised_at <= @as_of"
+    },
+    {
+      "id": "excavator-readings-yesterday",
+      "category": "time-ranges",
+      "question": "How many Readings did Excavator 1 report with a Device time from 09:00 to 12:00 UTC yesterday?",
+      "answer": { "kind": "number", "unit": "Readings" },
+      "sql": "SELECT count(*) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Excavator 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '15 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '12 hours'"
+    },
+    {
+      "id": "truck-1-average-speed-yesterday",
+      "category": "time-ranges",
+      "question": "What was Haul truck 1's average speed, in km/h, over its Readings with a Device time from 06:00 to 09:00 UTC yesterday?",
+      "answer": { "kind": "number", "tolerance": 0.5, "unit": "km/h" },
+      "sql": "SELECT avg(r.speed_kph) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '18 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '15 hours'"
+    },
+    {
+      "id": "outside-geofence",
+      "category": "geofences",
+      "question": "Which Assets are outside their Geofence right now?",
+      "answer": { "kind": "names" },
+      "sql": "SELECT DISTINCT a.name FROM alerts al JOIN alert_rules r ON r.id = al.alert_rule_id JOIN assets a ON a.id = al.asset_id WHERE al.status <> 'Resolved' AND r.kind = 'GeofenceExit'"
+    },
+    {
+      "id": "truck-2-geofence",
+      "category": "geofences",
+      "question": "Which Geofence must Haul truck 2 stay inside?",
+      "answer": { "kind": "exact" },
+      "sql": "SELECT g.name FROM alert_rules r JOIN geofences g ON g.id = r.geofence_id JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 2' AND r.kind = 'GeofenceExit'"
+    },
+    {
+      "id": "geofences-count",
+      "category": "geofences",
+      "question": "How many Geofences are there?",
+      "answer": { "kind": "number", "unit": "Geofences" },
+      "sql": "SELECT count(*) FROM geofences"
+    },
+    {
+      "id": "yard-kind",
+      "category": "geofences",
+      "question": "Is North yard an Inclusion or an Exclusion Geofence? Answer with the one word.",
+      "answer": { "kind": "exact" },
+      "sql": "SELECT kind FROM geofences WHERE name = 'North yard'"
+    },
+    {
+      "id": "yard-exit-alerts-24h",
+      "category": "geofences",
+      "question": "How many Alerts did Haul truck 2 raise in the last 24 hours for leaving North yard?",
+      "answer": { "kind": "number", "unit": "Alerts" },
+      "sql": "SELECT count(*) FROM alerts al JOIN alert_rules r ON r.id = al.alert_rule_id JOIN geofences g ON g.id = r.geofence_id JOIN assets a ON a.id = al.asset_id WHERE a.name = 'Haul truck 2' AND g.name = 'North yard' AND r.kind = 'GeofenceExit' AND al.raised_at >= @as_of - interval '24 hours' AND al.raised_at <= @as_of"
+    },
+    {
+      "id": "silent-assets",
+      "category": "offline",
+      "question": "Which Assets' latest Reading was received more than 2 minutes ago?",
+      "answer": { "kind": "names" },
+      "sql": "SELECT a.name FROM assets a WHERE NOT a.archived AND (SELECT max(r.received_time) FROM readings r WHERE r.asset_id = a.id) < @as_of - interval '120 seconds'"
+    },
+    {
+      "id": "offline-status",
+      "category": "offline",
+      "question": "Which Assets have the Asset Status Offline right now?",
+      "answer": { "kind": "names" },
+      "sql": "SELECT a.name FROM assets a JOIN attachments t ON t.asset_id = a.id AND t.detached_at IS NULL JOIN devices d ON d.id = t.device_id WHERE NOT a.archived AND NOT EXISTS (SELECT 1 FROM alerts al WHERE al.asset_id = a.id AND al.status <> 'Resolved') AND greatest(d.last_received_at, t.attached_at) <= @as_of - interval '120 seconds'"
+    },
+    {
+      "id": "offline-alert-assets",
+      "category": "offline",
+      "question": "Which Assets have an Active Alert for being offline, raised by an Offline rule?",
+      "answer": { "kind": "names" },
+      "sql": "SELECT DISTINCT a.name FROM alerts al JOIN alert_rules r ON r.id = al.alert_rule_id JOIN assets a ON a.id = al.asset_id WHERE al.status <> 'Resolved' AND r.kind = 'Offline'"
+    },
+    {
+      "id": "generator-offline-seconds",
+      "category": "offline",
+      "question": "After how many seconds without a Reading does Generator 1's Offline rule raise an Alert?",
+      "answer": { "kind": "number", "unit": "seconds" },
+      "sql": "SELECT r.offline_seconds FROM alert_rules r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Generator 1' AND r.kind = 'Offline'"
+    },
+    {
+      "id": "excavator-last-received",
+      "category": "offline",
+      "question": "When was Excavator 1's latest Reading received? Give the time in UTC as YYYY-MM-DDTHH:MM:SSZ, dropping any fraction of a second.",
+      "answer": { "kind": "exact" },
+      "sql": "SELECT to_char(max(r.received_time) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Excavator 1'"
+    },
+    {
+      "id": "overheat-threshold",
+      "category": "rules",
+      "question": "Above what engine temperature, in °C, does Haul truck 1 raise an Alert?",
+      "answer": { "kind": "number", "unit": "°C" },
+      "sql": "SELECT r.threshold FROM alert_rules r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.sensor = 'EngineTempC' AND r.operator = 'GreaterThan'"
+    },
+    {
+      "id": "critical-rules",
+      "category": "rules",
+      "question": "Which Alert Rules raise Critical Alerts? Give the rules' names.",
+      "answer": { "kind": "names" },
+      "sql": "SELECT name FROM alert_rules WHERE severity = 'Critical'"
+    },
+    {
+      "id": "truck-1-rules",
+      "category": "rules",
+      "question": "Which Alert Rules apply to Haul truck 1, whether they name it or its Asset Group? Give the rules' names.",
+      "answer": { "kind": "names" },
+      "sql": "SELECT r.name FROM alert_rules r JOIN assets a ON a.id = r.asset_id OR a.asset_group_id = r.asset_group_id WHERE a.name = 'Haul truck 1'"
+    },
+    {
+      "id": "generator-rules",
+      "category": "follow-ups",
+      "question": "And to Generator 1?",
+      "followUpTo": "truck-1-rules",
+      "answer": { "kind": "names" },
+      "sql": "SELECT r.name FROM alert_rules r JOIN assets a ON a.id = r.asset_id OR a.asset_group_id = r.asset_group_id WHERE a.name = 'Generator 1'"
+    },
+    {
+      "id": "low-fuel-threshold",
+      "category": "rules",
+      "question": "Below what fuel level, in percent, does the Haul fleet low fuel rule raise an Alert?",
+      "answer": { "kind": "number", "unit": "%" },
+      "sql": "SELECT threshold FROM alert_rules WHERE name = 'Demo: Haul fleet low fuel' AND sensor = 'FuelPct' AND operator = 'LessThan'"
+    },
+    {
+      "id": "disabled-rules",
+      "category": "rules",
+      "question": "Which Alert Rules are disabled? Give the rules' names.",
+      "answer": { "kind": "names" },
+      "sql": "SELECT name FROM alert_rules WHERE NOT enabled"
+    },
+    {
+      "id": "haul-fleet-members",
+      "category": "asset-groups",
+      "question": "Which Assets are in the Asset Group Haul fleet?",
+      "answer": { "kind": "names" },
+      "sql": "SELECT a.name FROM assets a JOIN asset_groups g ON g.id = a.asset_group_id WHERE NOT a.archived AND g.name = 'Haul fleet'"
+    },
+    {
+      "id": "haul-fleet-active-alerts",
+      "category": "follow-ups",
+      "question": "Which of them have an Active Alert right now?",
+      "followUpTo": "haul-fleet-members",
+      "answer": { "kind": "names" },
+      "sql": "SELECT DISTINCT a.name FROM alerts al JOIN assets a ON a.id = al.asset_id JOIN asset_groups g ON g.id = a.asset_group_id WHERE NOT a.archived AND g.name = 'Haul fleet' AND al.status <> 'Resolved'"
+    },
+    {
+      "id": "ungrouped-assets",
+      "category": "asset-groups",
+      "question": "Which Assets in use belong to no Asset Group?",
+      "answer": { "kind": "names" },
+      "sql": "SELECT name FROM assets WHERE NOT archived AND asset_group_id IS NULL"
+    },
+    {
+      "id": "asset-groups-count",
+      "category": "asset-groups",
+      "question": "How many Asset Groups are there?",
+      "answer": { "kind": "number", "unit": "groups" },
+      "sql": "SELECT count(*) FROM asset_groups"
+    },
+    {
+      "id": "generator-group",
+      "category": "asset-groups",
+      "question": "Which Asset Group is Generator 1 in?",
+      "answer": { "kind": "exact" },
+      "sql": "SELECT g.name FROM assets a JOIN asset_groups g ON g.id = a.asset_group_id WHERE a.name = 'Generator 1'"
+    },
+    {
+      "id": "power-site-active-alerts",
+      "category": "asset-groups",
+      "question": "How many Active Alerts do the Assets of the Asset Group Power site have?",
+      "answer": { "kind": "number", "unit": "Alerts" },
+      "sql": "SELECT count(*) FROM alerts al JOIN assets a ON a.id = al.asset_id JOIN asset_groups g ON g.id = a.asset_group_id WHERE g.name = 'Power site' AND al.status <> 'Resolved'"
+    },
+    {
       "id": "generator-latest-fuel",
       "category": "latest",
       "question": "What is Generator 1's latest fuel level, in percent?",
@@ -66,18 +335,26 @@
       "sql": "SELECT r.fuel_pct FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Generator 1' ORDER BY r.device_time DESC LIMIT 1"
     },
     {
-      "id": "silent-assets",
-      "category": "silence",
-      "question": "Which Assets' latest Reading was received more than 2 minutes ago?",
-      "answer": { "kind": "names" },
-      "sql": "SELECT a.name FROM assets a WHERE NOT a.archived AND (SELECT max(r.received_time) FROM readings r WHERE r.asset_id = a.id) < @as_of - interval '120 seconds'"
+      "id": "generator-latest-battery",
+      "category": "follow-ups",
+      "question": "And its latest battery voltage, in volts?",
+      "followUpTo": "generator-latest-fuel",
+      "answer": { "kind": "number", "tolerance": 0.01, "unit": "V" },
+      "sql": "SELECT r.battery_v FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Generator 1' ORDER BY r.device_time DESC LIMIT 1"
     },
     {
-      "id": "truck-1-hottest-yesterday",
-      "category": "extremes",
-      "question": "What was the highest engine temperature, in °C, that Haul truck 1 reported yesterday (UTC)?",
-      "answer": { "kind": "number", "tolerance": 0.5, "unit": "°C" },
-      "sql": "SELECT max(r.engine_temp_c) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '1 day' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+      "id": "truck-1-latest-engine-temp",
+      "category": "latest",
+      "question": "What is Haul truck 1's latest engine temperature, in °C?",
+      "answer": { "kind": "number", "tolerance": 0.1, "unit": "°C" },
+      "sql": "SELECT r.engine_temp_c FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' ORDER BY r.device_time DESC LIMIT 1"
+    },
+    {
+      "id": "lowest-latest-fuel",
+      "category": "latest",
+      "question": "Of the Assets whose latest Reading carries a fuel level, which one's latest fuel level is lowest? Give its name.",
+      "answer": { "kind": "exact" },
+      "sql": "SELECT name FROM (SELECT DISTINCT ON (a.id) a.name, r.fuel_pct FROM assets a JOIN readings r ON r.asset_id = a.id WHERE NOT a.archived ORDER BY a.id, r.device_time DESC) latest WHERE fuel_pct IS NOT NULL ORDER BY fuel_pct LIMIT 1"
     }
   ]
 }
