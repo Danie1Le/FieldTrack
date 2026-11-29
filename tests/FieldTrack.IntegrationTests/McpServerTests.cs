@@ -206,6 +206,21 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
     }
 
     [Fact]
+    public async Task The_Asset_Status_descriptions_say_an_Alerting_Asset_can_be_silent()
+    {
+        await using var api = DemoApi();
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var tools = await client.ListToolsAsync(cancellationToken: CancellationToken);
+
+        foreach (var name in new[] { "get_asset", "list_live_assets" })
+        {
+            tools.Single(tool => tool.Name == name).Description.ShouldContain("even if its Device is silent");
+        }
+    }
+
+    [Fact]
     public async Task List_alerts_refuses_to_answer_from_a_list_the_API_cut_short()
     {
         await using var api = DemoApi();
