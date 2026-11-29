@@ -19,18 +19,19 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
     public const string McpHttpClientName = "FieldTrackMcp";
 
     /// <summary>
-    /// Answers the last message of <paramref name="conversation"/>.
+    /// Answers the last message of <paramref name="conversation"/>; without <paramref name="useTools"/>, with no tools at all and a prompt
+    /// that asks for the model's own knowledge instead of tool results, so <c>bench ask</c>'s baseline measures what the tools add (#188).
     /// </summary>
     /// <exception cref="AskStoppedException">A cap was reached, or the model or the tools could not be reached.</exception>
-    public async Task<AskResponse> AskAsync(IReadOnlyList<AskMessage> conversation, CancellationToken cancellationToken)
+    public async Task<AskResponse> AskAsync(IReadOnlyList<AskMessage> conversation, bool useTools, CancellationToken cancellationToken)
     {
         var settings = options.Value;
         using var timeLimit = new CancellationTokenSource(TimeSpan.FromSeconds(settings.TimeLimitSeconds), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
         try
         {
-            await using var mcp = await ConnectAsync(settings, linked.Token);
-            var tools = await mcp.ListToolsAsync(cancellationToken: linked.Token);
+            await using var mcp = useTools ? await ConnectAsync(settings, linked.Token) : null;
+            var tools = mcp is null ? null : await mcp.ListToolsAsync(cancellationToken: linked.Token);
             var loop = new ToolLoop(settings.MaxToolCalls, time);
             // Not disposed: disposing a delegating client disposes the shared model client inside it.
             var agent = new FunctionInvokingChatClient(model)
@@ -44,7 +45,7 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
             ChatResponse response;
             try
             {
-                response = await agent.GetResponseAsync(Prompt(conversation), new ChatOptions { Tools = [.. tools] }, linked.Token);
+                response = await agent.GetResponseAsync(Prompt(conversation, useTools), new ChatOptions { Tools = tools is null ? null : [.. tools] }, linked.Token);
             }
             // FunctionInvokingChatClient rethrows a tool's exception after repeated failures.
             catch (Exception exception) when (ReferenceEquals(exception, loop.ToolFailure))
@@ -102,16 +103,24 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
 
     /// <summary>
     /// The system prompt, then the conversation. The prompt holds instructions and the time only: no token, password or
-    /// key ever goes in (spec #182), and the model reads FieldTrack only through the tools.
+    /// key ever goes in (spec #182), and the model reads FieldTrack only through the tools, or not at all without them.
     /// </summary>
-    private List<ChatMessage> Prompt(IReadOnlyList<AskMessage> conversation)
+    private List<ChatMessage> Prompt(IReadOnlyList<AskMessage> conversation, bool useTools)
     {
         var now = time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-        var prompt = $"""
+        // The tools-on prompt is what bench/ask/replay.json was recorded with: changing it means recording again.
+        var prompt = useTools
+            ? $"""
             You are Ask FieldTrack, an assistant for the people who watch a fleet of Assets (trucks, generators and other equipment) in FieldTrack.
             Answer only from tool results: call the tools to read Assets, Alerts and Readings, and take every name, number and time in your answer from what they returned.
             If the tools cannot answer the question, say that you cannot answer it. Never guess or make up a value.
             Name the Assets, Alerts or Readings your answer is based on. Keep the answer short.
+            Times are UTC in ISO 8601. The current UTC time is {now}.
+            """
+            : $"""
+            You are Ask FieldTrack, an assistant for the people who watch a fleet of Assets (trucks, generators and other equipment) in FieldTrack.
+            You cannot read FieldTrack's data: answer from your own knowledge, and say plainly when you cannot know the answer.
+            Keep the answer short.
             Times are UTC in ISO 8601. The current UTC time is {now}.
             """;
         return

@@ -167,6 +167,29 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
     }
 
     [Fact]
+    public async Task Answers_without_tools_when_asked_to_so_a_benchmark_can_measure_what_the_tools_add()
+    {
+        var model = Replying(Answer("I cannot read FieldTrack without tools.\nANSWER: 3"));
+        await using var stack = AskStack(model);
+        // Without tools the MCP server is never reached.
+        stack.McpDown.Down = true;
+        using var admin = await AdminClientAsync(stack.Api);
+
+        var answer = await AskAsync(admin, new { messages = new[] { new { role = "User", content = "How many Assets are there?" } }, tools = false });
+
+        answer.GetProperty("answer").GetString().ShouldBe("I cannot read FieldTrack without tools.\nANSWER: 3");
+        answer.GetProperty("toolCalls").GetArrayLength().ShouldBe(0);
+        answer.GetProperty("usage").GetProperty("promptTokens").GetInt64().ShouldBe(PromptTokens);
+        var request = model.Requests.ShouldHaveSingleItem();
+        (request.Options?.Tools ?? []).ShouldBeEmpty();
+        // Told to call tools it does not have, a model would measure that contradiction instead of what it knows.
+        var prompt = request.Messages[0].Text;
+        prompt.ShouldNotContain("tool", Case.Insensitive);
+        prompt.ShouldContain("own knowledge");
+        prompt.ShouldContain("The current UTC time is ");
+    }
+
+    [Fact]
     public async Task Says_the_tools_are_unavailable_when_the_MCP_server_cannot_be_reached()
     {
         var model = new ScriptedChatClient((_, _) => Task.FromResult(Answer("Fine.")));
