@@ -1,8 +1,8 @@
 # The model bench ask measured (#189): qwen3:8b with a larger context window.
-#   ollama create qwen3:8b-ctx7168 -f bench/ask/Modelfile
+#   ollama create qwen3:8b-ctx6144 -f bench/ask/Modelfile
 # Ollama's OpenAI-compatible API ignores num_ctx, so the window has to live in the model. Ollama 0.6.8's default of
-# 4096 tokens cut the start of any prompt holding a get_readings result. 7168 is the largest window (in steps of 512)
-# that keeps every layer on an 8 GB RTX 2070 Super; at 8192 one layer moves to the CPU and generation drops from
-# about 56 to 24 tokens a second.
+# 4096 tokens cut the start of any prompt holding a get_readings result. On an 8 GB RTX 2070 Super with the desktop
+# holding about 1 GB, Ollama has 6.8 GiB to work with: 7168 tokens needs all of it and the runner ran out of CUDA
+# memory mid-run, and 8192 moves a layer to the CPU, which more than halves generation speed. 6144 needs 6.5 GiB.
 FROM qwen3:8b
-PARAMETER num_ctx 7168
+PARAMETER num_ctx 6144
