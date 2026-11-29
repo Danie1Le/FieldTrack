@@ -47,7 +47,7 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
                 response = await agent.GetResponseAsync(Prompt(conversation), new ChatOptions { Tools = [.. tools] }, linked.Token);
             }
             // FunctionInvokingChatClient rethrows a tool's exception after repeated failures.
-            catch (Exception exception) when (loop.ToolFailed && exception is not OperationCanceledException)
+            catch (Exception exception) when (ReferenceEquals(exception, loop.ToolFailure))
             {
                 throw ToolsUnavailable();
             }
@@ -126,8 +126,8 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
 
         public bool Capped { get; private set; }
 
-        /// <summary>A tool call threw, which means FieldTrack's tools, not the model, are failing.</summary>
-        public bool ToolFailed { get; private set; }
+        /// <summary>The exception a tool call threw, which means FieldTrack's tools, not the model, are failing.</summary>
+        public Exception? ToolFailure { get; private set; }
 
         public async ValueTask<object?> InvokeAsync(FunctionInvocationContext context, CancellationToken cancellationToken)
         {
@@ -149,7 +149,7 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                ToolFailed = true;
+                ToolFailure = exception;
                 // The details may name internal hosts; FunctionInvokingChatClient also gives the model a generic error.
                 _outcomes[context.CallContent.CallId] = (false, "The tool call failed.", time.GetElapsedTime(started).TotalMilliseconds);
                 throw;

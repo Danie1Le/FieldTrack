@@ -203,6 +203,32 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
     }
 
     [Fact]
+    public async Task Says_the_model_is_unavailable_when_it_goes_down_after_a_tool_call_failed()
+    {
+        AskHosts? stack = null;
+        var requests = 0;
+        var model = new ScriptedChatClient((_, _) =>
+        {
+            // The tool call fails (the MCP server goes down); asked again, the model cannot be reached either.
+            if (++requests > 1)
+            {
+                throw new HttpRequestException("Network is unreachable");
+            }
+
+            stack!.McpDown.Down = true;
+            return Task.FromResult(CallTool("list_assets"));
+        });
+        stack = AskStack(model);
+        await using var _ = stack;
+        using var admin = await AdminClientAsync(stack.Api);
+
+        using var response = await admin.PostAsJsonAsync("/ask", Question("Which Assets are there?"), CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        (await response.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("model is unavailable");
+    }
+
+    [Fact]
     public async Task Stops_a_question_that_reaches_the_time_limit()
     {
         var model = new ScriptedChatClient(async (_, cancellationToken) =>
