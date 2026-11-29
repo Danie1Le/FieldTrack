@@ -1,0 +1,183 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AskPanel } from './ask-panel';
+
+describe('AskPanel', () => {
+  let fixture: ComponentFixture<AskPanel>;
+  let api: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    api = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AskPanel);
+  });
+
+  afterEach(() => api.verify());
+
+  const page = () => fixture.nativeElement as HTMLElement;
+  const toggle = () => page().querySelector<HTMLButtonElement>('button[aria-controls="ask-panel"]');
+
+  async function settle() {
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+  }
+
+  /** Answers the panel's read of `/ask/status`. */
+  async function status(enabled: boolean) {
+    await vi.waitFor(() => api.expectOne({ method: 'GET', url: '/api/ask/status' }).flush({ enabled }));
+    await settle();
+  }
+
+  it('shows nothing when Ask is off', async () => {
+    await status(false);
+
+    expect(page().textContent!.trim()).toBe('');
+  });
+
+  it('shows nothing when the status cannot be read', async () => {
+    await vi.waitFor(() => api.expectOne('/api/ask/status').flush(null, { status: 500, statusText: 'Server Error' }));
+    await settle();
+
+    expect(page().textContent!.trim()).toBe('');
+  });
+
+  it('offers Ask, closed, when Ask is on', async () => {
+    await status(true);
+
+    expect(toggle()!.textContent!.trim()).toBe('Ask');
+    expect(toggle()!.getAttribute('aria-expanded')).toBe('false');
+    expect(page().querySelector('#ask-panel')).toBeNull();
+  });
+
+  describe('when open', () => {
+    beforeEach(async () => {
+      await status(true);
+      toggle()!.click();
+      await settle();
+    });
+
+    const text = (selector: string) => page().querySelector(selector)?.textContent!.trim();
+    const working = () => text('[role="status"]');
+    const answers = () => [...page().querySelectorAll('.message.assistant > p')].map((p) => p.textContent!.trim());
+
+    async function ask(question: string) {
+      const field = page().querySelector<HTMLTextAreaElement>('#ask-question')!;
+      field.value = question;
+      field.dispatchEvent(new Event('input'));
+      page().querySelector('form')!.dispatchEvent(new Event('submit'));
+      await settle();
+    }
+
+    /** Answers the panel's question and returns the conversation it sent. */
+    async function answer(body: object) {
+      const request = api.expectOne({ method: 'POST', url: '/api/ask' });
+      const sent = request.request.body;
+      request.flush(body);
+      await settle();
+      return sent;
+    }
+
+    it('opens a labelled panel with the question focused', () => {
+      expect(toggle()!.getAttribute('aria-expanded')).toBe('true');
+      expect(page().querySelector('#ask-panel')!.getAttribute('aria-label')).toBe('Ask FieldTrack');
+      expect(document.activeElement!.id).toBe('ask-question');
+    });
+
+    it('shows the agent working, then its answer', async () => {
+      await ask('Which Assets are offline?');
+
+      expect(working()).toBe('Working on it…');
+      expect(page().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+
+      const sent = await answer({ answer: 'T-102 is offline.', toolCalls: [] });
+
+      expect(sent).toEqual({ messages: [{ role: 'User', content: 'Which Assets are offline?' }] });
+      expect(working()).toBe('');
+      expect(text('.message.user')).toBe('Which Assets are offline?');
+      expect(answers()).toEqual(['T-102 is offline.']);
+    });
+
+    it('lists the tool calls under the answer, collapsed', async () => {
+      await ask('How many Alerts did T-101 raise today?');
+      await answer({
+        answer: 'T-101 raised 3 Alerts today.',
+        toolCalls: [
+          { name: 'list_assets', arguments: {}, ok: true, error: null, durationMs: 41.6 },
+          { name: 'get_alert_history', arguments: { assetId: 'truck-1' }, ok: false, error: 'Unknown Asset.', durationMs: 12 },
+        ],
+      });
+
+      const details = page().querySelector('.message.assistant details') as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      expect(details.querySelector('summary')!.textContent!.trim()).toBe('2 tool calls');
+      const calls = [...details.querySelectorAll('.calls > li')].map((li) =>
+        [...li.querySelectorAll('code, span, pre')].map((part) => part.textContent!.replace(/\s+/g, ' ').trim()),
+      );
+      expect(calls).toEqual([
+        ['list_assets', '42 ms', '{}'],
+        ['get_alert_history', '12 ms', '{ "assetId": "truck-1" }', 'Failed: Unknown Asset.'],
+      ]);
+    });
+
+    it('sends the whole conversation with a follow-up question', async () => {
+      await ask('Which Assets are offline?');
+      await answer({ answer: 'T-102 is offline.', toolCalls: [] });
+      await ask('Since when?');
+
+      expect(await answer({ answer: 'Since 09:12 UTC.', toolCalls: [] })).toEqual({
+        messages: [
+          { role: 'User', content: 'Which Assets are offline?' },
+          { role: 'Assistant', content: 'T-102 is offline.' },
+          { role: 'User', content: 'Since when?' },
+        ],
+      });
+      expect(answers()).toEqual(['T-102 is offline.', 'Since 09:12 UTC.']);
+    });
+
+    it('keeps a long conversation within the API limits: the newest 20 messages, each at most 4000 characters', async () => {
+      for (let round = 1; round <= 10; round++) {
+        await ask(`Question ${round}`);
+        await answer({ answer: round === 10 ? 'x'.repeat(5000) : `Answer ${round}`, toolCalls: [] });
+      }
+      await ask('Question 11');
+
+      const { messages } = await answer({ answer: 'Answer 11', toolCalls: [] });
+      expect(messages).toHaveLength(20);
+      expect(messages[0]).toEqual({ role: 'Assistant', content: 'Answer 1' });
+      expect(messages[18].content).toHaveLength(4000);
+      expect(messages[19]).toEqual({ role: 'User', content: 'Question 11' });
+    });
+
+    it.each([
+      [422, 'used all the tool calls it is allowed'],
+      [504, 'ran out of time'],
+      [429, 'too many questions this minute'],
+      [502, 'model or its tools cannot be reached'],
+      [500, 'could not be answered'],
+    ])('says in plain words why a question got no answer (%i), and gives the question back', async (code, words) => {
+      await ask('Which Assets are offline?');
+      api.expectOne('/api/ask').flush({ title: 'Problem', detail: 'Internal detail.' }, { status: code, statusText: 'Error' });
+      await settle();
+
+      expect(text('[role="alert"]')).toContain(words);
+      expect(page().querySelectorAll('.message')).toHaveLength(0);
+      expect(page().querySelector<HTMLTextAreaElement>('#ask-question')!.value).toBe('Which Assets are offline?');
+      expect(working()).toBe('');
+    });
+
+    it('closes on Escape and gives focus back to Ask, keeping the conversation', async () => {
+      await ask('Which Assets are offline?');
+      await answer({ answer: 'T-102 is offline.', toolCalls: [] });
+
+      page().querySelector('#ask-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(page().querySelector('#ask-panel')).toBeNull();
+      expect(document.activeElement).toBe(toggle());
+
+      toggle()!.click();
+      await settle();
+      expect(answers()).toEqual(['T-102 is offline.']);
+    });
+  });
+});

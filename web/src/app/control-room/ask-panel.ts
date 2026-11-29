@@ -1,0 +1,118 @@
+import { DecimalPipe, JsonPipe } from '@angular/common';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { problemsOf } from '../problems';
+
+/** One tool call of the agent, as `POST /ask` reports it. */
+export interface ToolCall {
+  name: string;
+  arguments: unknown;
+  ok: boolean;
+  error: string | null;
+  durationMs: number;
+}
+
+/** One message of the conversation; an answer carries the tool calls the agent made to reach it. */
+interface Message {
+  role: 'User' | 'Assistant';
+  content: string;
+  toolCalls?: ToolCall[];
+}
+
+/** The API's limits on a conversation (AskRequest.MaxMessages, AskMessage.MaxLength). */
+const maxMessages = 20;
+const maxLength = 4000;
+
+/** Why a question got no answer, in plain words, by the status `POST /ask` answered with. */
+function failureOf(error: unknown): string {
+  switch (error instanceof HttpErrorResponse ? error.status : 0) {
+    case 422:
+      return 'The agent used all the tool calls it is allowed for one question without finding an answer. Try a narrower question.';
+    case 504:
+      return 'The agent ran out of time before it found an answer. Try a narrower question.';
+    case 429:
+      return 'You have asked too many questions this minute. Wait a minute, then ask again.';
+    case 502:
+      return 'The model or its tools cannot be reached right now. Try again later.';
+    case 404:
+      return 'Ask has been turned off on this server.';
+    case 400:
+      return problemsOf(error, 'The question could not be sent.').join(' ');
+    default:
+      return 'The question could not be answered. Try again.';
+  }
+}
+
+/**
+ * Ask FieldTrack (spec #182): a side panel on the Control room where a user asks the agent about the fleet and sees its
+ * answer with the tool calls it made. Shown only when `GET /ask/status` says Ask is on. The conversation lives in this
+ * component only, so it ends with the browser tab (or on leaving the Control room); the server keeps none of it.
+ */
+@Component({
+  selector: 'app-ask-panel',
+  imports: [DecimalPipe, JsonPipe],
+  templateUrl: './ask-panel.html',
+  styleUrl: './ask-panel.css',
+})
+export class AskPanel {
+  private readonly http = inject(HttpClient);
+
+  /** Off until the status says otherwise, so a stack without a model never shows the panel. */
+  protected readonly enabled = signal(false);
+  protected readonly open = signal(false);
+  protected readonly messages = signal<Message[]>([]);
+  protected readonly draft = signal('');
+  protected readonly working = signal(false);
+  /** Why the last question got no answer. */
+  protected readonly failure = signal<string | null>(null);
+
+  private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
+  private readonly question = viewChild<ElementRef<HTMLTextAreaElement>>('question');
+
+  constructor() {
+    void this.loadStatus();
+    // The question field exists only while the panel is open: focus it as the panel opens.
+    effect(() => this.question()?.nativeElement.focus());
+  }
+
+  protected close(): void {
+    this.open.set(false);
+    this.toggle()?.nativeElement.focus();
+  }
+
+  protected async send(): Promise<void> {
+    const question = this.draft().trim();
+    if (!question || this.working()) {
+      return;
+    }
+
+    const before = this.messages();
+    const asked: Message[] = [...before, { role: 'User', content: question }];
+    this.messages.set(asked);
+    this.draft.set('');
+    this.failure.set(null);
+    this.working.set(true);
+    try {
+      // The newest messages within the API's limits, so a long conversation can still go on.
+      const conversation = asked.slice(-maxMessages).map(({ role, content }) => ({ role, content: content.slice(0, maxLength) }));
+      const reply = await firstValueFrom(this.http.post<{ answer: string; toolCalls: ToolCall[] }>('/api/ask', { messages: conversation }));
+      this.messages.update((held) => [...held, { role: 'Assistant', content: reply.answer, toolCalls: reply.toolCalls }]);
+    } catch (error) {
+      // Take the question back into the field, so asking again is one keypress.
+      this.messages.set(before);
+      this.draft.set(question);
+      this.failure.set(failureOf(error));
+    } finally {
+      this.working.set(false);
+    }
+  }
+
+  private async loadStatus(): Promise<void> {
+    try {
+      this.enabled.set((await firstValueFrom(this.http.get<{ enabled: boolean }>('/api/ask/status'))).enabled);
+    } catch {
+      // Ask is an extra: if its status cannot be read, the Control room works without it.
+    }
+  }
+}
