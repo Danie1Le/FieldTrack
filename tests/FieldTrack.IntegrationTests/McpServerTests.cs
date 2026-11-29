@@ -272,7 +272,7 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
         var readings = await CallAsync(client, "get_readings", new() { ["assetId"] = truck, ["from"] = Iso(t), ["to"] = Iso(t.AddSeconds(2)) });
 
         readings.ShouldBe($$"""
-            [{"deviceTime":"{{Iso(t)}}","latitude":51.5,"longitude":-0.12,"engineTempC":90},{"deviceTime":"{{Iso(t.AddSeconds(1))}}","latitude":51.5,"longitude":-0.12,"engineTempC":0}]
+            {"readings":[{"deviceTime":"{{Iso(t)}}","latitude":51.5,"longitude":-0.12,"engineTempC":90},{"deviceTime":"{{Iso(t.AddSeconds(1))}}","latitude":51.5,"longitude":-0.12,"engineTempC":0}]}
             """);
     }
 
@@ -287,9 +287,10 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
         await using var mcp = McpServerFor(api);
         await using var client = await ConnectAsync(mcp);
 
-        var readings = JsonDocument.Parse(await CallAsync(client, "get_readings", new() { ["assetId"] = truck, ["from"] = Iso(t), ["to"] = Iso(t.AddHours(1)) }))
-            .RootElement.EnumerateArray().Select(reading => reading.GetProperty("deviceTime").GetDateTimeOffset()).ToArray();
+        var result = JsonDocument.Parse(await CallAsync(client, "get_readings", new() { ["assetId"] = truck, ["from"] = Iso(t), ["to"] = Iso(t.AddHours(1)) })).RootElement;
+        var readings = result.GetProperty("readings").EnumerateArray().Select(reading => reading.GetProperty("deviceTime").GetDateTimeOffset()).ToArray();
 
+        result.GetProperty("thinned").GetBoolean().ShouldBeTrue();
         readings.Length.ShouldBe(100);
         readings[0].ShouldBe(t);
         readings[^1].ShouldBe(t.AddSeconds(149));
