@@ -100,7 +100,9 @@ internal static class SimulatorCli
               Rules, whose API asks its model at http://host.docker.internal:5099/v1 (FIELDTRACK_ASK_ENDPOINT). The bench serves that model at
               --model-listen: --record passes each request on to --ollama and writes the replies, with the tool results before each, to the
               file; --replay asks only the file's questions and answers from it, after checking each tool result against the recorded one
-              (ids aside). A replay passes only if every answer is correct and every tool call valid; CI's smoke job runs bench/ask/replay.json.
+              (ids aside). A replay passes only if no reply failed to replay (the result lists any under replayMismatches), every answer is
+              correct and every tool call valid; CI's smoke job runs bench/ask/replay.json. --record forwards whatever reaches --model-listen to
+              the model unauthenticated, so it listens on loopback only; a replay listens wherever --model-listen says (CI: http://0.0.0.0:5099).
 
         Credentials: the Admin's password is read from FIELDTRACK_ADMIN_PASSWORD and the email from
         FIELDTRACK_ADMIN_EMAIL unless --email is given. A first Admin must have replaced its temporary password, unless
