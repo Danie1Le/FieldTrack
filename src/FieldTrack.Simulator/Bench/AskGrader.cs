@@ -19,7 +19,8 @@ internal enum AskAnswerKind
 /// <summary>What kind of answer a question expects.</summary>
 /// <param name="Kind">How the answer is compared.</param>
 /// <param name="Tolerance">For <see cref="AskAnswerKind.Number"/>: the largest difference from the truth still counted correct.</param>
-internal sealed record AskExpectation(AskAnswerKind Kind, double Tolerance = 0);
+/// <param name="Unit">For <see cref="AskAnswerKind.Number"/>: the unit the question asks in (°C, %), which may follow the number.</param>
+internal sealed record AskExpectation(AskAnswerKind Kind, double Tolerance = 0, string? Unit = null);
 
 /// <summary>The grader's verdict on one answer.</summary>
 /// <param name="Correct">Whether the answer matches the ground truth.</param>
@@ -65,8 +66,11 @@ internal static partial class AskGrader
 
     private static bool FinalLineMatches(AskExpectation expected, IReadOnlyList<string> truth, string given) => expected.Kind switch
     {
-        // A label before the number ("Haul truck 1: 4") is dropped; more than one number left is ambiguous, so wrong.
-        AskAnswerKind.Number => Numbers(given[(given.LastIndexOf(':') + 1)..]).ToList() is [var number] && Near(expected, truth, number),
+        // The number alone, or followed by one word that cannot change its meaning: the question's unit or a count noun ("3 Alerts").
+        // Any other word ("not 3", "at most 3", "Generator 1", "12:30") could negate or bound it, so the answer is wrong.
+        AskAnswerKind.Number => NumberAnswer().Match(Bare(given)) is { Success: true } match
+            && (!match.Groups["unit"].Success || IsUnit(expected, match.Groups["unit"].Value))
+            && Near(expected, truth, double.Parse(match.Groups["number"].Value.Replace(",", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture)),
         AskAnswerKind.Exact => string.Equals(Bare(given), Bare(truth.Single()), StringComparison.OrdinalIgnoreCase),
         _ => (Bare(given).Equals(NoNames, StringComparison.OrdinalIgnoreCase) ? [] : NameSeparator().Split(given).Select(Bare).Where(name => name.Length > 0))
             .ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(truth.Select(Bare)),
@@ -75,8 +79,16 @@ internal static partial class AskGrader
     private static bool Near(AskExpectation expected, IReadOnlyList<string> truth, double number) =>
         Math.Abs(number - double.Parse(truth.Single(), CultureInfo.InvariantCulture)) <= expected.Tolerance;
 
-    private static IEnumerable<double> Numbers(string text) =>
-        NumberPattern().Matches(text).Select(match => double.Parse(match.Value.Replace(",", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture));
+    private static bool IsUnit(AskExpectation expected, string word) =>
+        string.Equals(word, expected.Unit, StringComparison.OrdinalIgnoreCase) || _countNouns.Contains(word);
+
+    // The glossary's countable things, which a count may name ("5 Assets", "1 Alert").
+    private static readonly HashSet<string> _countNouns =
+        new(["Asset", "Assets", "Alert", "Alerts", "Reading", "Readings", "Device", "Devices", "Geofence", "Geofences"], StringComparer.OrdinalIgnoreCase);
+
+    // Sign, digits with optional thousands commas, optional decimals, then optionally one unit or count word.
+    [GeneratedRegex(@"^(?<number>[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(?<unit>[^\s\d.,:;+-][^\s]*))?$")]
+    private static partial Regex NumberAnswer();
 
     // Quotes and a closing full stop are punctuation around the value, not part of it; a run of spaces is one space.
     private static string Bare(string value) => Spaces().Replace(value, " ").Trim().TrimEnd('.').Trim('"', '\'', ' ');
@@ -88,7 +100,4 @@ internal static partial class AskGrader
     // shortcut: a name containing the word "and" would be split (none in the demo fleet); match known names first if one appears.
     [GeneratedRegex(@"[;,]|\band\b", RegexOptions.IgnoreCase)]
     private static partial Regex NameSeparator();
-
-    [GeneratedRegex(@"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?")]
-    private static partial Regex NumberPattern();
 }

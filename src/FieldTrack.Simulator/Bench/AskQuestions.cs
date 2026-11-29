@@ -62,7 +62,8 @@ internal sealed partial record AskQuestionFile(int Version, string Sha256, IRead
                 throw new SimulatorException($"Question '{q?.Id}' needs an id, category, question, sql and answer kind (number, exact or names), and no negative tolerance.");
             }
 
-            if (ClockFunction().IsMatch(q.Sql))
+            // A safety net for a reviewed file: comments are dropped first, so now/**/() still reads as now().
+            if (ClockFunction().IsMatch(SqlComment().Replace(q.Sql, " ")))
             {
                 throw new SimulatorException($"Question '{q.Id}' reads the clock in its SQL; use @as_of, the run's start time, so every truth is taken at one instant and a recorded run can be graded again.");
             }
@@ -77,7 +78,7 @@ internal sealed partial record AskQuestionFile(int Version, string Sha256, IRead
                 throw new SimulatorException($"Question '{q.Id}' follows up '{q.FollowUpTo}', which is not a question before it.");
             }
 
-            questions.Add(new AskQuestion(q.Id, q.Category, q.Question, new AskExpectation(kind, q.Answer.Tolerance ?? 0), q.Sql, q.FollowUpTo));
+            questions.Add(new AskQuestion(q.Id, q.Category, q.Question, new AskExpectation(kind, q.Answer.Tolerance ?? 0, q.Answer.Unit), q.Sql, q.FollowUpTo));
         }
 
         // Hashed with LF line endings: git checks the file out with CRLF on Windows (core.autocrlf), LF on Linux.
@@ -85,13 +86,20 @@ internal sealed partial record AskQuestionFile(int Version, string Sha256, IRead
         return new AskQuestionFile(dto.Version, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), questions);
     }
 
-    // PostgreSQL's ways to read the current time.
-    [GeneratedRegex(@"\b(?:now|clock_timestamp|statement_timestamp|transaction_timestamp|timeofday)\s*\(|\b(?:current_timestamp|current_date|current_time|localtimestamp|localtime)\b|'(?:now|today|yesterday|tomorrow)'", RegexOptions.IgnoreCase)]
+    // PostgreSQL's ways to read the current time: the functions, the special literals (padded or not), and age() with one argument,
+    // which measures from the current date.
+    [GeneratedRegex(
+        @"\b(?:now|clock_timestamp|statement_timestamp|transaction_timestamp|timeofday)\s*\(|\b(?:current_timestamp|current_date|current_time|localtimestamp|localtime)\b"
+        + @"|'\s*(?:now|today|yesterday|tomorrow)\s*'|\bage\s*\((?:[^(),]|\([^()]*\))*\)",
+        RegexOptions.IgnoreCase)]
     private static partial Regex ClockFunction();
+
+    [GeneratedRegex(@"--[^\n]*|/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex SqlComment();
 
     private sealed record FileDto(int Version, List<QuestionDto?>? Questions);
 
     private sealed record QuestionDto(string? Id, string? Category, string? Question, AnswerDto? Answer, string? Sql, string? FollowUpTo);
 
-    private sealed record AnswerDto(AskAnswerKind? Kind, double? Tolerance);
+    private sealed record AnswerDto(AskAnswerKind? Kind, double? Tolerance, string? Unit);
 }

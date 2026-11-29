@@ -78,14 +78,37 @@ public sealed class AskGraderTests
     [InlineData("24", "ANSWER: Generator 1 raised 5 Alerts in the last 24 hours")]
     [InlineData("5", "ANSWER: Generator 1 raised 5 Alerts in the last 24 hours")]
     [InlineData("1", "ANSWER: Haul truck 1: 4")]
-    public void A_final_line_with_more_than_one_number_after_its_last_colon_is_wrong(string truth, string answer) =>
+    // Anything but the number and one allowed unit word is wrong, even with the right number in it.
+    [InlineData("3", "ANSWER: not 3")]
+    [InlineData("3", "ANSWER: at most 3")]
+    [InlineData("3", "ANSWER: no more than 3 alerts")]
+    [InlineData("1", "ANSWER: Generator 1")]
+    [InlineData("4", "ANSWER: Haul truck 1: 4")]
+    [InlineData("30", "ANSWER: 12:30")]
+    [InlineData("5", "ANSWER: .5")]
+    [InlineData("3", "ANSWER: 3 or fewer")]
+    [InlineData("3", "ANSWER: 3 plus")]
+    public void A_final_line_that_is_not_the_number_alone_is_wrong(string truth, string answer) =>
         AskGrader.Grade(Number, [truth], answer).Correct.ShouldBeFalse();
 
+    [Theory]
+    [InlineData("3", "ANSWER: 3")]
+    [InlineData("1080", "ANSWER: 1,080")]
+    [InlineData("3", "ANSWER: 3 Alerts")]
+    [InlineData("1", "ANSWER: 1 alert.")]
+    [InlineData("-2.5", "ANSWER: -2.5")]
+    public void A_number_alone_or_with_a_count_noun_is_read(string truth, string answer) =>
+        AskGrader.Grade(Number, [truth], answer).Correct.ShouldBeTrue();
+
     [Fact]
-    public void A_number_after_a_label_on_the_final_line_counts()
+    public void A_number_may_carry_the_unit_its_question_declares_and_no_other()
     {
-        AskGrader.Grade(Number, ["4"], "ANSWER: Haul truck 1: 4").ShouldBe(new AskVerdict(true, true, "Haul truck 1: 4"));
-        AskGrader.Grade(Number, ["94.7"], "ANSWER: 94.7 °C").Correct.ShouldBeTrue();
+        var celsius = new AskExpectation(AskAnswerKind.Number, Tolerance: 0.5, Unit: "°C");
+
+        AskGrader.Grade(celsius, ["94.7"], "ANSWER: 94.7 °C").Correct.ShouldBeTrue();
+        AskGrader.Grade(celsius, ["94.7"], "ANSWER: 94.7°C").Correct.ShouldBeTrue();
+        AskGrader.Grade(celsius, ["94.7"], "ANSWER: 94.7 %").Correct.ShouldBeFalse();
+        AskGrader.Grade(Number, ["94.7"], "ANSWER: 94.7 °C").Correct.ShouldBeFalse();
     }
 
     [Fact]

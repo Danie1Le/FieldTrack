@@ -224,8 +224,8 @@ sim demo --fleet src/FieldTrack.Simulator/fleets/demo.json --scenario src/FieldT
 sim bench ask --compose-project fieldtrack
 ```
 
-Each question in the versioned question file has a category, an answer kind (a number with a tolerance, an exact value
-or a set of names) and a SQL query for its ground truth, which the bench runs in a read-only transaction just before
+Each question in the versioned question file has a category, an answer kind (a number with a tolerance and
+optional unit, an exact value or a set of names) and a SQL query for its ground truth, which the bench runs in a read-only transaction just before
 asking. The SQL takes "now" from `@as_of`, the run's start (`asOf` in the result), never from the clock, so every
 truth is taken at one instant and a recorded run can be graded again. The bench tells the agent the exact last line to
 end with, `ANSWER: <value>`, and grades only that line: an answer without it is wrong and counted as a miss

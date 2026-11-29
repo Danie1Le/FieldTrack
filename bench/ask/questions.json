@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "questions": [
     {
       "id": "assets-in-use",
@@ -40,7 +40,7 @@
       "id": "overheat-threshold",
       "category": "rules",
       "question": "Above what engine temperature, in °C, does Haul truck 1 raise an Alert?",
-      "answer": { "kind": "number" },
+      "answer": { "kind": "number", "unit": "°C" },
       "sql": "SELECT r.threshold FROM alert_rules r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.sensor = 'EngineTempC' AND r.operator = 'GreaterThan'"
     },
     {
@@ -62,7 +62,7 @@
       "id": "generator-latest-fuel",
       "category": "latest",
       "question": "What is Generator 1's latest fuel level, in percent?",
-      "answer": { "kind": "number", "tolerance": 0.1 },
+      "answer": { "kind": "number", "tolerance": 0.1, "unit": "%" },
       "sql": "SELECT r.fuel_pct FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Generator 1' ORDER BY r.device_time DESC LIMIT 1"
     },
     {
@@ -76,7 +76,7 @@
       "id": "truck-1-hottest-yesterday",
       "category": "extremes",
       "question": "What was the highest engine temperature, in °C, that Haul truck 1 reported yesterday (UTC)?",
-      "answer": { "kind": "number", "tolerance": 0.5 },
+      "answer": { "kind": "number", "tolerance": 0.5, "unit": "°C" },
       "sql": "SELECT max(r.engine_temp_c) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '1 day' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
     }
   ]

@@ -22,7 +22,7 @@ public sealed class AskQuestionsTests
     {
         var file = Parse("""
             { "version": 2, "questions": [
-              { "id": "count", "category": "counts", "question": "How many Assets?", "answer": { "kind": "number", "tolerance": 0.5 }, "sql": "SELECT 1" },
+              { "id": "count", "category": "counts", "question": "How many Assets?", "answer": { "kind": "number", "tolerance": 0.5, "unit": "°C" }, "sql": "SELECT 1" },
               { "id": "which", "category": "follow-ups", "question": "Which?", "answer": { "kind": "names" }, "sql": "SELECT 'a'", "followUpTo": "count" }
             ] }
             """);
@@ -30,7 +30,7 @@ public sealed class AskQuestionsTests
         file.Version.ShouldBe(2);
         file.Sha256.Length.ShouldBe(64);
         file.Questions.ShouldBe([
-            new AskQuestion("count", "counts", "How many Assets?", new AskExpectation(AskAnswerKind.Number, 0.5), "SELECT 1", null),
+            new AskQuestion("count", "counts", "How many Assets?", new AskExpectation(AskAnswerKind.Number, 0.5, "°C"), "SELECT 1", null),
             new AskQuestion("which", "follow-ups", "Which?", new AskExpectation(AskAnswerKind.Names), "SELECT 'a'", "count"),
         ]);
     }
@@ -57,6 +57,10 @@ public sealed class AskQuestionsTests
     [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= now() - interval '24 hours'")]
     [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= CURRENT_DATE")]
     [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= 'yesterday'::timestamptz")]
+    [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= ' now '::timestamptz")]
+    [InlineData("SELECT count(*) FROM alerts WHERE raised_at >= now/**/() - interval '1 day'")]
+    [InlineData("SELECT count(*) FROM alerts WHERE age(raised_at) < interval '1 day'")]
+    [InlineData("SELECT count(*) FROM alerts WHERE age(date_trunc('day', raised_at)) < interval '1 day'")]
     public void SQL_that_reads_the_clock_instead_of_as_of_is_refused(string sql)
     {
         var json = $$"""{ "version": 1, "questions": [ { "id": "a", "category": "c", "question": "q", "answer": { "kind": "number" }, "sql": "{{sql}}" } ] }""";
@@ -64,6 +68,11 @@ public sealed class AskQuestionsTests
         Should.Throw<SimulatorException>(() => Parse(json)).Message.ShouldContain("@as_of");
         Parse(json.Replace(sql, "SELECT count(*) FROM alerts WHERE raised_at >= @as_of - interval '24 hours'", StringComparison.Ordinal)).Questions.Count.ShouldBe(1);
     }
+
+    [Fact]
+    public void Age_between_as_of_and_a_time_is_allowed() =>
+        Parse("""{ "version": 1, "questions": [ { "id": "a", "category": "c", "question": "q", "answer": { "kind": "number" }, "sql": "SELECT count(*) FROM alerts WHERE age(@as_of, raised_at) < interval '1 day'" } ] }""")
+            .Questions.Count.ShouldBe(1);
 
     private static AskQuestionFile Parse(string json) => AskQuestionFile.Parse(Encoding.UTF8.GetBytes(json));
 }
