@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "questions": [
     {
       "id": "assets-in-use",
@@ -165,11 +165,11 @@
       "sql": "SELECT count(*) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Excavator 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '15 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '12 hours'"
     },
     {
-      "id": "truck-1-average-speed-yesterday",
+      "id": "truck-1-hot-readings-yesterday",
       "category": "time-ranges",
-      "question": "What was Haul truck 1's average speed, in km/h, over its Readings with a Device time from 06:00 to 09:00 UTC yesterday?",
-      "answer": { "kind": "number", "tolerance": 0.5, "unit": "km/h" },
-      "sql": "SELECT avg(r.speed_kph) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '18 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '15 hours'"
+      "question": "How many of Haul truck 1's Readings with a Device time from 06:00 to 09:00 UTC yesterday report an engine temperature above 90 °C?",
+      "answer": { "kind": "number", "unit": "Readings" },
+      "sql": "SELECT count(*) FROM readings r JOIN assets a ON a.id = r.asset_id WHERE a.name = 'Haul truck 1' AND r.engine_temp_c > 90 AND r.device_time >= date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '18 hours' AND r.device_time < date_trunc('day', @as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '15 hours'"
     },
     {
       "id": "outside-geofence",
