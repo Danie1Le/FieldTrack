@@ -34,7 +34,7 @@ public sealed class AskOptions
     /// <summary>Configuration key of <see cref="RequestsPerMinute"/>.</summary>
     public const string RequestsPerMinuteKey = $"{SectionName}:{nameof(RequestsPerMinute)}";
 
-    // The Ollama service of docker-compose.yml's ollama profile: traffic to it stays on the compose network.
+    // A compose service named ollama: traffic to it stays on the compose network.
     private const string ComposeServiceName = "ollama";
 
     /// <summary>Base URL of the model's OpenAI-compatible API; unset turns Ask off.</summary>
