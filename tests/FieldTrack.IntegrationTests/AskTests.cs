@@ -55,6 +55,47 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
             .ShouldHaveSingleItem().Result!.ToString()!.ShouldContain("\"name\":\"Truck 7\"");
     }
 
+    [Theory]
+    [InlineData("GET", "/ask/status")]
+    [InlineData("POST", "/ask")]
+    public async Task Refuses_a_request_without_a_signed_in_user(string method, string path)
+    {
+        var model = new ScriptedChatClient((_, _) => Task.FromResult(Answer("Fine.")));
+        await using var stack = AskStack(model);
+        using var anonymous = stack.Api.CreateClient();
+
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (method == "POST")
+        {
+            request.Content = JsonContent.Create(Question("Which Assets are there?"));
+        }
+
+        using var response = await anonymous.SendAsync(request, CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        model.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_Operator_asks_too()
+    {
+        var model = Replying(Answer("There are no Assets."));
+        await using var stack = AskStack(model);
+        using (var admin = await AdminClientAsync(stack.Api))
+        {
+            await AuthClient.CreateUserAsync(admin, "operator@fieldtrack.test", "Operator", "Operator-pass-1");
+        }
+
+        using var operatorClient = stack.Api.CreateClient();
+        await AuthClient.AuthorizeAsync(operatorClient, "operator@fieldtrack.test", "Operator-pass-1");
+
+        var status = await operatorClient.GetFromJsonAsync<JsonElement>("/ask/status", CancellationToken);
+        var answer = await AskAsync(operatorClient, Question("Which Assets are there?"));
+
+        status.GetProperty("enabled").GetBoolean().ShouldBeTrue();
+        answer.GetProperty("answer").GetString().ShouldBe("There are no Assets.");
+    }
+
     [Fact]
     public async Task Leaves_the_model_s_thinking_out_of_the_answer()
     {
