@@ -405,21 +405,26 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
         third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
-    [Fact]
-    public async Task Rate_limits_each_Demo_Operator_visitor_by_address_so_one_cannot_lock_out_the_others()
+    [Theory]
+    [InlineData("192.0.2.1", "192.0.2.2", false)]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:3::1", false)]
+    // One IPv6 host usually holds a whole /64, so the /64 is the visitor.
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:2:abcd::9", true)]
+    [InlineData("::ffff:192.0.2.1", "192.0.2.1", true)]
+    public async Task Rate_limits_each_Demo_Operator_visitor_by_address_so_one_cannot_lock_out_the_others(string address, string otherAddress, bool shared)
     {
         // ADR 0002: every visitor shares the Demo Operator account, so its subject cannot tell them apart.
         var model = new ScriptedChatClient((_, _) => Task.FromResult(Answer("Fine.")));
         await using var stack = AskStack(model, (AskOptions.RequestsPerMinuteKey, "1"));
-        using var first = await ClientFromAsync(stack, "192.0.2.1", DemoEmail, DemoPassword);
-        using var second = await ClientFromAsync(stack, "192.0.2.2", DemoEmail, DemoPassword);
+        using var first = await ClientFromAsync(stack, address, DemoEmail, DemoPassword);
+        using var second = await ClientFromAsync(stack, otherAddress, DemoEmail, DemoPassword);
 
         await AskAsync(first, Question("One"));
         using var again = await first.PostAsJsonAsync("/ask", Question("Two"), CancellationToken);
         using var other = await second.PostAsJsonAsync("/ask", Question("Mine"), CancellationToken);
 
         again.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
-        other.StatusCode.ShouldBe(HttpStatusCode.OK);
+        other.StatusCode.ShouldBe(shared ? HttpStatusCode.TooManyRequests : HttpStatusCode.OK);
     }
 
     [Fact]
