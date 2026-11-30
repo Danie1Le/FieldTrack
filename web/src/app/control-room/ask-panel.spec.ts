@@ -23,9 +23,9 @@ describe('AskPanel', () => {
     await fixture.whenStable();
   }
 
-  /** Answers the panel's read of `/ask/status`. */
-  async function status(enabled: boolean) {
-    await vi.waitFor(() => api.expectOne({ method: 'GET', url: '/api/ask/status' }).flush({ enabled }));
+  /** Answers the panel's read of `/ask/status`, with the API's conversation limits unless `limits` gives others. */
+  async function status(enabled: boolean, limits = { maxMessages: 20, maxMessageLength: 4000 }) {
+    await vi.waitFor(() => api.expectOne({ method: 'GET', url: '/api/ask/status' }).flush({ enabled, ...limits }));
     await settle();
   }
 
@@ -51,8 +51,10 @@ describe('AskPanel', () => {
   });
 
   describe('when open', () => {
+    let limits: { maxMessages: number; maxMessageLength: number } | undefined;
+
     beforeEach(async () => {
-      await status(true);
+      await status(true, limits);
       toggle()!.click();
       await settle();
     });
@@ -135,18 +137,27 @@ describe('AskPanel', () => {
       expect(answers()).toEqual(['T-102 is offline.', 'Since 09:12 UTC.']);
     });
 
-    it('keeps a long conversation within the API limits: the newest 20 messages, each at most 4000 characters', async () => {
-      for (let round = 1; round <= 10; round++) {
-        await ask(`Question ${round}`);
-        await answer({ answer: round === 10 ? 'x'.repeat(5000) : `Answer ${round}`, toolCalls: [] });
-      }
-      await ask('Question 11');
+    describe('with the limits the status reports', () => {
+      beforeAll(() => (limits = { maxMessages: 6, maxMessageLength: 12 }));
+      afterAll(() => (limits = undefined));
 
-      const { messages } = await answer({ answer: 'Answer 11', toolCalls: [] });
-      expect(messages).toHaveLength(20);
-      expect(messages[0]).toEqual({ role: 'Assistant', content: 'Answer 1' });
-      expect(messages[18].content).toHaveLength(4000);
-      expect(messages[19]).toEqual({ role: 'User', content: 'Question 11' });
+      it('keeps a long conversation within them: the newest messages, each cut to the longest length', async () => {
+        for (let round = 1; round <= 3; round++) {
+          await ask(`Question ${round}`);
+          await answer({ answer: round === 3 ? 'x'.repeat(50) : `Answer ${round}`, toolCalls: [] });
+        }
+        await ask('Question 4');
+
+        const { messages } = await answer({ answer: 'Answer 4', toolCalls: [] });
+        expect(messages).toHaveLength(6);
+        expect(messages[0]).toEqual({ role: 'Assistant', content: 'Answer 1' });
+        expect(messages[4].content).toBe('x'.repeat(12));
+        expect(messages[5]).toEqual({ role: 'User', content: 'Question 4' });
+      });
+
+      it('lets a question be no longer than a message may be', () => {
+        expect(page().querySelector('#ask-question')!.getAttribute('maxlength')).toBe('12');
+      });
     });
 
     it.each([

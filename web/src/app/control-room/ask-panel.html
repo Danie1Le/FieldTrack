@@ -1,4 +1,4 @@
-@if (enabled()) {
+@if (status(); as status) {
   <button #toggle type="button" class="btn" aria-controls="ask-panel" [attr.aria-expanded]="open()" (click)="open() ? close() : open.set(true)">Ask</button>
 
   @if (open()) {
@@ -52,7 +52,7 @@
           #question
           id="ask-question"
           rows="2"
-          maxlength="4000"
+          [maxLength]="status.maxMessageLength"
           [value]="draft()"
           (input)="draft.set(question.value)"
           (keydown.enter)="$event.preventDefault(); send()"

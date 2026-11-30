@@ -20,9 +20,12 @@ interface Message {
   toolCalls?: ToolCall[];
 }
 
-/** The API's limits on a conversation (AskRequest.MaxMessages, AskMessage.MaxLength). */
-const maxMessages = 20;
-const maxLength = 4000;
+/** What `GET /ask/status` reports: whether Ask is on, and the API's limits on a conversation. */
+interface AskStatus {
+  enabled: boolean;
+  maxMessages: number;
+  maxMessageLength: number;
+}
 
 /** Why a question got no answer, in plain words, by the status `POST /ask` answered with. */
 function failureOf(error: unknown): string {
@@ -58,8 +61,8 @@ function failureOf(error: unknown): string {
 export class AskPanel {
   private readonly http = inject(HttpClient);
 
-  /** Off until the status says otherwise, so a stack without a model never shows the panel. */
-  protected readonly enabled = signal(false);
+  /** Null until the status says Ask is on, so a stack without a model never shows the panel. */
+  protected readonly status = signal<AskStatus | null>(null);
   protected readonly open = signal(false);
   protected readonly messages = signal<Message[]>([]);
   protected readonly draft = signal('');
@@ -83,7 +86,8 @@ export class AskPanel {
 
   protected async send(): Promise<void> {
     const question = this.draft().trim();
-    if (!question || this.working()) {
+    const status = this.status();
+    if (!question || !status || this.working()) {
       return;
     }
 
@@ -95,7 +99,9 @@ export class AskPanel {
     this.working.set(true);
     try {
       // The newest messages within the API's limits, so a long conversation can still go on.
-      const conversation = asked.slice(-maxMessages).map(({ role, content }) => ({ role, content: content.slice(0, maxLength) }));
+      const conversation = asked
+        .slice(-status.maxMessages)
+        .map(({ role, content }) => ({ role, content: content.slice(0, status.maxMessageLength) }));
       const reply = await firstValueFrom(this.http.post<{ answer: string; toolCalls: ToolCall[] }>('/api/ask', { messages: conversation }));
       // An empty answer (the model only reasoned) must never join the conversation: the API refuses empty messages.
       if (!reply.answer.trim()) {
@@ -121,7 +127,8 @@ export class AskPanel {
 
   private async loadStatus(): Promise<void> {
     try {
-      this.enabled.set((await firstValueFrom(this.http.get<{ enabled: boolean }>('/api/ask/status'))).enabled);
+      const status = await firstValueFrom(this.http.get<AskStatus>('/api/ask/status'));
+      this.status.set(status.enabled ? status : null);
     } catch {
       // Ask is an extra: if its status cannot be read, the Control room works without it.
     }
