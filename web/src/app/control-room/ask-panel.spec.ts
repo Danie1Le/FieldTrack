@@ -23,11 +23,47 @@ describe('AskPanel', () => {
     await fixture.whenStable();
   }
 
-  /** Answers the panel's read of `/ask/status`. */
-  async function status(enabled: boolean) {
-    await vi.waitFor(() => api.expectOne({ method: 'GET', url: '/api/ask/status' }).flush({ enabled }));
+  /** Answers the panel's read of `/ask/status`, with the API's conversation limits unless `limits` gives others. */
+  async function status(enabled: boolean, limits: object = { maxMessages: 20, maxMessageLength: 4000 }) {
+    await vi.waitFor(() => api.expectOne({ method: 'GET', url: '/api/ask/status' }).flush({ enabled, ...limits }));
     await settle();
   }
+
+  /** Answers the status with Ask on (and `limits`, if given), then opens the panel. */
+  async function open(limits?: object) {
+    await status(true, limits);
+    toggle()!.click();
+    await settle();
+  }
+
+  async function ask(question: string) {
+    const field = page().querySelector<HTMLTextAreaElement>('#ask-question')!;
+    field.value = question;
+    field.dispatchEvent(new Event('input'));
+    page().querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settle();
+  }
+
+  /** Answers the panel's question and returns the conversation it sent. */
+  async function answer(body: object) {
+    const request = api.expectOne({ method: 'POST', url: '/api/ask' });
+    const sent = request.request.body;
+    request.flush(body);
+    await settle();
+    return sent;
+  }
+
+  /** Asks `rounds` questions, the last answer `longAnswer` characters long, then one more, and returns the conversation that one sent. */
+  async function longConversation(rounds: number, longAnswer: number) {
+    for (let round = 1; round <= rounds; round++) {
+      await ask(`Question ${round}`);
+      await answer({ answer: round === rounds ? 'x'.repeat(longAnswer) : `Answer ${round}`, toolCalls: [] });
+    }
+    await ask(`Question ${rounds + 1}`);
+    return (await answer({ answer: 'Last answer', toolCalls: [] })).messages;
+  }
+
+  const maxLength = () => page().querySelector('#ask-question')!.getAttribute('maxlength');
 
   it('shows nothing when Ask is off', async () => {
     await status(false);
@@ -50,33 +86,44 @@ describe('AskPanel', () => {
     expect(page().querySelector('#ask-panel')).toBeNull();
   });
 
-  describe('when open', () => {
-    beforeEach(async () => {
-      await status(true);
-      toggle()!.click();
-      await settle();
+  describe('with the limits the status reports', () => {
+    beforeEach(() => open({ maxMessages: 6, maxMessageLength: 12 }));
+
+    it('keeps a long conversation within them: the newest messages, each cut to the longest length', async () => {
+      const messages = await longConversation(3, 50);
+
+      expect(messages).toHaveLength(6);
+      expect(messages[0]).toEqual({ role: 'Assistant', content: 'Answer 1' });
+      expect(messages[4].content).toBe('x'.repeat(12));
+      expect(messages[5]).toEqual({ role: 'User', content: 'Question 4' });
     });
+
+    it('lets a question be no longer than a message may be', () => {
+      expect(maxLength()).toBe('12');
+    });
+  });
+
+  describe.each([
+    ['missing', {}],
+    ['not positive whole numbers', { maxMessages: 0, maxMessageLength: 'long' }],
+  ])('when the status limits are %s', (_, limits) => {
+    beforeEach(() => open(limits));
+
+    it("falls back to the API's own limits, never to none: 20 messages of 4000 characters", async () => {
+      const messages = await longConversation(10, 5000);
+
+      expect(messages).toHaveLength(20);
+      expect(messages[18].content).toHaveLength(4000);
+      expect(maxLength()).toBe('4000');
+    });
+  });
+
+  describe('when open', () => {
+    beforeEach(() => open());
 
     const text = (selector: string) => page().querySelector(selector)?.textContent!.trim();
     const working = () => text('[role="status"]');
     const answers = () => [...page().querySelectorAll('.message.assistant > p')].map((p) => p.textContent!.trim());
-
-    async function ask(question: string) {
-      const field = page().querySelector<HTMLTextAreaElement>('#ask-question')!;
-      field.value = question;
-      field.dispatchEvent(new Event('input'));
-      page().querySelector('form')!.dispatchEvent(new Event('submit'));
-      await settle();
-    }
-
-    /** Answers the panel's question and returns the conversation it sent. */
-    async function answer(body: object) {
-      const request = api.expectOne({ method: 'POST', url: '/api/ask' });
-      const sent = request.request.body;
-      request.flush(body);
-      await settle();
-      return sent;
-    }
 
     it('opens a labelled panel with the question focused', () => {
       expect(toggle()!.getAttribute('aria-expanded')).toBe('true');
@@ -133,20 +180,6 @@ describe('AskPanel', () => {
         ],
       });
       expect(answers()).toEqual(['T-102 is offline.', 'Since 09:12 UTC.']);
-    });
-
-    it('keeps a long conversation within the API limits: the newest 20 messages, each at most 4000 characters', async () => {
-      for (let round = 1; round <= 10; round++) {
-        await ask(`Question ${round}`);
-        await answer({ answer: round === 10 ? 'x'.repeat(5000) : `Answer ${round}`, toolCalls: [] });
-      }
-      await ask('Question 11');
-
-      const { messages } = await answer({ answer: 'Answer 11', toolCalls: [] });
-      expect(messages).toHaveLength(20);
-      expect(messages[0]).toEqual({ role: 'Assistant', content: 'Answer 1' });
-      expect(messages[18].content).toHaveLength(4000);
-      expect(messages[19]).toEqual({ role: 'User', content: 'Question 11' });
     });
 
     it.each([
