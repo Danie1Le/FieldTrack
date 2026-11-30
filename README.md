@@ -89,6 +89,7 @@ Needs Docker (Docker Desktop on Windows or macOS) and, for the simulator, the .N
    # Optional Ask FieldTrack: a model behind an OpenAI-compatible API. Ollama on this machine, for example
    # (`ollama pull qwen3:8b`); Ask also needs demo mode, because its tools read the API as the Demo Operator.
    # On Linux, Ollama must listen beyond loopback (e.g. OLLAMA_HOST=0.0.0.0) for containers to reach it through host.docker.internal.
+   # With the optional ollama Compose profile instead (see Ask FieldTrack), use http://ollama:11434/v1.
    FIELDTRACK_ASK_ENDPOINT=http://host.docker.internal:11434/v1
    FIELDTRACK_ASK_MODEL=qwen3:8b
    ```
@@ -181,6 +182,18 @@ docker compose up --build -d
 The Ask button appears in the control room header once `GET /ask/status` reports Ask on. With no model set, Ask is off
 and the panel stays hidden.
 
+Without Ollama on the host, the optional `ollama` Compose profile runs it in a container on an NVIDIA GPU (Docker needs
+GPU support: the NVIDIA Container Toolkit on Linux, WSL 2 on Docker Desktop). Set
+`FIELDTRACK_ASK_ENDPOINT=http://ollama:11434/v1`, then:
+
+```sh
+docker compose --profile ollama up --build -d
+docker compose exec ollama ollama pull qwen3:8b
+```
+
+The profile is off unless named, so a plain `docker compose up` and CI never start it. The benchmark below used Ollama
+on the host.
+
 `bench ask` ([how to run it](#bench-ask)) grades the agent on 50 questions against SQL ground truth from a frozen demo
 database, then asks the same questions with no tools as a baseline. On the laptop's RTX 2070 Super, with qwen3:8b and a
 6,144-token context, the agent answered 27 of 50 correctly (54.0%) and the same model without tools 2 of 50 (4.0%).
@@ -191,7 +204,7 @@ The same run on gpt-5-mini (Azure OpenAI) got 49 of 50 (98.0%) with tools and 1 
 answer time of 10.4 s and a p95 of 21.6 s, network to Azure included. It was one run, and its cost per answer is not
 known yet: the JSON's $0 is a price passed as 0, and the real figure will come from Azure Cost Management.
 This is not a model-only comparison: qwen3:8b ran locally in a 6,144-token window (9 prompts truncated), gpt-5-mini in the
-cloud with no such limit.
+cloud with no such limit. The truncation count is from Ollama's server log, not the run JSON.
 [RESULTS.md](docs/RESULTS.md#ask-fieldtrack) has the scores by category, the command and the limits of the result.
 
 ## Benchmarks
@@ -268,11 +281,16 @@ truth is taken at one instant and a recorded run can be graded again. The bench 
 end with, `ANSWER: <value>`, and grades only that line: an answer without it is wrong and counted as a miss
 (`finalLineMissing`). A question stopped by the tool call cap or the time limit counts as wrong. Stopped questions have
 no tool calls or token usage, so tool-call validity, tokens and $ per answer cover answered questions only (each says
-how many); answer time covers every question. The result records the answerer and Ask's limits (`MaxToolCalls`,
-`TimeLimitSeconds`), the model with what Ollama reports about it (version, quantization, sampling parameters such as
+how many); answer time covers every question. The result records the answerer and Ask's limits as `GET /ask/status`
+reports them (`maxToolCalls`, `timeLimitSeconds`, and from #204 on `requestsPerMinute`), the model with what Ollama reports about it (version, quantization, sampling parameters such as
 temperature, and the context length when the server reports it), the GPU and the question file's version and hash.
 `--usd-per-million-prompt-tokens` and `--usd-per-million-completion-tokens` price a hosted model; a local one costs 0.
-Ask allows 6 questions a minute per user by default; the bench waits out the limit when it hits it.
+Ask allows 6 questions a minute per user by default (per address for the Demo Operator, whom every demo visitor
+shares); the bench waits out the limit when it hits it.
+
+CI replays a recorded subset, `bench ask --replay bench/ask/replay.json`, with no model. Recording a new one
+(`--record`) works on Docker Desktop only: the recorder listens on loopback, which a Linux engine's
+`host.docker.internal` does not reach. The simulator prints the details when run with no arguments.
 
 The bench also asks every question a second time with `tools: false` as a baseline: the same model and limits, told
 to answer from its own knowledge. The gap between the two is what the tools add. The result has both scores, in

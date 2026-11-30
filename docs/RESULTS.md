@@ -8,8 +8,9 @@ environment, so the machine below and the commit named here are the only record 
 happened. The commit of the earlier #126 run is not recorded.
 
 All local runs below were taken on 2026-11-18 (UTC) from commit `8826c90`, each from an empty database, with no other
-stack, test suite or benchmark running on the machine. The one cloud run is in [Azure demo](#azure-demo). The Ask
-FieldTrack run came later, on 2026-11-30 from commit `933bb10`, and has [its own section](#ask-fieldtrack).
+stack, test suite or benchmark running on the machine. The one cloud run is in [Azure demo](#azure-demo). The two Ask
+FieldTrack runs came later, both on 2026-11-30: qwen3:8b from commit `933bb10` and gpt-5-mini from commit `6244abd`.
+They have [their own section](#ask-fieldtrack).
 
 ## Machine
 
@@ -119,7 +120,7 @@ question carries no trace and no usage, so they leave out the 8 stopped question
 | Model | qwen3:8b, Q4_K_M, served by Ollama 0.6.8 as `qwen3:8b-ctx6144`, built from [`bench/ask/Modelfile`](../bench/ask/Modelfile) |
 | Context | `num_ctx` 6144 (see below) |
 | Sampling | Ask sends no sampling options, so the model's defaults apply: temperature 0.6, top_k 20, top_p 0.95, repeat_penalty 1 |
-| Ask limits | 10 tool calls and 120 s per question, and the default rate limit of 6 questions a minute |
+| Ask limits | 10 tool calls and 120 s per question (`parameters.answerer.settings`) |
 | Machine | The laptop under [Machine](#machine): Windows 11 Home, Intel Core i7-9700F, 16 GB RAM, NVIDIA GeForce RTX 2070 Super 8 GB (driver 610.88), Docker engine 29.9.2 (VM with 8 CPUs and 7.7 GB). The RAM, GPU, driver and Docker engine and VM are from the JSON. The Windows edition and CPU model are from [Machine](#machine), not the JSON, which records only Windows 10.0.26300 and the CPU family. Docker Desktop was 4.98.0 (read from the installed app, not in the JSON). `ollama ps`, read by hand during the run, showed the model 100% on the GPU |
 | Data | `bench seed-history` on the demo fleet, then the demo Scenario for 300 s. Unchanged over the run: 28,351 Readings and Alerts Open 3, Resolved 2 |
 
@@ -178,8 +179,8 @@ The JSON records the window in
   (`low-fuel-threshold`, 10 %) and the Offline rule's delay (`generator-offline-seconds`, 60 s). The agent got all three
   right. The baseline got `low-fuel-threshold` right and the other two wrong. Its other correct answer is
   `disabled-rules`, whose truth is "none".
-- qwen3:8b samples at temperature 0.6, so a second run would answer differently, and this run was not repeated. No
-  other machine and no hosted model were measured.
+- qwen3:8b samples at temperature 0.6, so a second run would answer differently, and this run was not repeated. It
+  measured no other machine and no hosted model; the gpt-5-mini run below is a separate run.
 - Three attempts on 2026-11-29 are not used. The 7168-token run lost its runner at question 33. A 6144-token run
   started while desktop apps held more VRAM, got a layer on the CPU and failed at question 6. A complete 6144-token run
   had another project's builds running beside it.
@@ -235,7 +236,7 @@ truth is "none".
 |---|---|
 | Model | gpt-5-mini (`results.model.name` is `gpt-5-mini-2025-08-07`). Azure OpenAI, GlobalStandard SKU, eastus2: from the Azure deployment, not the JSON |
 | Sampling | Ask sends no sampling options, so the service defaults apply |
-| Ask limits | 10 tool calls and 120 s per question, and the default rate limit of 6 questions a minute |
+| Ask limits | 10 tool calls and 120 s per question (`parameters.answerer.settings`) |
 | Machine | The laptop under [Machine](#machine), as for the qwen3:8b run, running the API, MCP server, Postgres and Mosquitto. The model ran in Azure, so the GPU the JSON lists was not used |
 | Data | `bench seed-history` on the demo fleet, then the demo Scenario for 300 s, as for the qwen3:8b run |
 
