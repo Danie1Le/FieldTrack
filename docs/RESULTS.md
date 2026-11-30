@@ -8,7 +8,8 @@ environment, so the machine below and the commit named here are the only record 
 happened. The commit of the earlier #126 run is not recorded.
 
 All local runs below were taken on 2026-11-18 (UTC) from commit `8826c90`, each from an empty database, with no other
-stack, test suite or benchmark running on the machine. The one cloud run is in [Azure demo](#azure-demo).
+stack, test suite or benchmark running on the machine. The one cloud run is in [Azure demo](#azure-demo). The Ask
+FieldTrack run came later, on 2026-11-30 from commit `933bb10`, and has [its own section](#ask-fieldtrack).
 
 ## Machine
 
@@ -38,6 +39,7 @@ These are laptop numbers: one machine runs the publishers, the broker, ingest an
 | Test coverage | 80%+ lines on the Domain | 97.4% (191 of 196 coverable lines) when the gate landed, enforced on every pull request | **Pass** | CI (`build-and-test` job) |
 | Infra provisioning time | record it | Azure demo from empty: `terraform apply` 12 min 19 s for 31 resources, dashboard healthy 11 s later; destroy 23 min 42 s | Recorded | [Azure demo](#azure-demo) |
 | Cloud cost per session | record it | Not measured: Cost Management had no data for the session yet | Open | [Azure demo](#azure-demo) |
+| Ask FieldTrack accuracy (50 questions, local qwen3:8b) | report accuracy against SQL ground truth | Agent 27 of 50 correct (54.0%), the same model without tools 2 of 50 (4.0%); agent answer time p50 55.5 s, p95 120.0 s; $0 per answer | Reported | [ask](../bench/results/ask-20261130T003747Z.json), [Ask FieldTrack](#ask-fieldtrack) |
 
 The query benchmarks ran on data from `bench seed-history`
 ([seed run](../bench/results/seed-history-20261118T022125Z.json)): 200 Assets x 30 days x one Reading per 8 minutes along
@@ -74,6 +76,98 @@ the GPX routes, 31 daily partitions, seeded in 63 s.
   a vertex about every 600 m, and a range of 1,500 Readings or fewer shows every Reading. At 3,000 points the readings p95
   sat on the 150 ms bar, so the cap was halved; a 24 h route is coarser as a result.
 - **Coverage** is from CI, not a bench run: the Domain was at 97.4% when the gate landed (#49); CI fails a pull request below 80%.
+
+## Ask FieldTrack
+
+One `bench ask` run, started at 00:37:47 UTC on 2026-11-30 from commit `933bb10`, on a fresh stack with no other
+container, build or test run on the machine. Each of the 50 questions (question file version 7) went through
+`POST /ask` twice: once with the MCP tools, then once with `tools: false` as the baseline. Raw result:
+[ask-20261130T003747Z.json](../bench/results/ask-20261130T003747Z.json). Times are rounded to 0.1 s and token counts
+to whole tokens here; the JSON has the exact values.
+
+| | Agent (with tools) | Baseline (no tools) |
+|---|---|---|
+| Correct | 27 of 50 (54.0%) | 2 of 50 (4.0%) |
+| Answered without the final `ANSWER:` line (graded wrong) | 9 | 1 |
+| Stopped at the 120 s time limit (graded wrong) | 8 | 0 |
+| Valid tool calls | 77 of 86 (89.5%), over the 42 questions it answered | none made |
+| Answer time p50 / p95 | 55.5 s / 120.0 s | 7.6 s / 42.9 s |
+| Tokens per answer, prompt / completion | 6,878 / 1,592 (the 42 answers with usage) | 171 / 763 (all 50) |
+| Cost per answer | $0 (local model) | $0 |
+
+| Category | Questions | Agent | Baseline |
+|---|---|---|---|
+| counts | 5 | 5 | 0 |
+| lists | 2 | 2 | 0 |
+| alerts | 4 | 2 | 0 |
+| extremes | 7 | 0 | 0 |
+| follow-ups | 5 | 1 | 0 |
+| time-ranges | 4 | 1 | 0 |
+| geofences | 5 | 3 | 0 |
+| offline | 5 | 3 | 0 |
+| rules | 5 | 5 | 2 |
+| asset-groups | 5 | 3 | 0 |
+| latest | 3 | 2 | 0 |
+
+| Setup | |
+|---|---|
+| Model | qwen3:8b, Q4_K_M, served by Ollama 0.6.8 as `qwen3:8b-ctx6144`, built from [`bench/ask/Modelfile`](../bench/ask/Modelfile) |
+| Context | `num_ctx` 6144 (see below) |
+| Sampling | Ask sends no sampling options, so the model's defaults apply: temperature 0.6, top_k 20, top_p 0.95, repeat_penalty 1 |
+| Ask limits | 10 tool calls and 120 s per question, and the default rate limit of 6 questions a minute |
+| Machine | The laptop under [Machine](#machine): Windows 11 Home, Intel Core i7-9700F, 16 GB RAM, NVIDIA GeForce RTX 2070 Super 8 GB (driver 610.88), Docker Desktop 4.98.0 (engine 29.9.2, VM with 8 CPUs and 7.7 GB). The model stayed fully on the GPU |
+| Data | `bench seed-history` on the demo fleet, then the demo Scenario for 300 s. Unchanged over the run: 28,351 Readings and Alerts Open 3, Resolved 2 |
+
+The commands, from the repo root. `sim` is the Release build of the simulator
+(`dotnet src/FieldTrack.Simulator/bin/Release/net10.0/FieldTrack.Simulator.dll`). The stack ran as compose project
+`ft189` with its ports moved by an override file, which is why the addresses differ from the README. `.env` had demo
+mode on, `FIELDTRACK_ASK_ENDPOINT=http://host.docker.internal:11434/v1` and `FIELDTRACK_ASK_MODEL=qwen3:8b-ctx6144`.
+
+```sh
+ollama create qwen3:8b-ctx6144 -f bench/ask/Modelfile
+docker compose -p ft189 up --build -d postgres mosquitto api mcp
+db="Host=localhost;Port=25489;Database=fieldtrack;Username=fieldtrack"
+sim bench seed-history --fleet src/FieldTrack.Simulator/fleets/demo.json --compose-project ft189 --api http://127.0.0.1:28189 --db "$db"
+sim demo --fleet src/FieldTrack.Simulator/fleets/demo.json --scenario src/FieldTrack.Simulator/fleets/demo-scenario.json \
+  --rate 5 --duration 300 --api http://127.0.0.1:28189 --mqtt-port 21889
+# 170 s after the demo stopped:
+sim bench ask --compose-project ft189 --api http://127.0.0.1:28189 --db "$db" --out <scratch folder>
+```
+
+The JSON was copied from the scratch folder unchanged.
+
+### Why the context is 6144 tokens
+
+Ollama 0.6.8 gives a model 4096 tokens of context unless the model sets its own, and its OpenAI-compatible API, which
+Ask uses, ignores a `num_ctx` sent with the request. A `get_readings` result for a few hours of Readings pushes the
+prompt past 8,000 tokens, and Ollama then drops the start of the prompt, question included. The Modelfile sets a larger
+window in the model itself. On this 8 GB card, with the Windows desktop holding about 0.9 GB, Ollama had about 6.8 GiB
+to use. Its server log estimates 7.0 GiB for 8192 tokens, which puts one layer on the CPU; in a hand test that cut
+generation from about 56 to 24 tokens a second. 7168 tokens needs all 6.8 GiB, and a run at 7168 lost its runner to a
+CUDA out-of-memory error at question 33. 6144 needs 6.5 GiB and stayed on the GPU. The JSON records the window in
+`results.model.ollama.parameters` (`num_ctx 6144`). `contextLength` is null because Ollama 0.6.8 does not report it.
+
+### Limits of this result
+
+- Long prompts were still cut. Ollama's server log shows 9 prompts truncated to 6144 tokens during the run: eight of
+  8,216 to 8,243 tokens and one of 14,785. They hold `get_readings` results, so they hit the questions that read Readings
+  hardest: the agent scored 0 of 7 on the extremes and 1 of 4 on the time ranges. This count comes from the Ollama log; the JSON does not have it.
+- 8 of the agent's 50 questions hit the 120 s time limit and count as wrong: `engine-temp-alert-assets`,
+  `hottest-truck-yesterday-morning`, `generator-average-fuel-yesterday`, `outside-geofence`, `generator-offline-alerts`,
+  `offline-alert-assets`, `haul-fleet-active-alerts` and `power-site-active-alerts`. They put the agent's p95 answer
+  time at the limit.
+- Two questions can pass by accident. Seeded fuel is uniform random per Reading, so an agent that averages the wrong
+  window still lands within the tolerance about 8% of the time on each of `generator-average-fuel-yesterday` and
+  `truck-1-average-fuel-yesterday`. Neither inflated this run: the agent got both wrong.
+- Three questions can be guessed without tools: North yard's kind (`yard-kind`, Inclusion), the low-fuel threshold
+  (`low-fuel-threshold`, 10 %) and the Offline rule's delay (`generator-offline-seconds`, 60 s). The agent got all three
+  right. The baseline got `low-fuel-threshold` right and the other two wrong. Its other correct answer is
+  `disabled-rules`, whose truth is "none".
+- qwen3:8b samples at temperature 0.6, so a second run would answer differently, and this run was not repeated. No
+  other machine and no hosted model were measured.
+- Three attempts on 2026-11-29 are not used. The 7168-token run lost its runner at question 33. A 6144-token run
+  started while desktop apps held more VRAM, got a layer on the CPU and failed at question 6. A complete 6144-token run
+  had another project's builds running beside it.
 
 ## Azure demo
 
