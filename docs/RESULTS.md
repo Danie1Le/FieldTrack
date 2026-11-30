@@ -186,13 +186,23 @@ The JSON records the window in
 
 ### gpt-5-mini on Azure OpenAI
 
-The same `bench ask` with the same 50 questions (version 7), run once against gpt-5-mini instead of qwen3:8b. It
-started at 08:27:48 UTC on 2026-11-30 (`startedAt` in the JSON) and ended at about 08:54:45 UTC (the end time is not in the
-JSON), from commit `6244abd` with a clean tree (`gitSha`, `gitDirty`), on a fresh seed and frozen data: 28,351 Readings
-and Alerts Open 3, Resolved 2, before and after. No other containers ran during the run. Raw result:
-[ask-20261130T082748Z.json](../bench/results/ask-20261130T082748Z.json). Times are rounded to 0.1 s and token counts to
-whole tokens here; the JSON has the exact values. Unlike the qwen3:8b run, all 50 agent answers carried a trace and
-usage, so every figure below covers all 50.
+The same `bench ask` with the same 50 questions (version 7), run once against gpt-5-mini instead of qwen3:8b. Raw
+result: [ask-20261130T082748Z.json](../bench/results/ask-20261130T082748Z.json). Times are rounded to 0.1 s and token
+counts to whole tokens here; the JSON has the exact values. Unlike the qwen3:8b run, all 50 agent answers carried a
+trace and usage, so every figure below covers all 50.
+
+From the JSON: the run started at 08:27:48 UTC on 2026-11-30 (`startedAt`), from commit `6244abd` with a clean tree
+(`gitSha`, `gitDirty`), on frozen data (`data.frozen`): 28,351 Readings and Alerts Open 3, Resolved 2, before and after.
+
+Not in the JSON, with where each fact comes from:
+
+- The run ended at 08:54:45 UTC, and began at 08:27:45 UTC, three seconds before `startedAt`: both times are from the log
+  of the script that wrapped the run.
+- No other containers ran during the run: a `docker ps` log taken every minute, as for the qwen3:8b run. The JSON's
+  `containers` list is only the four services of this compose project.
+- The seed was fresh: the seed script ran just before the demo Scenario and the bench.
+- The model's version, the GlobalStandard SKU and the region (eastus2) are from the Azure deployment as created with
+  the `az` CLI. The JSON has only the model name.
 
 | | Agent (with tools) | Baseline (no tools) |
 |---|---|---|
@@ -223,7 +233,7 @@ truth is "none".
 
 | Setup | |
 |---|---|
-| Model | gpt-5-mini, version 2025-08-07 (`results.model.name` is `gpt-5-mini-2025-08-07`), on Azure OpenAI, GlobalStandard SKU, eastus2 |
+| Model | gpt-5-mini (`results.model.name` is `gpt-5-mini-2025-08-07`). Azure OpenAI, GlobalStandard SKU, eastus2: from the Azure deployment, not the JSON |
 | Sampling | Ask sends no sampling options, so the service defaults apply |
 | Ask limits | 10 tool calls and 120 s per question, and the default rate limit of 6 questions a minute |
 | Machine | The laptop under [Machine](#machine), as for the qwen3:8b run, running the API, MCP server, Postgres and Mosquitto. The model ran in Azure, so the GPU the JSON lists was not used |
@@ -244,13 +254,21 @@ The JSON was copied from the scratch folder unchanged.
 - One run. It was not repeated, so the 49 of 50 carries run-to-run noise that this run cannot measure. No other model,
   region or machine was measured.
 - The cost is not known yet. The JSON's `usdPerAnswer` fields are 0 only because the prices were passed as 0; 0 is not
-  the cost. Azure's public retail price API lists only priority-processing rates for gpt-5-mini, not a standard rate,
-  so no price was available to pass. The real cost will come from Azure Cost Management in a follow-up. The token
+  the cost. Azure's public retail prices API lists only priority-processing meters for gpt-5-mini, not a standard
+  rate, so no price was available to pass (the lookup is not in the JSON, and the API's answer
+  can change). The real cost will come from Azure Cost Management in a follow-up. The token
   counts above are measured; no dollar figure is estimated from them here.
 - Answer time includes the network round trip from the laptop to Azure, which the local qwen3:8b times do not have, so
   the times are not a measure of the model alone.
 - GlobalStandard deployments may process a request in any Azure region, so the model did not necessarily run in
   eastus2.
+- Not a model-only comparison with qwen3:8b. That run held the model to a 6,144-token context window and 9 of its
+  prompts were truncated (see its limits above); gpt-5-mini had no such limit. The 49 of 50 against 27 of 50, and the 0
+  stopped and 0 missing `ANSWER:` lines against 8 and 9, therefore mix three things: the model, the context window, and
+  a local 8B model on an 8 GB card against a hosted one with a network round trip.
+- The two runs are from different commits: qwen3:8b ran at `933bb10`, gpt-5-mini at `6244abd`. Between them only
+  `README.md`, `docs/RESULTS.md` and the qwen3:8b result JSON changed (`git diff --stat 933bb10 6244abd`): no code and
+  no change to the Modelfile. The question file is the same (version 7).
 
 ## Azure demo
 

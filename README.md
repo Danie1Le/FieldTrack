@@ -190,6 +190,8 @@ because of those 8 stopped questions. Each answer cost $0.
 The same run on gpt-5-mini (Azure OpenAI) got 49 of 50 (98.0%) with tools and 1 of 50 (2.0%) without, with a median
 answer time of 10.4 s and a p95 of 21.6 s, network to Azure included. It was one run, and its cost per answer is not
 known yet: the JSON's $0 is a price passed as 0, and the real figure will come from Azure Cost Management.
+This is not a model-only comparison: qwen3:8b ran locally in a 6,144-token window (9 prompts truncated), gpt-5-mini in the
+cloud with no such limit.
 [RESULTS.md](docs/RESULTS.md#ask-fieldtrack) has the scores by category, the command and the limits of the result.
 
 ## Benchmarks
