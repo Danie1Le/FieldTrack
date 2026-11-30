@@ -39,7 +39,7 @@ These are laptop numbers: one machine runs the publishers, the broker, ingest an
 | Test coverage | 80%+ lines on the Domain | 97.4% (191 of 196 coverable lines) when the gate landed, enforced on every pull request | **Pass** | CI (`build-and-test` job) |
 | Infra provisioning time | record it | Azure demo from empty: `terraform apply` 12 min 19 s for 31 resources, dashboard healthy 11 s later; destroy 23 min 42 s | Recorded | [Azure demo](#azure-demo) |
 | Cloud cost per session | record it | Not measured: Cost Management had no data for the session yet | Open | [Azure demo](#azure-demo) |
-| Ask FieldTrack accuracy (50 questions, local qwen3:8b) | report accuracy against SQL ground truth | Agent 27 of 50 correct (54.0%), the same model without tools 2 of 50 (4.0%); agent answer time p50 55.5 s, p95 120.0 s; $0 per answer | Reported | [ask](../bench/results/ask-20261130T003747Z.json), [Ask FieldTrack](#ask-fieldtrack) |
+| Ask FieldTrack accuracy (50 questions, local qwen3:8b) | report accuracy against SQL ground truth | Agent 27 of 50 correct (54.0%), the same model without tools 2 of 50 (4.0%); agent answer time p50 55.5 s, p95 120.0 s (the 120 s time limit; 8 of 50 stopped there); $0 per answer | Reported | [ask](../bench/results/ask-20261130T003747Z.json), [Ask FieldTrack](#ask-fieldtrack) |
 
 The query benchmarks ran on data from `bench seed-history`
 ([seed run](../bench/results/seed-history-20261118T022125Z.json)): 200 Assets x 30 days x one Reading per 8 minutes along
@@ -79,8 +79,9 @@ the GPX routes, 31 daily partitions, seeded in 63 s.
 
 ## Ask FieldTrack
 
-One `bench ask` run, started at 00:37:47 UTC on 2026-11-30 from commit `933bb10`, on a fresh stack with no other
-container, build or test run on the machine. Each of the 50 questions (question file version 7) went through
+One `bench ask` run, started at 00:37:47 UTC on 2026-11-30 from commit `933bb10`, on a fresh stack. No other
+project's containers, builds or test runs were on the machine: `docker ps`, checked every minute, showed only the
+stack's four containers and Docker's idle `buildx_buildkit_default`. Each of the 50 questions (question file version 7) went through
 `POST /ask` twice: once with the MCP tools, then once with `tools: false` as the baseline. Raw result:
 [ask-20261130T003747Z.json](../bench/results/ask-20261130T003747Z.json). Times are rounded to 0.1 s and token counts
 to whole tokens here; the JSON has the exact values.
@@ -91,9 +92,12 @@ to whole tokens here; the JSON has the exact values.
 | Answered without the final `ANSWER:` line (graded wrong) | 9 | 1 |
 | Stopped at the 120 s time limit (graded wrong) | 8 | 0 |
 | Valid tool calls | 77 of 86 (89.5%), over the 42 questions it answered | none made |
-| Answer time p50 / p95 | 55.5 s / 120.0 s | 7.6 s / 42.9 s |
+| Answer time p50 / p95 | 55.5 s / 120.0 s (p95 is the 120 s time limit; 8 of 50 stopped there) | 7.6 s / 42.9 s |
 | Tokens per answer, prompt / completion | 6,878 / 1,592 (the 42 answers with usage) | 171 / 763 (all 50) |
 | Cost per answer | $0 (local model) | $0 |
+
+Answer time covers all 50 questions. Tool calls and tokens cover only the 42 the agent answered, because a stopped
+question carries no trace and no usage, so they leave out the 8 hardest questions.
 
 | Category | Questions | Agent | Baseline |
 |---|---|---|---|
@@ -115,7 +119,7 @@ to whole tokens here; the JSON has the exact values.
 | Context | `num_ctx` 6144 (see below) |
 | Sampling | Ask sends no sampling options, so the model's defaults apply: temperature 0.6, top_k 20, top_p 0.95, repeat_penalty 1 |
 | Ask limits | 10 tool calls and 120 s per question, and the default rate limit of 6 questions a minute |
-| Machine | The laptop under [Machine](#machine): Windows 11 Home, Intel Core i7-9700F, 16 GB RAM, NVIDIA GeForce RTX 2070 Super 8 GB (driver 610.88), Docker Desktop 4.98.0 (engine 29.9.2, VM with 8 CPUs and 7.7 GB). The model stayed fully on the GPU |
+| Machine | The laptop under [Machine](#machine): Windows 11 Home, Intel Core i7-9700F, 16 GB RAM, NVIDIA GeForce RTX 2070 Super 8 GB (driver 610.88), Docker engine 29.9.2 (VM with 8 CPUs and 7.7 GB); all from the JSON except the Windows edition and RAM size, which are from [Machine](#machine). Docker Desktop was 4.98.0 (read from the installed app, not in the JSON). `ollama ps`, read by hand during the run, showed the model 100% on the GPU |
 | Data | `bench seed-history` on the demo fleet, then the demo Scenario for 300 s. Unchanged over the run: 28,351 Readings and Alerts Open 3, Resolved 2 |
 
 The commands, from the repo root. `sim` is the Release build of the simulator
@@ -138,20 +142,30 @@ The JSON was copied from the scratch folder unchanged.
 
 ### Why the context is 6144 tokens
 
+Apart from the last paragraph, the figures in this section are not in the JSON. They come from Ollama's server log
+and from checks by hand, each named where it appears.
+
 Ollama 0.6.8 gives a model 4096 tokens of context unless the model sets its own, and its OpenAI-compatible API, which
-Ask uses, ignores a `num_ctx` sent with the request. A `get_readings` result for a few hours of Readings pushes the
-prompt past 8,000 tokens, and Ollama then drops the start of the prompt, question included. The Modelfile sets a larger
-window in the model itself. On this 8 GB card, with the Windows desktop holding about 0.9 GB, Ollama had about 6.8 GiB
-to use. Its server log estimates 7.0 GiB for 8192 tokens, which puts one layer on the CPU; in a hand test that cut
-generation from about 56 to 24 tokens a second. 7168 tokens needs all 6.8 GiB, and a run at 7168 lost its runner to a
-CUDA out-of-memory error at question 33. 6144 needs 6.5 GiB and stayed on the GPU. The JSON records the window in
+Ask uses, ignores a `num_ctx` sent with the request. Prompts that hold a `get_readings` result reach about 8,200 tokens
+(the log's truncation warnings), and Ollama then drops the start of the prompt, question included. The Modelfile sets a
+larger window in the model itself.
+
+On this 8 GB card the Windows desktop held about 0.9 GB with no model loaded (`nvidia-smi`, read by hand), and
+Ollama's server log reported about 6.8 GiB available. The same log estimates 7.0 GiB for 8192 tokens, which puts one
+layer on the CPU; a hand test with the eval counters of Ollama's `/api/generate` showed generation dropping from about
+56 to 24 tokens a second. The log estimates all 6.8 GiB for 7168 tokens, and a run at 7168 lost its runner to a CUDA
+out-of-memory error at question 33. For 6144 it estimates 6.5 GiB, and `ollama ps` showed the model fully on the GPU.
+
+The JSON records the window in
 `results.model.ollama.parameters` (`num_ctx 6144`). `contextLength` is null because Ollama 0.6.8 does not report it.
 
 ### Limits of this result
 
 - Long prompts were still cut. Ollama's server log shows 9 prompts truncated to 6144 tokens during the run: eight of
-  8,216 to 8,243 tokens and one of 14,785. They hold `get_readings` results, so they hit the questions that read Readings
-  hardest: the agent scored 0 of 7 on the extremes and 1 of 4 on the time ranges. This count comes from the Ollama log; the JSON does not have it.
+  8,216 to 8,243 tokens and one of 14,785. The count comes from the log; the JSON does not have it, and the log does
+  not say which questions the prompts belonged to. The agent scored 0 of 7 on the extremes and 1 of 4 on the time
+  ranges, the questions that read Readings with `get_readings`. That the truncation explains part of those scores is
+  an inference: the time limit or the model's arithmetic could account for them too.
 - 8 of the agent's 50 questions hit the 120 s time limit and count as wrong: `engine-temp-alert-assets`,
   `hottest-truck-yesterday-morning`, `generator-average-fuel-yesterday`, `outside-geofence`, `generator-offline-alerts`,
   `offline-alert-assets`, `haul-fleet-active-alerts` and `power-site-active-alerts`. They put the agent's p95 answer

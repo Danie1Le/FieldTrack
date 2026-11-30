@@ -184,7 +184,9 @@ and the panel stays hidden.
 `bench ask` ([how to run it](#bench-ask)) grades the agent on 50 questions against SQL ground truth from a frozen demo
 database, then asks the same questions with no tools as a baseline. On the laptop's RTX 2070 Super, with qwen3:8b and a
 6,144-token context, the agent answered 27 of 50 correctly (54.0%) and the same model without tools 2 of 50 (4.0%).
-The agent's median answer took 55.5 s, and its p95 was 120.0 s, the per-question time limit. Each answer cost $0.
+17 of the agent's 50 answers could not be graded and count as wrong: 8 were stopped at the 120 s time limit and 9
+lacked the final `ANSWER:` line. Its median answer took 55.5 s. Its p95 was 120.0 s, which is the time limit itself,
+because of those 8 stopped questions. Each answer cost $0.
 [RESULTS.md](docs/RESULTS.md#ask-fieldtrack) has the scores by category, the command and the limits of the result.
 
 ## Benchmarks
@@ -236,7 +238,9 @@ uses `bench/docker-compose.k6.yml` and needs the Demo Operator variables set.
 
 `bench ask` grades the Ask agent through the real `POST /ask`, on a frozen stack: the demo Assets, Asset Groups, Geofence
 and Alert Rules, 30 days of history from `bench seed-history`, and nothing publishing. It needs demo mode and Ask on in `.env`
-(`FIELDTRACK_DEMO_*`, `FIELDTRACK_ASK_ENDPOINT`, `FIELDTRACK_ASK_MODEL`) and the model running (`ollama pull qwen3:8b`, then `ollama create qwen3:8b-ctx6144 -f bench/ask/Modelfile` for the context window the [recorded run](docs/RESULTS.md#ask-fieldtrack) used).
+(`FIELDTRACK_DEMO_*`, `FIELDTRACK_ASK_ENDPOINT`, `FIELDTRACK_ASK_MODEL`) and the model running (`ollama pull qwen3:8b`,
+then `ollama create qwen3:8b-ctx6144 -f bench/ask/Modelfile` for the context window the
+[recorded run](docs/RESULTS.md#ask-fieldtrack) used).
 The bench layer is not needed. Run it from a clean checkout: like the other benches it refuses uncommitted changes, so
 the git SHA in the result identifies the code measured (`--allow-dirty true` for a trial run).
 
