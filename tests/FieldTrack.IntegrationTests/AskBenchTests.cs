@@ -48,7 +48,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
         result.GetProperty("bench").GetString().ShouldBe("ask");
         outcome.Pass.ShouldBeTrue();
         // The settings that decide the score are in the result, read from the API that answered.
-        Compact(result.GetProperty("parameters").GetProperty("answerer")).ShouldBe("""{"id":"agent","settings":{"enabled":true,"maxToolCalls":1,"timeLimitSeconds":120}}""");
+        Compact(result.GetProperty("parameters").GetProperty("answerer")).ShouldBe("""{"id":"agent","settings":{"enabled":true,"maxToolCalls":1,"timeLimitSeconds":120,"requestsPerMinute":6,"maxMessages":20,"maxMessageLength":4000}}""");
         var results = result.GetProperty("results");
         result.GetProperty("parameters").GetProperty("baseline").ValueKind.ShouldBe(JsonValueKind.Null);
         results.GetProperty("baseline").ValueKind.ShouldBe(JsonValueKind.Null);
@@ -103,7 +103,7 @@ public sealed class AskBenchTests(FieldTrackFixture fixture) : IntegrationTest(f
             new AskPrices(0, 0), ollama: null, replayMismatches: null, TextWriter.Null, CancellationToken);
 
         var result = JsonElement.Parse(outcome.Json);
-        Compact(result.GetProperty("parameters").GetProperty("baseline")).ShouldBe("""{"id":"no-tools","settings":{"enabled":true,"maxToolCalls":10,"timeLimitSeconds":120}}""");
+        Compact(result.GetProperty("parameters").GetProperty("baseline")).ShouldBe("""{"id":"no-tools","settings":{"enabled":true,"maxToolCalls":10,"timeLimitSeconds":120,"requestsPerMinute":6,"maxMessages":20,"maxMessageLength":4000}}""");
         var results = result.GetProperty("results");
         Compact(results.GetProperty("agent").GetProperty("accuracy")).ShouldBe("""{"questions":2,"correct":2,"accuracy":1}""");
         Compact(results.GetProperty("baseline").GetProperty("accuracy")).ShouldBe("""{"questions":2,"correct":0,"accuracy":0}""");

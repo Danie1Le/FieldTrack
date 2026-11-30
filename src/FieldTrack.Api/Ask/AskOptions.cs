@@ -34,6 +34,9 @@ public sealed class AskOptions
     /// <summary>Configuration key of <see cref="RequestsPerMinute"/>.</summary>
     public const string RequestsPerMinuteKey = $"{SectionName}:{nameof(RequestsPerMinute)}";
 
+    // A compose service named ollama: traffic to it stays on the compose network.
+    private const string ComposeServiceName = "ollama";
+
     /// <summary>Base URL of the model's OpenAI-compatible API; unset turns Ask off.</summary>
     public string? Endpoint { get; set; }
 
@@ -63,6 +66,14 @@ public sealed class AskOptions
 
     /// <summary>True when Ask is off, or on with absolute http(s) URLs for the model and the MCP server.</summary>
     internal bool HasValidEndpoints() => !Enabled || (IsHttpUrl(Endpoint) && IsHttpUrl(McpEndpoint));
+
+    /// <summary>True unless an <see cref="ApiKey"/> would travel over plain HTTP to a model beyond loopback or the compose network.</summary>
+    internal bool KeepsTheKeyOffPlainHttp() =>
+        string.IsNullOrEmpty(ApiKey)
+        || !Uri.TryCreate(Endpoint, UriKind.Absolute, out var endpoint)
+        || endpoint.Scheme != Uri.UriSchemeHttp
+        || endpoint.IsLoopback
+        || endpoint.Host == ComposeServiceName;
 
     private static bool IsHttpUrl(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);

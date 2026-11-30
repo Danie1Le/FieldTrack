@@ -31,9 +31,9 @@ internal sealed class ScriptedChatClient(Func<IReadOnlyList<ChatMessage>, Cancel
             : throw new InvalidOperationException("The script has no reply left."));
     }
 
-    /// <summary>A model reply asking for one call of <paramref name="tool"/>.</summary>
-    public static ChatMessage CallTool(string tool, Dictionary<string, object?>? arguments = null) =>
-        new(ChatRole.Assistant, [new FunctionCallContent(Guid.NewGuid().ToString("N"), tool, arguments ?? [])]);
+    /// <summary>A model reply asking for one call of <paramref name="tool"/>, with a fresh call id unless <paramref name="callId"/> gives one.</summary>
+    public static ChatMessage CallTool(string tool, Dictionary<string, object?>? arguments = null, string? callId = null) =>
+        new(ChatRole.Assistant, [new FunctionCallContent(callId ?? Guid.NewGuid().ToString("N"), tool, arguments ?? [])]);
 
     /// <summary>A model reply with the final answer.</summary>
     public static ChatMessage Answer(string text) => new(ChatRole.Assistant, text);
