@@ -55,6 +55,17 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
             .ShouldHaveSingleItem().Result!.ToString()!.ShouldContain("\"name\":\"Truck 7\"");
     }
 
+    [Fact]
+    public async Task Status_reports_the_limits_on_a_question_a_user_and_a_conversation()
+    {
+        await using var stack = AskStack(Replying(), (AskOptions.RequestsPerMinuteKey, "4"));
+        using var admin = await AdminClientAsync(stack.Api);
+
+        var status = await admin.GetStringAsync("/ask/status", CancellationToken);
+
+        status.ShouldBe("""{"enabled":true,"maxToolCalls":10,"timeLimitSeconds":120,"requestsPerMinute":4,"maxMessages":20,"maxMessageLength":4000}""");
+    }
+
     [Theory]
     [InlineData("GET", "/ask/status")]
     [InlineData("POST", "/ask")]

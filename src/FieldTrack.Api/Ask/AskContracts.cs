@@ -51,8 +51,14 @@ public sealed record AskUsage(long? PromptTokens, long? CompletionTokens);
 /// <param name="DurationMs">How long the call took.</param>
 public sealed record ToolCallResponse(string Name, JsonElement Arguments, bool Ok, string? Error, double DurationMs);
 
-/// <summary>Whether Ask is on, so the dashboard shows its panel only then, and the limits that stop a question (<c>bench ask</c> records them).</summary>
+/// <summary>
+/// Whether Ask is on, so the dashboard shows its panel only then, and Ask's limits: <c>bench ask</c> records them, and the dashboard
+/// keeps a conversation within them.
+/// </summary>
 /// <param name="Enabled">True when a model is configured.</param>
 /// <param name="MaxToolCalls">Tool calls allowed per question.</param>
 /// <param name="TimeLimitSeconds">Seconds allowed per question.</param>
-public sealed record AskStatusResponse(bool Enabled, int MaxToolCalls, int TimeLimitSeconds);
+/// <param name="RequestsPerMinute">Questions a user may ask per minute.</param>
+/// <param name="MaxMessages">The longest conversation accepted, <see cref="AskRequest.MaxMessages"/>.</param>
+/// <param name="MaxMessageLength">The longest message accepted, in characters, <see cref="AskMessage.MaxLength"/>.</param>
+public sealed record AskStatusResponse(bool Enabled, int MaxToolCalls, int TimeLimitSeconds, int RequestsPerMinute, int MaxMessages, int MaxMessageLength);
