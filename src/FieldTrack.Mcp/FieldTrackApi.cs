@@ -20,7 +20,7 @@ internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTr
     public const string RefreshPath = "auth/refresh";
 
     // Same margin as the dashboard: refresh a minute before the access token expires.
-    private static readonly TimeSpan RefreshBefore = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _refreshBefore = TimeSpan.FromMinutes(1);
 
     private readonly SemaphoreSlim _tokensLock = new(1, 1);
     private Tokens? _tokens;
@@ -64,7 +64,7 @@ internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTr
             {
                 tokens = await SignInAsync(http, cancellationToken);
             }
-            else if (tokens.AccessTokenExpiresAt - RefreshBefore <= time.GetUtcNow())
+            else if (tokens.AccessTokenExpiresAt - _refreshBefore <= time.GetUtcNow())
             {
                 tokens = await RefreshAsync(http, tokens.RefreshToken, cancellationToken) ?? await SignInAsync(http, cancellationToken);
             }

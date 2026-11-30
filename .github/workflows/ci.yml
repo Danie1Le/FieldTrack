@@ -144,6 +144,9 @@ jobs:
       # host port 5099, through the real API, MCP server and grader on a fresh stack holding only the demo setup. No model runs
       # here; a tool or grader change that alters an answer, a tool result or a tool call fails the job. The compose project is
       # compose's default, the checkout directory's name.
+      # Limit: the recording calls only list_assets, list_asset_groups, list_geofences and list_alert_rules. The stack holds no
+      # Readings or Alerts, and a recorded call that names an id cannot replay on a fresh stack, whose ids differ. So get_asset,
+      # get_readings, list_alerts and list_live_assets are covered by McpServerTests (every tool) and AskTests, not end to end here.
       - name: Ask replay
         timeout-minutes: 5
         env:

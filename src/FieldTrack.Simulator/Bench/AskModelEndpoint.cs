@@ -44,6 +44,7 @@ internal sealed class AskModelEndpoint : IAsyncDisposable
     public static Task<AskModelEndpoint> ReplayAsync(Uri listen, IEnumerable<AskQuestion> questions, AskRecording recording, CancellationToken cancellationToken) =>
         StartAsync(listen, questions, recording, model: null, cancellationToken);
 
+    /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         await _app.DisposeAsync();
