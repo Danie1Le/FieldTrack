@@ -23,6 +23,7 @@ public static class AskServiceCollectionExtensions
             .BindConfiguration(AskOptions.SectionName)
             .ValidateDataAnnotations()
             .Validate(ask => ask.HasValidEndpoints(), $"{AskOptions.EndpointKey} and {AskOptions.McpEndpointKey} must be absolute http(s) URLs when Ask is on.")
+            .Validate(ask => ask.KeepsTheKeyOffPlainHttp(), $"{AskOptions.ApiKeyKey} is sent only over https: use an https {AskOptions.EndpointKey}, or a loopback or local compose model.")
             .ValidateOnStart();
 
         // One OpenAI-compatible client serves Ollama and Azure OpenAI alike (see AskOptions), so a provider is configuration.

@@ -28,7 +28,7 @@ internal sealed record AskHosts(WebApplicationFactory<Program> Api, FieldTrackMc
             builder
                 .UseSetting(DemoOperatorOptions.EmailKey, DemoEmail)
                 .UseSetting(DemoOperatorOptions.PasswordKey, DemoPassword)
-                .UseSetting(AskOptions.EndpointKey, "http://model.invalid/v1")
+                .UseSetting(AskOptions.EndpointKey, "https://model.invalid/v1")
                 .UseSetting(AskOptions.ModelKey, "scripted")
                 .UseSetting(AskOptions.ApiKeyKey, ModelApiKey)
                 .UseSetting(AskOptions.McpEndpointKey, "http://localhost/mcp");

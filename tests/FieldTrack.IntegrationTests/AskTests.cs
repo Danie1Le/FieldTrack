@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FieldTrack.Api.Ask;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Options;
 using static FieldTrack.IntegrationTests.AskHosts;
 using static FieldTrack.IntegrationTests.ScriptedChatClient;
 
@@ -53,6 +54,29 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
         model.Requests.First().Options!.Tools!.Select(tool => tool.Name).ShouldContain("get_asset");
         model.Requests.Last().Messages.SelectMany(message => message.Contents).OfType<FunctionResultContent>()
             .ShouldHaveSingleItem().Result!.ToString()!.ShouldContain("\"name\":\"Truck 7\"");
+    }
+
+    [Theory]
+    [InlineData("https://resource.openai.azure.com/openai/v1/", true)]
+    [InlineData("http://resource.openai.azure.com/openai/v1/", false)]
+    [InlineData("http://host.docker.internal:11434/v1", false)]
+    [InlineData("http://localhost:11434/v1", true)]
+    [InlineData("http://127.0.0.1:5099/v1", true)]
+    [InlineData("http://[::1]:5099/v1", true)]
+    [InlineData("http://ollama:11434/v1", true)]
+    public async Task Sends_the_model_API_key_over_plain_HTTP_only_to_a_loopback_or_compose_model(string endpoint, bool starts)
+    {
+        // AskHosts always sets an API key.
+        await using var stack = AskStack(Replying(), (AskOptions.EndpointKey, endpoint));
+
+        if (starts)
+        {
+            Should.NotThrow(() => stack.Api.CreateClient().Dispose());
+        }
+        else
+        {
+            Should.Throw<OptionsValidationException>(() => stack.Api.CreateClient()).Message.ShouldContain(AskOptions.ApiKeyKey);
+        }
     }
 
     [Fact]
