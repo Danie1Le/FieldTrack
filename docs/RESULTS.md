@@ -86,7 +86,8 @@ project's containers, builds or test runs were on the machine: `docker ps`, chec
 stack's four containers and Docker's idle `buildx_buildkit_default`. Each of the 50 questions (question file version 7) went through
 `POST /ask` twice: once with the MCP tools, then once with `tools: false` as the baseline. Raw result:
 [ask-20261130T003747Z.json](../bench/results/ask-20261130T003747Z.json). Times are rounded to 0.1 s and token counts
-to whole tokens here; the JSON has the exact values.
+to whole tokens here; the JSON has the exact values. The grader reads only the final `ANSWER:` line of an answer, so an
+answer without it counts as wrong ([ADR 0007](adr/0007-ask-grader-reads-only-the-final-line.md) gives the reason).
 
 | | Agent (with tools) | Baseline (no tools) |
 |---|---|---|

@@ -183,8 +183,8 @@ The Ask button appears in the control room header once `GET /ask/status` reports
 and the panel stays hidden.
 
 Without Ollama on the host, the optional `ollama` Compose profile runs it in a container on an NVIDIA GPU (Docker needs
-GPU support: the NVIDIA Container Toolkit on Linux, WSL 2 on Docker Desktop). Set
-`FIELDTRACK_ASK_ENDPOINT=http://ollama:11434/v1`, then:
+GPU support: the NVIDIA Container Toolkit on Linux, WSL 2 on Docker Desktop; without it the profile fails to start).
+Set `FIELDTRACK_ASK_ENDPOINT=http://ollama:11434/v1`, then:
 
 ```sh
 docker compose --profile ollama up --build -d
@@ -279,14 +279,14 @@ optional unit, an exact value or a set of names) and a SQL query for its ground 
 asking. The SQL takes "now" from `@as_of`, the run's start (`asOf` in the result), never from the clock, so every
 truth is taken at one instant and a recorded run can be graded again. The bench tells the agent the exact last line to
 end with, `ANSWER: <value>`, and grades only that line: an answer without it is wrong and counted as a miss
-(`finalLineMissing`). A question stopped by the tool call cap or the time limit counts as wrong. Stopped questions have
+(`finalLineMissing`; [ADR 0007](docs/adr/0007-ask-grader-reads-only-the-final-line.md) says why). A question stopped by the tool call cap or the time limit counts as wrong. Stopped questions have
 no tool calls or token usage, so tool-call validity, tokens and $ per answer cover answered questions only (each says
 how many); answer time covers every question. The result records the answerer and Ask's limits as `GET /ask/status`
 reports them (`maxToolCalls`, `timeLimitSeconds`, and from #204 on `requestsPerMinute`), the model with what Ollama reports about it (version, quantization, sampling parameters such as
 temperature, and the context length when the server reports it), the GPU and the question file's version and hash.
 `--usd-per-million-prompt-tokens` and `--usd-per-million-completion-tokens` price a hosted model; a local one costs 0.
-Ask allows 6 questions a minute per user by default (per address for the Demo Operator, whom every demo visitor
-shares); the bench waits out the limit when it hits it.
+Ask allows 6 questions a minute per user by default (per address, or per IPv6 /64, for the Demo
+Operator, whom every demo visitor shares); the bench waits out the limit when it hits it.
 
 CI replays a recorded subset, `bench ask --replay bench/ask/replay.json`, with no model. Recording a new one
 (`--record`) works on Docker Desktop only: the recorder listens on loopback, which a Linux engine's
