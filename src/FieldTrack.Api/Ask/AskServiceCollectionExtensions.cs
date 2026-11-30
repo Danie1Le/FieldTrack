@@ -1,4 +1,6 @@
 using System.ClientModel;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using FieldTrack.Api.Auth;
@@ -61,8 +63,28 @@ public static class AskServiceCollectionExtensions
     {
         var demo = context.RequestServices.GetRequiredService<IOptions<DemoOperatorOptions>>().Value;
         return demo.Enabled && string.Equals(context.User.FindFirstValue(JwtRegisteredClaimNames.Email), demo.Email, StringComparison.OrdinalIgnoreCase)
-            ? $"demo-operator {context.Connection.RemoteIpAddress}"
+            ? $"demo-operator {Visitor(context.Connection.RemoteIpAddress)}"
             // The endpoint requires a signed-in user, so every other request has a subject.
             : context.User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? string.Empty;
+    }
+
+    /// <summary>
+    /// The visitor an address belongs to: an IPv4 address (an IPv4-mapped IPv6 one in its IPv4 form), or the /64 of an IPv6 address,
+    /// since one IPv6 host usually holds a whole /64 and rotates privacy addresses within it.
+    /// </summary>
+    private static string Visitor(IPAddress? address)
+    {
+        if (address is null || address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return address?.ToString() ?? string.Empty;
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return address.MapToIPv4().ToString();
+        }
+
+        var prefix = address.GetAddressBytes()[..8];
+        return $"{new IPAddress([.. prefix, 0, 0, 0, 0, 0, 0, 0, 0])}/64";
     }
 }
