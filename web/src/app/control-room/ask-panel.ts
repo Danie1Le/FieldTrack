@@ -27,6 +27,17 @@ interface AskStatus {
   maxMessageLength: number;
 }
 
+/**
+ * The API's limits (AskRequest.MaxMessages, AskMessage.MaxLength), used only when the status lacks a usable one, so a
+ * conversation is never sent unlimited.
+ */
+const fallbackLimits = { maxMessages: 20, maxMessageLength: 4000 };
+
+/** `value` when it is a positive whole number, otherwise `fallback`. */
+function limit(value: unknown, fallback: number): number {
+  return Number.isInteger(value) && (value as number) > 0 ? (value as number) : fallback;
+}
+
 /** Why a question got no answer, in plain words, by the status `POST /ask` answered with. */
 function failureOf(error: unknown): string {
   switch (error instanceof HttpErrorResponse ? error.status : 0) {
@@ -127,8 +138,16 @@ export class AskPanel {
 
   private async loadStatus(): Promise<void> {
     try {
-      const status = await firstValueFrom(this.http.get<AskStatus>('/api/ask/status'));
-      this.status.set(status.enabled ? status : null);
+      const status = await firstValueFrom(this.http.get<Partial<Record<keyof AskStatus, unknown>>>('/api/ask/status'));
+      this.status.set(
+        status.enabled === true
+          ? {
+              enabled: true,
+              maxMessages: limit(status.maxMessages, fallbackLimits.maxMessages),
+              maxMessageLength: limit(status.maxMessageLength, fallbackLimits.maxMessageLength),
+            }
+          : null,
+      );
     } catch {
       // Ask is an extra: if its status cannot be read, the Control room works without it.
     }
