@@ -81,8 +81,9 @@ services:
       # The default 60 s would leave the dashboard empty for a minute after every start.
       OTEL_METRIC_EXPORT_INTERVAL: "5000"
       # Ask FieldTrack (spec #182), off unless a model is set. Any OpenAI-compatible chat API works: Ollama on the host
-      # is FIELDTRACK_ASK_ENDPOINT=http://host.docker.internal:11434/v1 with FIELDTRACK_ASK_MODEL=qwen3:8b (no key);
-      # Azure OpenAI is https://<resource>.openai.azure.com/openai/v1/, the deployment name and its key.
+      # is FIELDTRACK_ASK_ENDPOINT=http://host.docker.internal:11434/v1 with FIELDTRACK_ASK_MODEL=qwen3:8b (no key), and
+      # the ollama profile below is http://ollama:11434/v1; Azure OpenAI is https://<resource>.openai.azure.com/openai/v1/,
+      # the deployment name and its key (a key goes over https only, unless the model is on loopback or is the ollama service).
       Ask__Endpoint: ${FIELDTRACK_ASK_ENDPOINT:-}
       Ask__Model: ${FIELDTRACK_ASK_MODEL:-}
       Ask__ApiKey: ${FIELDTRACK_ASK_API_KEY:-}
@@ -112,10 +113,30 @@ services:
       FIELDTRACK_DEMO_EMAIL: ${FIELDTRACK_DEMO_EMAIL:-}
       FIELDTRACK_DEMO_PASSWORD: ${FIELDTRACK_DEMO_PASSWORD:-}
     ports:
-      # Loopback only: the MCP endpoint has no authentication of its own.
+      # Loopback only: the MCP endpoint has no authentication of its own, so every container on this network can read
+      # FieldTrack through it as the Demo Operator. Deploying it beyond loopback needs a credential first (ADR 0006).
       - "127.0.0.1:8082:8080"
     depends_on:
       - api
+
+  ollama:
+    # Optional (spec #182): Ollama in a container, for a machine without Ollama on the host. Off unless the profile is
+    # named, so `docker compose up` and CI never start it: `docker compose --profile ollama up -d`, then
+    # `docker compose exec ollama ollama pull qwen3:8b` and FIELDTRACK_ASK_ENDPOINT=http://ollama:11434/v1.
+    # Needs an NVIDIA GPU that Docker can use (NVIDIA Container Toolkit on Linux, WSL 2 on Docker Desktop). No port is
+    # published: Ollama on the host may hold 11434, and the API reaches this one on the compose network. Same version as
+    # the host Ollama of the measured runs (docs/RESULTS.md). Not in TestImages: no test starts it.
+    profiles: [ollama]
+    image: ollama/ollama:0.6.8
+    volumes:
+      - ollama-models:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
   web:
     # The dashboard, served by nginx, which proxies /api/ to the api service: http://localhost:8081.
@@ -129,3 +150,4 @@ services:
 volumes:
   postgres-data:
   mosquitto-data:
+  ollama-models:

@@ -6,8 +6,8 @@ namespace FieldTrack.UnitTests;
 
 public sealed partial class TestImagesTests
 {
-    // Local-only tooling no test starts, so TestImages has no constant for it (#48).
-    private static readonly string[] _localOnlyImages = ["grafana/otel-lgtm:"];
+    // Local-only tooling no test starts, so TestImages has no constant for it: Grafana (#48) and the optional Ollama (#204).
+    private static readonly string[] _localOnlyImages = ["grafana/otel-lgtm:", "ollama/ollama:"];
 
     [Fact]
     public void TestImages_match_the_images_docker_compose_pulls()

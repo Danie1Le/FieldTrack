@@ -49,3 +49,7 @@ reached Ready. The bootstrap's resource groups stay in westus2, since a group's 
 resources. The layout and guardrails above are unchanged. The session ran once, both stacks were destroyed, and the
 subscription was left with no resource groups and no budgets. The steps are in `docs/DEPLOY-AZURE.md` and the numbers in
 `docs/RESULTS.md`.
+
+## Update 2026-11-30: the MCP server stays local (#204)
+
+The FieldTrack MCP server (spec #182) is not part of this layout. Its `/mcp` endpoint has no authentication of its own: it reads the API as the Demo Operator, so anything that reaches it reads what that account can. Locally that is accepted, as for the other compose services with no authentication: compose publishes it on loopback only, and the Demo Operator's password is shown to every visitor anyway. Before the MCP server is deployed anywhere reachable beyond loopback, `/mcp` needs a credential of its own, such as a shared bearer token from Key Vault that the Ask agent's HTTP client sends.
