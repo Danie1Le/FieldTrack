@@ -1,6 +1,7 @@
 using System.ClientModel;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using FieldTrack.Api.Auth;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -12,7 +13,7 @@ namespace FieldTrack.Api.Ask;
 /// <summary>Registers Ask FieldTrack: its settings, the model client, the agent and the per-user rate limit (spec #182).</summary>
 public static class AskServiceCollectionExtensions
 {
-    /// <summary>The rate limiter policy on the Ask endpoint: <see cref="AskOptions.RequestsPerMinute"/> per user.</summary>
+    /// <summary>The rate limiter policy on the Ask endpoint: <see cref="AskOptions.RequestsPerMinute"/> per user, and per address for the Demo Operator.</summary>
     public const string AskRateLimit = "Ask";
 
     /// <summary>Adds Ask. It stays off, and nothing connects to a model, until <see cref="AskOptions.Enabled"/>.</summary>
@@ -35,15 +36,32 @@ public static class AskServiceCollectionExtensions
         services.AddHttpClient(AskAgent.McpHttpClientName);
         services.AddSingleton<AskAgent>();
 
-        services.AddRateLimiter(options => options.AddPolicy(AskRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
-            // The endpoint requires a signed-in user, so every request has a subject.
-            context.User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? string.Empty,
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = context.RequestServices.GetRequiredService<IOptions<AskOptions>>().Value.RequestsPerMinute,
-                Window = TimeSpan.FromMinutes(1),
-            })));
+        services.AddRateLimiter(options =>
+        {
+            // Also set by the Auth module; set here too so Ask's 429 never depends on another module's setting.
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(AskRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+                Asker(context),
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = context.RequestServices.GetRequiredService<IOptions<AskOptions>>().Value.RequestsPerMinute,
+                    Window = TimeSpan.FromMinutes(1),
+                }));
+        });
 
         return services;
+    }
+
+    /// <summary>
+    /// Whose budget a question spends: the signed-in user's, or for the Demo Operator, which every demo visitor shares, the visitor's
+    /// address, as the sign-in rate limit uses (ADR 0002: one visitor must not shut the others out).
+    /// </summary>
+    private static string Asker(HttpContext context)
+    {
+        var demo = context.RequestServices.GetRequiredService<IOptions<DemoOperatorOptions>>().Value;
+        return demo.Enabled && string.Equals(context.User.FindFirstValue(JwtRegisteredClaimNames.Email), demo.Email, StringComparison.OrdinalIgnoreCase)
+            ? $"demo-operator {context.Connection.RemoteIpAddress}"
+            // The endpoint requires a signed-in user, so every other request has a subject.
+            : context.User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? string.Empty;
     }
 }

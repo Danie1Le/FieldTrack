@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Net;
 using FieldTrack.Api.Auth;
 using FieldTrack.Infrastructure.Identity;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -170,22 +169,6 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
         afterUnknown.ShouldBe(1);
         lockedOut.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (hasher.Verifications - afterLockout).ShouldBe(1);
-    }
-
-    /// <summary>The test server has no TCP connection; this gives each request the peer address its test header names.</summary>
-    private sealed class PeerFromHeader : IStartupFilter
-    {
-        public const string Header = "X-Test-Peer";
-
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.Use((context, nextMiddleware) =>
-            {
-                context.Connection.RemoteIpAddress = IPAddress.Parse(context.Request.Headers[Header].ToString());
-                return nextMiddleware(context);
-            });
-            next(app);
-        };
     }
 
     /// <summary>Identity's hasher, counting how often a password is checked.</summary>

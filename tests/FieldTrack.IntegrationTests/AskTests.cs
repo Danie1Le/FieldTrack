@@ -298,6 +298,37 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
         third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
+    [Fact]
+    public async Task Rate_limits_each_Demo_Operator_visitor_by_address_so_one_cannot_lock_out_the_others()
+    {
+        // ADR 0002: every visitor shares the Demo Operator account, so its subject cannot tell them apart.
+        var model = new ScriptedChatClient((_, _) => Task.FromResult(Answer("Fine.")));
+        await using var stack = AskStack(model, (AskOptions.RequestsPerMinuteKey, "1"));
+        using var first = await ClientFromAsync(stack, "192.0.2.1", DemoEmail, DemoPassword);
+        using var second = await ClientFromAsync(stack, "192.0.2.2", DemoEmail, DemoPassword);
+
+        await AskAsync(first, Question("One"));
+        using var again = await first.PostAsJsonAsync("/ask", Question("Two"), CancellationToken);
+        using var other = await second.PostAsJsonAsync("/ask", Question("Mine"), CancellationToken);
+
+        again.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        other.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Rate_limits_any_other_user_on_one_budget_whatever_address_they_ask_from()
+    {
+        var model = new ScriptedChatClient((_, _) => Task.FromResult(Answer("Fine.")));
+        await using var stack = AskStack(model, (AskOptions.RequestsPerMinuteKey, "1"));
+        using var first = await ClientFromAsync(stack, "192.0.2.1", FieldTrackApiFactory.AdminEmail, FieldTrackApiFactory.AdminPassword);
+        using var second = await ClientFromAsync(stack, "192.0.2.2", FieldTrackApiFactory.AdminEmail, FieldTrackApiFactory.AdminPassword);
+
+        await AskAsync(first, Question("One"));
+        using var elsewhere = await second.PostAsJsonAsync("/ask", Question("Two"), CancellationToken);
+
+        elsewhere.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
     [Theory]
     [InlineData("""{"messages":[]}""")]
     [InlineData("""{"messages":[{"role":"Assistant","content":"Ask me"}]}""")]
@@ -325,6 +356,14 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
         var body = await response.Content.ReadAsStringAsync(CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
         return JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    private static async Task<HttpClient> ClientFromAsync(AskHosts stack, string address, string email, string password)
+    {
+        var client = stack.Api.CreateClient();
+        client.DefaultRequestHeaders.Add(PeerFromHeader.Header, address);
+        await AuthClient.AuthorizeAsync(client, email, password);
+        return client;
     }
 
     private AskHosts AskStack(ScriptedChatClient model, params (string Key, string Value)[] settings) => AskHosts.Start(Fixture, model, settings);

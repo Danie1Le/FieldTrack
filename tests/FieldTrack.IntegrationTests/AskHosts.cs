@@ -1,5 +1,6 @@
 using FieldTrack.Api.Ask;
 using FieldTrack.Api.Auth;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.AI;
@@ -45,6 +46,8 @@ internal sealed record AskHosts(WebApplicationFactory<Program> Api, FieldTrackMc
 
                 // The Ask agent's MCP client reaches the MCP server's test host in process.
                 services.AddHttpClient(AskAgent.McpHttpClientName).ConfigurePrimaryHttpMessageHandler(() => down.Over(mcp!.Server.CreateHandler()));
+                // A client can name its address, so the rate limit can tell visitors apart.
+                services.AddSingleton<IStartupFilter, PeerFromHeader>();
             });
         });
         mcp = new FieldTrackMcpFactory(api, DemoEmail, DemoPassword);
