@@ -195,6 +195,37 @@ public sealed class AskTests(FieldTrackFixture fixture) : IntegrationTest(fixtur
     }
 
     [Fact]
+    public async Task Stops_a_question_at_the_cap_even_when_the_model_repeats_one_call_id()
+    {
+        // Some OpenAI-compatible servers repeat or blank call ids; the cap counts calls, not ids.
+        var model = new ScriptedChatClient((_, _) => Task.FromResult(CallTool("list_assets", callId: "call_0")));
+        await using var stack = AskStack(model, (AskOptions.MaxToolCallsKey, "3"));
+        using var admin = await AdminClientAsync(stack.Api);
+
+        using var response = await admin.PostAsJsonAsync("/ask", Question("Loop forever"), CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        model.Requests.Count.ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task Lists_each_call_with_its_own_outcome_when_the_model_repeats_one_call_id()
+    {
+        var unknown = Guid.NewGuid();
+        var model = Replying(
+            CallTool("list_assets", callId: "call_0"),
+            CallTool("get_asset", new() { ["id"] = unknown }, callId: "call_0"),
+            Answer("Done."));
+        await using var stack = AskStack(model);
+        using var admin = await AdminClientAsync(stack.Api);
+
+        var answer = await AskAsync(admin, Question("Which Assets are there?"));
+
+        answer.GetProperty("toolCalls").EnumerateArray().Select(call => (call.GetProperty("name").GetString(), call.GetProperty("ok").GetBoolean()))
+            .ShouldBe([("list_assets", true), ("get_asset", false)]);
+    }
+
+    [Fact]
     public async Task Stops_a_question_whose_model_keeps_calling_a_tool_that_does_not_exist()
     {
         var model = new ScriptedChatClient((_, _) => Task.FromResult(CallTool("nope")));

@@ -133,7 +133,9 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
     /// <summary>Runs the agent's tool calls for one question, counting them against the cap and timing each.</summary>
     private sealed class ToolLoop(int maxCalls, TimeProvider time)
     {
-        private readonly Dictionary<string, (bool Ok, string? Error, double DurationMs)> _outcomes = [];
+        // Keyed by the call itself, not its id: some OpenAI-compatible servers repeat or blank call ids.
+        private readonly Dictionary<FunctionCallContent, (bool Ok, string? Error, double DurationMs)> _outcomes = new(ReferenceEqualityComparer.Instance);
+        private int _calls;
 
         public bool Capped { get; private set; }
 
@@ -142,27 +144,28 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
 
         public async ValueTask<object?> InvokeAsync(FunctionInvocationContext context, CancellationToken cancellationToken)
         {
-            if (_outcomes.Count == maxCalls)
+            if (_calls == maxCalls)
             {
                 Capped = true;
                 context.Terminate = true;
                 return "Refused: this question reached its tool call limit.";
             }
 
+            _calls++;
             var started = time.GetTimestamp();
             try
             {
                 var result = await ((McpClientTool)context.Function).CallAsync(context.Arguments, cancellationToken: cancellationToken);
                 var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text));
                 var ok = result.IsError != true;
-                _outcomes[context.CallContent.CallId] = (ok, ok ? null : text, time.GetElapsedTime(started).TotalMilliseconds);
+                _outcomes[context.CallContent] = (ok, ok ? null : text, time.GetElapsedTime(started).TotalMilliseconds);
                 return text;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 ToolFailure = exception;
                 // The details may name internal hosts; FunctionInvokingChatClient also gives the model a generic error.
-                _outcomes[context.CallContent.CallId] = (false, "The tool call failed.", time.GetElapsedTime(started).TotalMilliseconds);
+                _outcomes[context.CallContent] = (false, "The tool call failed.", time.GetElapsedTime(started).TotalMilliseconds);
                 throw;
             }
         }
@@ -176,7 +179,7 @@ public sealed partial class AskAgent(IChatClient model, IHttpClientFactory httpC
             .. Calls(response).Select(call =>
             {
                 var arguments = JsonSerializer.SerializeToElement(call.Arguments ?? new Dictionary<string, object?>(), AIJsonUtilities.DefaultOptions);
-                return _outcomes.TryGetValue(call.CallId, out var outcome)
+                return _outcomes.TryGetValue(call, out var outcome)
                     ? new ToolCallResponse(call.Name, arguments, outcome.Ok, outcome.Error, outcome.DurationMs)
                     : new ToolCallResponse(call.Name, arguments, false, $"No tool is named {call.Name}.", 0);
             }),
