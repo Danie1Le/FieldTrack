@@ -11,7 +11,7 @@ namespace FieldTrack.Mcp;
 /// </summary>
 internal static class ToolJson
 {
-    private static readonly JsonSerializerOptions Compact = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions _compact = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
         // Text such as "108.4 °C" stays as written rather than escaped as °; HTML-sensitive characters are still escaped.
@@ -19,5 +19,5 @@ internal static class ToolJson
     };
 
     /// <summary>Writes <paramref name="value"/> as a tool result.</summary>
-    public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Compact);
+    public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, _compact);
 }

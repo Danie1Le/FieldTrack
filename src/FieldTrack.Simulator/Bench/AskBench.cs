@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FieldTrack.Domain.Assets;
 using Npgsql;
 
 namespace FieldTrack.Simulator.Bench;
@@ -28,10 +29,10 @@ internal static class AskBench
     // Where a recorded run's model listens; the compose API reaches it as http://host.docker.internal:5099/v1.
     private const string DefaultModelListen = "http://127.0.0.1:5099";
 
-    private static readonly string DemoFleet = Path.Combine("src", "FieldTrack.Simulator", "fleets", "demo.json");
+    private static readonly string _demoFleet = Path.Combine("src", "FieldTrack.Simulator", "fleets", "demo.json");
 
-    // Longer than the 2 minutes after which an Asset counts as Offline in the question file's Asset Status question, with a margin.
-    private static readonly TimeSpan _settle = TimeSpan.FromSeconds(150);
+    // Longer than the time after which an Asset counts as Offline in the question file's Asset Status question, with a margin.
+    private static readonly TimeSpan _settle = AssetStatuses.OfflineAfter + TimeSpan.FromSeconds(30);
 
     /// <summary>The command line: signs in as the Admin at <paramref name="api"/> and runs the question file through its <c>POST /ask</c>.</summary>
     /// <exception cref="SimulatorException">An option is unusable, or Ask cannot answer.</exception>
@@ -44,12 +45,11 @@ internal static class AskBench
 
         // The API's own time limit per question (Ask:TimeLimitSeconds) ends a slow answer; HttpClient's default 100 s would end it first.
         using var http = new HttpClient { BaseAddress = api, Timeout = TimeSpan.FromMinutes(30) };
-        async Task SignInAsync(CancellationToken token) => await FieldTrackApi.SignInAsync(http, email, password, token);
-        await SignInAsync(cancellationToken);
-        var endpoint = new AskEndpoint(http, SignInAsync);
+        var signedIn = await FieldTrackApi.SignInAsync(http, email, password, cancellationToken);
+        var endpoint = new AskEndpoint(http, async token => await FieldTrackApi.SignInAsync(http, email, password, token));
         if (options.Get("record") is not null || options.Get("replay") is not null)
         {
-            return await RecordedAsync(target, options, questions, await FieldTrackApi.SignInAsync(http, email, password, cancellationToken), endpoint, ollama, cancellationToken);
+            return await RecordedAsync(target, options, questions, signedIn, endpoint, ollama, cancellationToken);
         }
 
         Console.WriteLine($"Benchmark ask: {questions.Questions.Count} questions (version {questions.Version}).");
@@ -82,7 +82,7 @@ internal static class AskBench
             throw new SimulatorException("Give --record or --replay, not both.");
         }
 
-        await Seeder.SeedAsync(api, FleetFile.Load(options.Get("fleet") ?? DemoFleet), TextWriter.Null, cancellationToken);
+        await Seeder.SeedAsync(api, FleetFile.Load(options.Get("fleet") ?? _demoFleet), TextWriter.Null, cancellationToken);
         await DemoSetup.ApplyAsync(api, TextWriter.Null, cancellationToken);
         await using (var empty = target.Database.DataSource.CreateCommand("SELECT EXISTS (SELECT 1 FROM readings) OR EXISTS (SELECT 1 FROM alerts)"))
         {
@@ -167,7 +167,7 @@ internal static class AskBench
         await using (var newest = dataSource.CreateCommand("SELECT max(received_time) FROM readings"))
         {
             // Truths are taken at the start but the agent reads the clock as it answers, so an Asset whose silence crosses the
-            // 2 minutes of the Offline Asset Status question mid-run would be graded against a stale truth.
+            // OfflineAfter of the Offline Asset Status question mid-run would be graded against a stale truth.
             if (await newest.ExecuteScalarAsync(cancellationToken) is DateTime last && started - new DateTimeOffset(last) < _settle)
             {
                 throw new SimulatorException(

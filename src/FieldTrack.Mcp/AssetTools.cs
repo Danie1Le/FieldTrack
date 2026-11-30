@@ -18,6 +18,7 @@ internal sealed class AssetTools(FieldTrackApi api)
         ToolJson.Serialize(await api.GetAsync<List<Asset>>("assets", cancellationToken));
 
     /// <summary>Reads one Asset with its Asset Status.</summary>
+    // The 120 s here and in list_live_assets is the Domain's AssetStatuses.OfflineAfter; a description must be a constant, so change both with it.
     [McpServerTool(Name = "get_asset", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Gets one Asset by id, Archived ones too, with its Asset Status, the first that applies: NoDevice (no Device attached); Alerting (it has an Active Alert, even if its Device is silent); Offline (its Device has sent nothing for 120 s); Normal. lastReceivedAt is when its Device was last heard from (ISO 8601 UTC); an Asset whose lastReceivedAt is over 120 s ago is silent whatever its Asset Status. An Archived Asset has archived: true and no Asset Status.")]
     public async Task<string> GetAssetAsync([Description("The Asset's id, from list_assets.")] Guid id, CancellationToken cancellationToken)
