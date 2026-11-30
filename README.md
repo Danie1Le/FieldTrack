@@ -160,6 +160,35 @@ one shows the Offline status.
 Run it on a fresh stack (`docker compose down -v` first) for the cleanest feed; the simulator keeps each Device's Boot
 in `simulator-state.json` in the working directory.
 
+## Ask FieldTrack
+
+Ask FieldTrack is a chat panel in the control room. You ask about the fleet in plain words ("Which Assets have an
+Active Alert right now?") and get an answer, with the tool calls the agent made listed under it. The agent runs in the
+API (`POST /ask`) on a local model served by Ollama. Its tools come from the FieldTrack MCP server
+(`src/FieldTrack.Mcp`, http://localhost:8082/mcp), which reads the REST API as the Demo Operator. Its HTTP client
+refuses every method except GET, apart from sign-in and refresh, so the agent cannot change anything. Other MCP
+clients, such as Claude Desktop, can use the same tools.
+
+To turn it on, set demo mode and the two Ask variables in `.env` (see [Run it locally](#run-it-locally)), then pull the
+model and build the variant with the larger context window that the benchmark used:
+
+```sh
+ollama pull qwen3:8b
+ollama create qwen3:8b-ctx6144 -f bench/ask/Modelfile   # then set FIELDTRACK_ASK_MODEL=qwen3:8b-ctx6144
+docker compose up --build -d
+```
+
+The Ask button appears in the control room header once `GET /ask/status` reports Ask on. With no model set, Ask is off
+and the panel stays hidden.
+
+`bench ask` ([how to run it](#bench-ask)) grades the agent on 50 questions against SQL ground truth from a frozen demo
+database, then asks the same questions with no tools as a baseline. On the laptop's RTX 2070 Super, with qwen3:8b and a
+6,144-token context, the agent answered 27 of 50 correctly (54.0%) and the same model without tools 2 of 50 (4.0%).
+17 of the agent's 50 answers could not be graded and count as wrong: 8 were stopped at the 120 s time limit and 9
+lacked the final `ANSWER:` line. Its median answer took 55.5 s. Its p95 was 120.0 s, which is the time limit itself,
+because of those 8 stopped questions. Each answer cost $0.
+[RESULTS.md](docs/RESULTS.md#ask-fieldtrack) has the scores by category, the command and the limits of the result.
+
 ## Benchmarks
 
 Headline numbers and their raw JSON: [docs/RESULTS.md](docs/RESULTS.md). Every `bench` run writes a JSON file to
@@ -205,11 +234,13 @@ dashboard's proxy. The other benches need the local broker and database. The ste
 p95 < 150 ms and < 0.1% failed. The steps are at the top of [`bench/k6/dashboard.js`](bench/k6/dashboard.js); the stack
 uses `bench/docker-compose.k6.yml` and needs the Demo Operator variables set.
 
-### Ask FieldTrack
+### bench ask
 
 `bench ask` grades the Ask agent through the real `POST /ask`, on a frozen stack: the demo Assets, Asset Groups, Geofence
 and Alert Rules, 30 days of history from `bench seed-history`, and nothing publishing. It needs demo mode and Ask on in `.env`
-(`FIELDTRACK_DEMO_*`, `FIELDTRACK_ASK_ENDPOINT`, `FIELDTRACK_ASK_MODEL`) and the model running (`ollama pull qwen3:8b`).
+(`FIELDTRACK_DEMO_*`, `FIELDTRACK_ASK_ENDPOINT`, `FIELDTRACK_ASK_MODEL`) and the model running (`ollama pull qwen3:8b`,
+then `ollama create qwen3:8b-ctx6144 -f bench/ask/Modelfile` for the context window the
+[recorded run](docs/RESULTS.md#ask-fieldtrack) used).
 The bench layer is not needed. Run it from a clean checkout: like the other benches it refuses uncommitted changes, so
 the git SHA in the result identifies the code measured (`--allow-dirty true` for a trial run).
 
