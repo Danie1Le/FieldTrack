@@ -187,6 +187,9 @@ database, then asks the same questions with no tools as a baseline. On the lapto
 17 of the agent's 50 answers could not be graded and count as wrong: 8 were stopped at the 120 s time limit and 9
 lacked the final `ANSWER:` line. Its median answer took 55.5 s. Its p95 was 120.0 s, which is the time limit itself,
 because of those 8 stopped questions. Each answer cost $0.
+The same run on gpt-5-mini (Azure OpenAI) got 49 of 50 (98.0%) with tools and 1 of 50 (2.0%) without, with a median
+answer time of 10.4 s and a p95 of 21.6 s, network to Azure included. It was one run, and its cost per answer is not
+known yet: the JSON's $0 is a price passed as 0, and the real figure will come from Azure Cost Management.
 [RESULTS.md](docs/RESULTS.md#ask-fieldtrack) has the scores by category, the command and the limits of the result.
 
 ## Benchmarks

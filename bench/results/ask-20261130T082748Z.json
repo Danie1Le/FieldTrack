@@ -1,0 +1,2482 @@
+{
+  "bench": "ask",
+  "startedAt": "2026-11-30T08:27:48.4852306+00:00",
+  "pass": true,
+  "parameters": {
+    "questionsVersion": 7,
+    "questionsSha256": "3528fe896100bf0fe0c074bc9c80ee572f93cb05a3d0c63bb73935446c8bcb0e",
+    "questions": 50,
+    "asOf": "2026-11-30T08:27:48.4852306+00:00",
+    "answerer": {
+      "id": "agent",
+      "settings": {
+        "enabled": true,
+        "maxToolCalls": 10,
+        "timeLimitSeconds": 120
+      }
+    },
+    "baseline": {
+      "id": "no-tools",
+      "settings": {
+        "enabled": true,
+        "maxToolCalls": 10,
+        "timeLimitSeconds": 120
+      }
+    },
+    "prices": {
+      "usdPerMillionPromptTokens": 0,
+      "usdPerMillionCompletionTokens": 0
+    },
+    "finalLinePrefix": "ANSWER:"
+  },
+  "results": {
+    "model": {
+      "name": "gpt-5-mini-2025-08-07",
+      "ollama": null
+    },
+    "gpu": "NVIDIA GeForce RTX 2070 SUPER, 8192 MiB, 610.88",
+    "agent": {
+      "accuracy": {
+        "questions": 50,
+        "correct": 49,
+        "accuracy": 0.98
+      },
+      "byCategory": {
+        "counts": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1
+        },
+        "lists": {
+          "questions": 2,
+          "correct": 2,
+          "accuracy": 1
+        },
+        "alerts": {
+          "questions": 4,
+          "correct": 3,
+          "accuracy": 0.75
+        },
+        "extremes": {
+          "questions": 7,
+          "correct": 7,
+          "accuracy": 1
+        },
+        "follow-ups": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1
+        },
+        "time-ranges": {
+          "questions": 4,
+          "correct": 4,
+          "accuracy": 1
+        },
+        "geofences": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1
+        },
+        "offline": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1
+        },
+        "rules": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1
+        },
+        "asset-groups": {
+          "questions": 5,
+          "correct": 5,
+          "accuracy": 1
+        },
+        "latest": {
+          "questions": 3,
+          "correct": 3,
+          "accuracy": 1
+        }
+      },
+      "finalLineMissing": 0,
+      "stopped": 0,
+      "toolCalls": {
+        "total": 97,
+        "valid": 97,
+        "validity": 1,
+        "answers": 50
+      },
+      "answerTimeMs": {
+        "count": 50,
+        "p50Ms": 10414.53025,
+        "p95Ms": 21596.849034999996,
+        "p99Ms": 36674.41628,
+        "maxMs": 37786.1273
+      },
+      "tokensPerAnswer": {
+        "prompt": 6127.54,
+        "completion": 1136.78,
+        "answersWithUsage": 50
+      },
+      "usdPerAnswer": {
+        "usd": 0,
+        "answersWithUsage": 50
+      }
+    },
+    "baseline": {
+      "accuracy": {
+        "questions": 50,
+        "correct": 1,
+        "accuracy": 0.02
+      },
+      "byCategory": {
+        "counts": {
+          "questions": 5,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "lists": {
+          "questions": 2,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "alerts": {
+          "questions": 4,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "extremes": {
+          "questions": 7,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "follow-ups": {
+          "questions": 5,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "time-ranges": {
+          "questions": 4,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "geofences": {
+          "questions": 5,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "offline": {
+          "questions": 5,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "rules": {
+          "questions": 5,
+          "correct": 1,
+          "accuracy": 0.2
+        },
+        "asset-groups": {
+          "questions": 5,
+          "correct": 0,
+          "accuracy": 0
+        },
+        "latest": {
+          "questions": 3,
+          "correct": 0,
+          "accuracy": 0
+        }
+      },
+      "finalLineMissing": 0,
+      "stopped": 0,
+      "toolCalls": {
+        "total": 0,
+        "valid": 0,
+        "validity": null,
+        "answers": 50
+      },
+      "answerTimeMs": {
+        "count": 50,
+        "p50Ms": 6047.0715,
+        "p95Ms": 11134.550784999998,
+        "p99Ms": 14263.639180999999,
+        "maxMs": 14578.8038
+      },
+      "tokensPerAnswer": {
+        "prompt": 159.88,
+        "completion": 787.3,
+        "answersWithUsage": 50
+      },
+      "usdPerAnswer": {
+        "usd": 0,
+        "answersWithUsage": 50
+      }
+    },
+    "replayMismatches": null,
+    "data": {
+      "frozen": true,
+      "before": "28351 Readings, last received 2026-11-30 08:24:32.153314\u002B00; Alerts Open 3, Resolved 2",
+      "after": "28351 Readings, last received 2026-11-30 08:24:32.153314\u002B00; Alerts Open 3, Resolved 2"
+    },
+    "answers": [
+      {
+        "id": "assets-in-use",
+        "category": "counts",
+        "question": "How many Assets are in use?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "5"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "5",
+          "answer": "Based on list_assets: Excavator 1, Generator 1, Haul truck 1, Haul truck 2, Substation sensor 1\n\nANSWER: 5",
+          "failure": null,
+          "elapsedMs": 6980.64,
+          "promptTokens": 3320,
+          "completionTokens": 384,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I cannot access FieldTrack data, so I don\u0027t know how many Assets are currently in use.\nPlease check the FieldTrack dashboard or call the API (for example GET /assets?status=in-use) for the exact count.\nI will use -1 to indicate the count is unknown.\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 6247.2639,
+          "promptTokens": 135,
+          "completionTokens": 774,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "alert-rules-count",
+        "category": "counts",
+        "question": "How many Alert Rules are there, disabled ones included?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "5"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "5",
+          "answer": "Based on Alert Rules: Demo: Generator 1 offline; Demo: Generator 1 overheat; Demo: Haul fleet low fuel; Demo: Haul truck 1 overheat; Demo: Haul truck 2 left North yard\n\nANSWER: 5",
+          "failure": null,
+          "elapsedMs": 5386.089,
+          "promptTokens": 3477,
+          "completionTokens": 466,
+          "toolCalls": [
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I can\u0027t access your FieldTrack data, so I don\u0027t know how many Alert Rules (including disabled) you have.\n\nTo get the count yourself: in the FieldTrack web UI open Alert Rules and enable \u0022show disabled\u0022 (the list header usually shows the total), or call the API to list alert rules with disabled ones included and count the returned items.\n\nI will not be able to determine the real number from here.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 13935.6107,
+          "promptTokens": 139,
+          "completionTokens": 1569,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "active-alerts-count",
+        "category": "counts",
+        "question": "How many Alerts are Active right now?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "3"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "3",
+          "answer": "There are 3 Active Alerts right now.\n\nBased on Alerts:\n- id 01a22b8f-283c-70c3-a52a-5e1de786e634: \u0022No Reading received for 60 s\u0022 (assetId 01a22b89-141b-718a-acc6-04d47298964f)\n- id 01a22b8b-588e-73b8-8f1e-65c8eea5b621: \u0022Engine temp 106.15 \u00B0C, above 105 (clears below 100)\u0022 (assetId 01a22b89-1180-792f-919b-f1e17929ae89)\n- id 01a22b8a-0d53-7777-aa3e-8994b7d37872: \u0022Left Geofence North yard\u0022 (assetId 01a22b89-130c-7dd6-98f7-e72b423fa7bf)\n\nANSWER: 3",
+          "failure": null,
+          "elapsedMs": 7841.8699,
+          "promptTokens": 3410,
+          "completionTokens": 701,
+          "toolCalls": [
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I cannot access your FieldTrack data, so I can\u0027t tell how many Alerts are currently Active.\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 4671.7684,
+          "promptTokens": 136,
+          "completionTokens": 672,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "resolved-alerts-count",
+        "category": "counts",
+        "question": "How many Alerts have been Resolved?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "2",
+          "answer": "Based on Alerts: 01a22b8c-695a-7084-9402-0f2c06b54ab2, 01a22b8d-cbe4-7803-a1a2-311202021b0a\nANSWER: 2",
+          "failure": null,
+          "elapsedMs": 5821.6142,
+          "promptTokens": 3334,
+          "completionTokens": 541,
+          "toolCalls": [
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access your FieldTrack account, so I don\u2019t know how many Alerts have been Resolved. To find the count: open Alerts, filter Status = Resolved (or export Alerts and count rows where status = Resolved), then tell me the number or paste the list and I\u2019ll count it.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 6762.5177,
+          "promptTokens": 136,
+          "completionTokens": 651,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "critical-alerts-raised",
+        "category": "counts",
+        "question": "How many Critical Alerts have been raised across all Assets, Resolved ones included?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "2",
+          "answer": "Based on Alerts returned by list_alerts:\n- 01a22b8d-cbe4-7803-a1a2-311202021b0a (asset 01a22b89-141b-718a-acc6-04d47298964f, severity Critical, status Resolved)\n- 01a22b8b-588e-73b8-8f1e-65c8eea5b621 (asset 01a22b89-1180-792f-919b-f1e17929ae89, severity Critical, status Open)\n\nANSWER: 2",
+          "failure": null,
+          "elapsedMs": 10423.5855,
+          "promptTokens": 6167,
+          "completionTokens": 1075,
+          "toolCalls": [
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access your FieldTrack data, so I don\u2019t know how many Critical Alerts have been raised (resolved included). To get it: open Alerts \u2192 filter Severity = Critical and Status = All (include resolved) and read the total.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 7927.2061,
+          "promptTokens": 144,
+          "completionTokens": 1149,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "trucks",
+        "category": "lists",
+        "question": "Which Assets are trucks?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Haul truck 1",
+          "Haul truck 2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Haul truck 1; Haul truck 2",
+          "answer": "Based on list_assets: Haul truck 1; Haul truck 2.\nANSWER: Haul truck 1; Haul truck 2",
+          "failure": null,
+          "elapsedMs": 7721.9562,
+          "promptTokens": 3338,
+          "completionTokens": 634,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack data, so I can\u2019t determine which Assets are trucks. Please provide the asset list or a filter (e.g., type or tags) and I will identify them.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 5906.6791,
+          "promptTokens": 144,
+          "completionTokens": 756,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "not-trucks",
+        "category": "lists",
+        "question": "Which Assets in use are not trucks?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Excavator 1",
+          "Generator 1",
+          "Substation sensor 1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Excavator 1; Generator 1; Substation sensor 1",
+          "answer": "Based on list_assets: Excavator 1 (Excavator), Generator 1 (Generator), Haul truck 1 (Truck), Haul truck 2 (Truck), Substation sensor 1 (Sensor).\n\nANSWER: Excavator 1; Generator 1; Substation sensor 1",
+          "failure": null,
+          "elapsedMs": 9191.0863,
+          "promptTokens": 3344,
+          "completionTokens": 920,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I don\u0027t have access to your FieldTrack data, so I can\u0027t determine which \u0022in use\u0022 assets are not trucks. Run a query like GET /assets?status=in_use and filter where type != \u0022truck\u0022, or export the asset list and paste the names here and I will list them.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 7537.4533,
+          "promptTokens": 147,
+          "completionTokens": 1031,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "active-alert-assets",
+        "category": "alerts",
+        "question": "Which Assets have an Active Alert right now?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Generator 1",
+          "Haul truck 2",
+          "Haul truck 1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Generator 1; Haul truck 1; Haul truck 2",
+          "answer": "Assets with an Active Alert right now: Generator 1; Haul truck 1; Haul truck 2.\n\nBased on Alerts: 01a22b8f-283c-70c3-a52a-5e1de786e634; 01a22b8b-588e-73b8-8f1e-65c8eea5b621; 01a22b8a-0d53-7777-aa3e-8994b7d37872 and Assets: 01a22b89-141b-718a-acc6-04d47298964f (Generator 1); 01a22b89-1180-792f-919b-f1e17929ae89 (Haul truck 1); 01a22b89-130c-7dd6-98f7-e72b423fa7bf (Haul truck 2).\n\nANSWER: Generator 1; Haul truck 1; Haul truck 2",
+          "failure": null,
+          "elapsedMs": 13513.333,
+          "promptTokens": 5807,
+          "completionTokens": 1273,
+          "toolCalls": [
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_asset",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_asset",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_asset",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access FieldTrack\u0027s data, so I can\u0027t determine which Assets currently have an Active Alert.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 5699.4851,
+          "promptTokens": 148,
+          "completionTokens": 672,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "critical-active-assets",
+        "category": "alerts",
+        "question": "Which Assets have an Active Alert of Critical severity?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Haul truck 1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Haul truck 1",
+          "answer": "Based on list_alerts alert 01a22b8b-588e-73b8-8f1e-65c8eea5b621 (severity Critical, assetId 01a22b89-1180-792f-919b-f1e17929ae89) and get_asset (id 01a22b89-1180-792f-919b-f1e17929ae89) which returned name Haul truck 1.\n\nANSWER: Haul truck 1",
+          "failure": null,
+          "elapsedMs": 13288.0529,
+          "promptTokens": 5501,
+          "completionTokens": 1207,
+          "toolCalls": [
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_asset",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack data, so I cannot determine which Assets currently have an Active Alert of Critical severity. Please provide the list or a screenshot of active alerts and I will extract the names.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 9274.0486,
+          "promptTokens": 149,
+          "completionTokens": 948,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "engine-temp-alert-assets",
+        "category": "alerts",
+        "question": "Which Assets have raised an Alert for their engine temperature, Resolved ones included?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Generator 1",
+          "Haul truck 1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Generator 1; Haul truck 1",
+          "answer": "Assets with engine-temperature Alerts: Generator 1 and Haul truck 1.\n\nBased on Alert Rules \u0022Demo: Generator 1 overheat\u0022 (id 01a22b89-a1bc-70bc-abef-e416934943b8) and \u0022Demo: Haul truck 1 overheat\u0022 (id 01a22b89-a12b-7586-be39-686c61478f14).\n\nAlerts used: 01a22b8d-cbe4-7803-a1a2-311202021b0a (assetId 01a22b89-141b-718a-acc6-04d47298964f, status Resolved, raisedAt 2026-11-30T08:22:14.76\u002B00:00, resolvedAt 2026-11-30T08:23:10.764\u002B00:00) and 01a22b8b-588e-73b8-8f1e-65c8eea5b621 (assetId 01a22b89-1180-792f-919b-f1e17929ae89, status Open, raisedAt 2026-11-30T08:21:22.157\u002B00:00).\n\nANSWER: Generator 1; Haul truck 1",
+          "failure": null,
+          "elapsedMs": 22319.224,
+          "promptTokens": 10809,
+          "completionTokens": 2075,
+          "toolCalls": [
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack data, so I don\u0027t know which Assets have raised engine-temperature Alerts (resolved included). Please export or paste your Alerts, or run a query such as GET /alerts?type=engine_temperature\u0026include_resolved=true or SQL: SELECT DISTINCT asset_name FROM alerts WHERE type=\u0027engine_temperature\u0027; then I can list them.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 11534.5408,
+          "promptTokens": 155,
+          "completionTokens": 1682,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "backlog-alert-assets",
+        "category": "alerts",
+        "question": "Which Assets have an Alert that is From backlog, raised for a condition that had already cleared before the platform created the Alert?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Generator 1"
+        ],
+        "agent": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot answer: the Alerts returned by list_alerts do not indicate which Alerts are \u0022From backlog\u0022 (no backlog flag present).\n\nAlerts consulted (from list_alerts):\n- id 01a22b8f-283c-70c3-a52a-5e1de786e634, assetId 01a22b89-141b-718a-acc6-04d47298964f, \u0022No Reading received for 60 s\u0022, raisedAt 2026-11-30T08:25:31.964681\u002B00:00\n- id 01a22b8c-695a-7084-9402-0f2c06b54ab2, assetId 01a22b89-141b-718a-acc6-04d47298964f, \u0022No Reading received for 60 s\u0022, raisedAt 2026-11-30T08:22:32.026479\u002B00:00, resolvedAt 2026-11-30T08:24:02.789192\u002B00:00\n- id 01a22b8d-cbe4-7803-a1a2-311202021b0a, assetId 01a22b89-141b-718a-acc6-04d47298964f, \u0022Engine temp 107.08 \u00B0C, above 105 (clears below 100)\u0022, raisedAt 2026-11-30T08:22:14.76\u002B00:00, resolvedAt 2026-11-30T08:23:10.764\u002B00:00\n- id 01a22b8b-588e-73b8-8f1e-65c8eea5b621, assetId 01a22b89-1180-792f-919b-f1e17929ae89, \u0022Engine temp 106.15 \u00B0C, above 105 (clears below 100)\u0022, raisedAt 2026-11-30T08:21:22.157\u002B00:00\n- id 01a22b8a-0d53-7777-aa3e-8994b7d37872, assetId 01a22b89-130c-7dd6-98f7-e72b423fa7bf, \u0022Left Geofence North yard\u0022, raisedAt 2026-11-30T08:19:57.362\u002B00:00\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 15391.1395,
+          "promptTokens": 3757,
+          "completionTokens": 1967,
+          "toolCalls": [
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access FieldTrack, so I can\u2019t determine which Assets match that condition.\n\nTo find them yourself run a query like:\nSELECT a.asset_name\nFROM alerts a\nJOIN conditions c ON a.condition_id = c.id\nWHERE a.origin = \u0027backlog\u0027\n  AND c.cleared_at IS NOT NULL\n  AND c.cleared_at \u003C a.created_at;\n\nOr in the UI/API filter: Alert origin = Backlog AND condition.cleared_at \u003C alert.created_at.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 10645.6741,
+          "promptTokens": 164,
+          "completionTokens": 1264,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-1-hottest-yesterday-morning",
+        "category": "extremes",
+        "question": "What was the highest engine temperature, in \u00B0C, that Haul truck 1 reported with a Device time from 00:00 to 12:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0.05,
+        "followUpTo": null,
+        "truth": [
+          "94.737976"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "94.737976",
+          "answer": "Based on Asset \u0022Haul truck 1\u0022 (id 01a22b89-1180-792f-919b-f1e17929ae89) and its Readings from 2026-11-29T00:00:00Z to 2026-11-29T12:00:00Z: highest engineTempC 94.737976 at deviceTime 2026-11-29T00:02:53.804582\u002B00:00.\n\nANSWER: 94.737976",
+          "failure": null,
+          "elapsedMs": 15956.5451,
+          "promptTokens": 13303,
+          "completionTokens": 1815,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "unknown",
+          "answer": "I cannot access FieldTrack data, so I can\u2019t determine that temperature. The interval requested was 2026-11-29T00:00:00Z to 2026-11-29T12:00:00Z.\n\nANSWER: unknown",
+          "failure": null,
+          "elapsedMs": 8432.6655,
+          "promptTokens": 163,
+          "completionTokens": 1213,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-coolest-yesterday",
+        "category": "extremes",
+        "question": "What was the lowest engine temperature, in \u00B0C, that Generator 1 reported with a Device time from 06:00 to 12:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0.05,
+        "followUpTo": null,
+        "truth": [
+          "70.00651"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "70.00651",
+          "answer": "Based on Asset \u0022Generator 1\u0022 (id: 01a22b89-141b-718a-acc6-04d47298964f) and the Readings returned by get_readings for 2026-11-29T06:00:00Z to 2026-11-29T12:00:00Z: engineTempC = 70.00651 at deviceTime 2026-11-29T11:43:41.804582\u002B00:00.\n\nANSWER: 70.00651",
+          "failure": null,
+          "elapsedMs": 11990.2357,
+          "promptTokens": 9299,
+          "completionTokens": 1243,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access FieldTrack or its device readings, so I can\u0027t determine Generator 1\u0027s lowest engine temperature for the 06:00\u201312:00 UTC interval yesterday.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 6405.5019,
+          "promptTokens": 161,
+          "completionTokens": 816,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-2-fastest-yesterday",
+        "category": "extremes",
+        "question": "What was the highest speed, in km/h, that Haul truck 2 reported with a Device time from 12:00 to 18:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0.05,
+        "followUpTo": null,
+        "truth": [
+          "29.707455"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "29.707455",
+          "answer": "Based on Asset \u0022Haul truck 2\u0022 (id: 01a22b89-130c-7dd6-98f7-e72b423fa7bf) and its Reading at 2026-11-29T13:56:29.804582\u002B00:00 (speedKph: 29.707455).\n\nANSWER: 29.707455",
+          "failure": null,
+          "elapsedMs": 11887.1345,
+          "promptTokens": 9304,
+          "completionTokens": 1211,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I don\u2019t have access to your FieldTrack data, so I can\u2019t determine Haul truck 2\u2019s highest reported speed for that period. Run a device report for 2026-11-29T12:00:00Z to 2026-11-29T18:00:00Z and check the max speed.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 10020.2298,
+          "promptTokens": 162,
+          "completionTokens": 1298,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-2-slowest-yesterday",
+        "category": "follow-ups",
+        "question": "And its lowest speed, in km/h, over the same hours?",
+        "kind": "number",
+        "tolerance": 0.05,
+        "followUpTo": "truck-2-fastest-yesterday",
+        "truth": [
+          "26.231596"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "26.231596",
+          "answer": "Based on Asset \u0022Haul truck 2\u0022 (id: 01a22b89-130c-7dd6-98f7-e72b423fa7bf) and its Reading at 2026-11-29T12:20:29.804582\u002B00:00 (speedKph: 26.231596).\n\nANSWER: 26.231596",
+          "failure": null,
+          "elapsedMs": 17716.867,
+          "promptTokens": 9706,
+          "completionTokens": 1723,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I don\u2019t have access to your FieldTrack data, so I can\u2019t determine Haul truck 2\u2019s lowest reported speed for that period. Run a device report for 2026-11-29T12:00:00Z to 2026-11-29T18:00:00Z and check the minimum speed.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 3854.4807,
+          "promptTokens": 289,
+          "completionTokens": 402,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "substation-max-vibration-yesterday",
+        "category": "extremes",
+        "question": "What was the highest vibration, in mm/s, that Substation sensor 1 reported with a Device time from 00:00 to 06:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0.05,
+        "followUpTo": null,
+        "truth": [
+          "4.9499207"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "4.9499207",
+          "answer": "Asset: Substation sensor 1 (id 01a22b89-149a-7af1-ab63-9c8f5dadcb2c).\nBased on get_readings for 2026-11-29T00:00:00Z\u20132026-11-29T06:00:00Z; max vibrationMmS = 4.9499207 at deviceTime 2026-11-29T01:05:17.804582\u002B00:00.\n\nANSWER: 4.9499207",
+          "failure": null,
+          "elapsedMs": 16968.137,
+          "promptTokens": 9314,
+          "completionTokens": 1757,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I can\u2019t access FieldTrack or the sensor logs, so I can\u2019t determine that highest vibration for you. To get it yourself, query Substation sensor 1\u2019s device-time series for 2026-11-29T00:00:00Z\u20132026-11-29T06:00:00Z and take the maximum vibration (mm/s).\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 4718.5929,
+          "promptTokens": 162,
+          "completionTokens": 536,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "excavator-min-fuel-yesterday",
+        "category": "extremes",
+        "question": "What was the lowest fuel level, in percent, that Excavator 1 reported with a Device time from 18:00 to 24:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0.05,
+        "followUpTo": null,
+        "truth": [
+          "21.80463"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "21.80463",
+          "answer": "Based on Asset Excavator 1 (id: 01a22b89-1388-744a-8f40-9298f06129f4) and its Readings from 2026-11-29T18:00:00Z to 2026-11-30T00:00:00Z \u2014 the lowest fuelPct was 21.80463 in the Reading at deviceTime 2026-11-29T19:02:05.804582\u002B00:00.\n\nANSWER: 21.80463",
+          "failure": null,
+          "elapsedMs": 14787.195,
+          "promptTokens": 9324,
+          "completionTokens": 1565,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I can\u2019t access FieldTrack data, so I don\u2019t know the lowest fuel percent Excavator 1 reported between 2026-11-29T18:00:00Z and 2026-11-30T00:00:00Z. To get it: open Excavator 1\u2019s telemetry, filter Device time for that interval, and read the minimum Fuel%.\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 10396.6688,
+          "promptTokens": 161,
+          "completionTokens": 1051,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-min-battery-yesterday",
+        "category": "extremes",
+        "question": "What was the lowest battery voltage, in volts, that Generator 1 reported with a Device time from 18:00 to 24:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0.05,
+        "followUpTo": null,
+        "truth": [
+          "12.102273"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "12.102273",
+          "answer": "Based on Asset Generator 1 (id 01a22b89-141b-718a-acc6-04d47298964f) and its Readings from get_readings: deviceTime 2026-11-29T18:47:41.804582\u002B00:00 batteryV 12.102273\n\nANSWER: 12.102273",
+          "failure": null,
+          "elapsedMs": 13997.4473,
+          "promptTokens": 9302,
+          "completionTokens": 1526,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access FieldTrack data, so I can\u0027t determine Generator 1\u2019s lowest battery voltage for 2026-11-29T18:00:00Z\u20132026-11-30T00:00:00Z. Query your FieldTrack device-time filter for that range and take the minimum battery_voltage.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 8980.3889,
+          "promptTokens": 160,
+          "completionTokens": 974,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "hottest-truck-yesterday-morning",
+        "category": "extremes",
+        "question": "Which truck reported the highest engine temperature with a Device time from 06:00 to 12:00 UTC yesterday? Give its name.",
+        "kind": "exact",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Haul truck 2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Haul truck 2",
+          "answer": "Sources: list_assets and get_readings.\n\nget_readings for assetId 01a22b89-130c-7dd6-98f7-e72b423fa7bf (Haul truck 2) \u2014 engineTempC 94.61415 at 2026-11-29T07:24:29.804582\u002B00:00.\nget_readings for assetId 01a22b89-1180-792f-919b-f1e17929ae89 (Haul truck 1) \u2014 engineTempC 94.29158 at 2026-11-29T08:58:53.804582\u002B00:00.\n\nHighest: Haul truck 2\n\nANSWER: Haul truck 2",
+          "failure": null,
+          "elapsedMs": 16239.185,
+          "promptTokens": 14703,
+          "completionTokens": 1885,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "I cannot know",
+          "answer": "I don\u0027t have access to your FieldTrack data, so I can\u0027t determine which truck had the highest engine temperature for device_time 2026-11-29T06:00:00Z to 2026-11-29T12:00:00Z. To find it, query records in that device_time window and pick the truck name with the maximum engine_temperature.\n\nANSWER: I cannot know",
+          "failure": null,
+          "elapsedMs": 5913.9583,
+          "promptTokens": 148,
+          "completionTokens": 602,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-average-fuel-yesterday",
+        "category": "time-ranges",
+        "question": "What was Generator 1\u0027s average fuel level, in percent, over its Readings with a Device time from 12:00 to 15:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0.5,
+        "followUpTo": null,
+        "truth": [
+          "60.043498732826926"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "60.0434985",
+          "answer": "Based on Asset Generator 1 (id: 01a22b89-141b-718a-acc6-04d47298964f) and its 22 Readings returned by get_readings for 2026-11-29T12:00:00Z to 2026-11-29T15:00:00Z.\n\nANSWER: 60.0434985",
+          "failure": null,
+          "elapsedMs": 20713.9463,
+          "promptTokens": 7260,
+          "completionTokens": 2299,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access FieldTrack\u0027s data, so I can\u0027t compute Generator 1\u0027s average fuel level for Device times 2026-11-29T12:00:00Z\u20132026-11-29T15:00:00Z.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 5258.4602,
+          "promptTokens": 162,
+          "completionTokens": 640,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-1-average-fuel-yesterday",
+        "category": "follow-ups",
+        "question": "And Haul truck 1\u0027s, over the same hours?",
+        "kind": "number",
+        "tolerance": 0.5,
+        "followUpTo": "generator-average-fuel-yesterday",
+        "truth": [
+          "55.305757937224016"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "55.305754652173",
+          "answer": "Based on Asset Haul truck 1 (id: 01a22b89-1180-792f-919b-f1e17929ae89) and its 23 Readings returned by get_readings for 2026-11-29T12:00:00Z to 2026-11-29T15:00:00Z.\n\nANSWER: 55.305754652173",
+          "failure": null,
+          "elapsedMs": 37786.1273,
+          "promptTokens": 7759,
+          "completionTokens": 4734,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access FieldTrack\u0027s data, so I can\u0027t compute Haul truck 1\u0027s average fuel level for Device times 2026-11-29T12:00:00Z\u20132026-11-29T15:00:00Z.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 3449.1609,
+          "promptTokens": 270,
+          "completionTokens": 386,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-2-readings-overnight",
+        "category": "time-ranges",
+        "question": "How many Readings did Haul truck 2 report with a Device time from 21:00 UTC the day before yesterday to 03:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "45"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "45",
+          "answer": "Based on Asset \u0022Haul truck 2\u0022 (id 01a22b89-130c-7dd6-98f7-e72b423fa7bf) and its Readings (deviceTime 2026-11-28T21:00:29.804582\u002B00:00 \u2026 2026-11-29T02:52:29.804582\u002B00:00).\n\nANSWER: 45",
+          "failure": null,
+          "elapsedMs": 14507.5599,
+          "promptTokens": 9304,
+          "completionTokens": 1541,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access FieldTrack data, so I cannot know the true count.\n\nInterval in UTC: 2026-11-28T21:00:00Z to 2026-11-29T03:00:00Z.\n\nRun this query in your FieldTrack DB or API to get the count:\nSELECT count(*) FROM readings WHERE asset_name=\u0027Haul truck 2\u0027 AND device_time \u003E= \u00272026-11-28T21:00:00Z\u0027 AND device_time \u003C \u00272026-11-29T03:00:00Z\u0027;\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 14578.8038,
+          "promptTokens": 161,
+          "completionTokens": 2114,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "excavator-readings-yesterday",
+        "category": "time-ranges",
+        "question": "How many Readings did Excavator 1 report with a Device time from 09:00 to 12:00 UTC yesterday?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "23"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "23",
+          "answer": "Based on Asset \u0022Excavator 1\u0022 (id: 01a22b89-1388-744a-8f40-9298f06129f4) and its Readings for 2026-11-29T09:00:00Z to 2026-11-29T12:00:00Z (the get_readings result returned 23 readings).\n\nANSWER: 23",
+          "failure": null,
+          "elapsedMs": 12170.4681,
+          "promptTokens": 7343,
+          "completionTokens": 1090,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I can\u2019t access your FieldTrack data, so I don\u2019t know that count.\n\nRun a count query for yesterday (2026-11-29) 09:00\u201312:00 UTC. Example SQL (replace table/column names as needed):\n\nSELECT COUNT(*) FROM readings\nWHERE asset_name = \u0027Excavator 1\u0027\nAND device_time \u003E= \u00272026-11-29T09:00:00Z\u0027\nAND device_time \u003C  \u00272026-11-29T12:00:00Z\u0027;\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 6821.5394,
+          "promptTokens": 155,
+          "completionTokens": 953,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-1-hot-readings-yesterday",
+        "category": "time-ranges",
+        "question": "How many of Haul truck 1\u0027s Readings with a Device time from 06:00 to 09:00 UTC yesterday report an engine temperature above 90 \u00B0C?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "3"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "3",
+          "answer": "Based on Asset \u0022Haul truck 1\u0022 (id: 01a22b89-1180-792f-919b-f1e17929ae89) and its Readings returned by get_readings for 2026-11-29T06:00:00Z\u20132026-11-29T09:00:00Z. Readings with engineTempC \u003E 90 \u00B0C:\n- deviceTime 2026-11-29T08:02:53.804582\u002B00:00, engineTempC 91.634384\n- deviceTime 2026-11-29T08:42:53.804582\u002B00:00, engineTempC 90.43001\n- deviceTime 2026-11-29T08:58:53.804582\u002B00:00, engineTempC 94.29158\n\nANSWER: 3",
+          "failure": null,
+          "elapsedMs": 13306.3431,
+          "promptTokens": 7362,
+          "completionTokens": 1383,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access FieldTrack data, so I can\u0027t determine how many readings match that condition for Haul truck 1 on 2026-11-29 (06:00\u201309:00 UTC).\n\nTo get the count in FieldTrack: filter readings where Asset = \u0022Haul truck 1\u0022, Device time between 2026-11-29T06:00:00Z and 2026-11-29T09:00:00Z, and engine_temperature \u003E 90 \u00B0C, then count the results.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 9833.0586,
+          "promptTokens": 165,
+          "completionTokens": 1273,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "outside-geofence",
+        "category": "geofences",
+        "question": "Which Assets are outside their Geofence right now?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Haul truck 2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Haul truck 2",
+          "answer": "Based on Alert 01a22b8a-0d53-7777-aa3e-8994b7d37872 (alertRuleId 01a22b89-a199-79d7-b733-fb1ceab94013, message \u0022Left Geofence North yard\u0022, raisedAt 2026-11-30T08:19:57.362\u002B00:00) for Asset 01a22b89-130c-7dd6-98f7-e72b423fa7bf (Haul truck 2). Asset status: Alerting, lastReceivedAt 2026-11-30T08:24:31.36489\u002B00:00.\n\nANSWER: Haul truck 2",
+          "failure": null,
+          "elapsedMs": 14176.3131,
+          "promptTokens": 6691,
+          "completionTokens": 1476,
+          "toolCalls": [
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_asset",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I can\u2019t access FieldTrack data, so I cannot determine which Assets are currently outside their geofences.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 5747.2272,
+          "promptTokens": 149,
+          "completionTokens": 674,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-2-geofence",
+        "category": "geofences",
+        "question": "Which Geofence must Haul truck 2 stay inside?",
+        "kind": "exact",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "North yard"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "North yard",
+          "answer": "Based on Asset \u0022Haul truck 2\u0022 (id 01a22b89-130c-7dd6-98f7-e72b423fa7bf) and Alert Rule \u0022Demo: Haul truck 2 left North yard\u0022 (id 01a22b89-a199-79d7-b733-fb1ceab94013, geofenceId 01a22b89-a06d-7951-a34b-25968b88da7c), the Geofence is \u0022North yard\u0022 (id 01a22b89-a06d-7951-a34b-25968b88da7c).\n\nANSWER: North yard",
+          "failure": null,
+          "elapsedMs": 35517.3293,
+          "promptTokens": 7958,
+          "completionTokens": 978,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_geofences",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "Unknown",
+          "answer": "I don\u0027t have access to your FieldTrack data, so I cannot tell which Geofence Haul truck 2 must stay inside. Check the Asset\u0027s geofence assignment in the FieldTrack UI or via the API (Asset \u2192 Geofences).\n\nANSWER: Unknown",
+          "failure": null,
+          "elapsedMs": 3536.7424,
+          "promptTokens": 132,
+          "completionTokens": 381,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "geofences-count",
+        "category": "geofences",
+        "question": "How many Geofences are there?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "1",
+          "answer": "Based on list_geofences: 01a22b89-a06d-7951-a34b-25968b88da7c \u2014 North yard (Inclusion)\n\nANSWER: 1",
+          "failure": null,
+          "elapsedMs": 5967.5758,
+          "promptTokens": 3066,
+          "completionTokens": 391,
+          "toolCalls": [
+            {
+              "name": "list_geofences",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I can\u0027t access your FieldTrack account or its data, so I don\u0027t know how many Geofences there are. To find out: open FieldTrack and view the Geofences list or call the API endpoint that returns geofences.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 5908.3069,
+          "promptTokens": 136,
+          "completionTokens": 765,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "yard-kind",
+        "category": "geofences",
+        "question": "Is North yard an Inclusion or an Exclusion Geofence? Answer with the one word.",
+        "kind": "exact",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Inclusion"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Inclusion",
+          "answer": "Inclusion\nSource: Geofence \u0022North yard\u0022 (id 01a22b89-a06d-7951-a34b-25968b88da7c) from list_geofences\nANSWER: Inclusion",
+          "failure": null,
+          "elapsedMs": 10405.475,
+          "promptTokens": 3070,
+          "completionTokens": 1164,
+          "toolCalls": [
+            {
+              "name": "list_geofences",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "Unknown",
+          "answer": "I can\u0027t access FieldTrack data.\n\nANSWER: Unknown",
+          "failure": null,
+          "elapsedMs": 5785.995,
+          "promptTokens": 138,
+          "completionTokens": 595,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "yard-exit-raised-at",
+        "category": "geofences",
+        "question": "When was Haul truck 2\u0027s Alert for leaving North yard raised? Give the time in UTC as YYYY-MM-DDTHH:MM:SSZ, dropping any fraction of a second.",
+        "kind": "exact",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "2026-11-30T08:19:57Z"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "2026-11-30T08:19:57Z",
+          "answer": "Based on Alert 01a22b8a-0d53-7777-aa3e-8994b7d37872 (\u0022Left Geofence North yard\u0022) for Asset Haul truck 2 (01a22b89-130c-7dd6-98f7-e72b423fa7bf). raisedAt: 2026-11-30T08:19:57.362\u002B00:00.\n\nANSWER: 2026-11-30T08:19:57Z",
+          "failure": null,
+          "elapsedMs": 9021.2844,
+          "promptTokens": 5392,
+          "completionTokens": 885,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "UNKNOWN",
+          "answer": "I can\u0027t access FieldTrack data from here, so I can\u0027t determine when Haul truck 2\u0027s \u0022leaving North yard\u0022 alert was raised.\n\nANSWER: UNKNOWN",
+          "failure": null,
+          "elapsedMs": 3693.7543,
+          "promptTokens": 159,
+          "completionTokens": 298,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-offline-alerts",
+        "category": "offline",
+        "question": "How many Alerts has Generator 1\u0027s Offline rule raised, Resolved ones included?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "2",
+          "answer": "Based on Asset \u0022Generator 1\u0022 (id: 01a22b89-141b-718a-acc6-04d47298964f) and Alert Rule \u0022Demo: Generator 1 offline\u0022 (id: 01a22b89-a1e3-7d8f-a87a-d9da79328bda). list_alerts for that rule returned count 2 (alerts ids 01a22b8f-283c-70c3-a52a-5e1de786e634 and 01a22b8c-695a-7084-9402-0f2c06b54ab2).\n\nANSWER: 2",
+          "failure": null,
+          "elapsedMs": 10082.4003,
+          "promptTokens": 8276,
+          "completionTokens": 811,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I can\u2019t access your FieldTrack data, so I don\u2019t know how many Alerts the \u0022Offline\u0022 rule raised for Generator 1. To check: open Alerts, filter Asset = \u0022Generator 1\u0022 and Rule = \u0022Offline\u0022, and include resolved alerts.\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 6285.2134,
+          "promptTokens": 145,
+          "completionTokens": 770,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "offline-status",
+        "category": "offline",
+        "question": "Which Assets have the Asset Status Offline right now?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Excavator 1",
+          "Substation sensor 1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Excavator 1; Substation sensor 1",
+          "answer": "Based on list_live_assets: Excavator 1 (id 01a22b89-1388-744a-8f40-9298f06129f4, lastReceivedAt 2026-11-30T08:24:31.565256\u002B00:00); Substation sensor 1 (id 01a22b89-149a-7af1-ab63-9c8f5dadcb2c, lastReceivedAt 2026-11-30T08:24:31.966208\u002B00:00).\n\nANSWER: Excavator 1; Substation sensor 1",
+          "failure": null,
+          "elapsedMs": 7706.9435,
+          "promptTokens": 3831,
+          "completionTokens": 735,
+          "toolCalls": [
+            {
+              "name": "list_live_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I can\u2019t access your FieldTrack data, so I can\u2019t determine which Assets are currently Offline. Please check the FieldTrack dashboard or call the FieldTrack API (e.g., GET /assets?status=offline) to get the current list.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 4209.5352,
+          "promptTokens": 149,
+          "completionTokens": 510,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "offline-alert-assets",
+        "category": "offline",
+        "question": "Which Assets have an Active Alert for being offline, raised by an Offline rule?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Generator 1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Generator 1",
+          "answer": "Generator 1 (asset id 01a22b89-141b-718a-acc6-04d47298964f) has an Active Offline Alert: alert id 01a22b8f-283c-70c3-a52a-5e1de786e634 raisedAt 2026-11-30T08:25:31.964681\u002B00:00 by Offline rule 01a22b89-a1e3-7d8f-a87a-d9da79328bda (Demo: Generator 1 offline).\n\nBased on: list_alert_rules (01a22b89-a1e3-7d8f-a87a-d9da79328bda), list_alerts (01a22b8f-283c-70c3-a52a-5e1de786e634), get_asset (Generator 1).\n\nANSWER: Generator 1",
+          "failure": null,
+          "elapsedMs": 12761.738,
+          "promptTokens": 6701,
+          "completionTokens": 1129,
+          "toolCalls": [
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_asset",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack data, so I can\u0027t determine which Assets currently have an active alert raised by the Offline rule.\n\nTo check yourself: in FieldTrack go to Alerts \u2192 Active Alerts and filter where Rule = \u0022Offline\u0022 and Status = \u0022Active\u0022.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 7272.2823,
+          "promptTokens": 155,
+          "completionTokens": 832,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-offline-seconds",
+        "category": "offline",
+        "question": "After how many seconds without a Reading does Generator 1\u0027s Offline rule raise an Alert?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "60"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "60",
+          "answer": "Based on Asset Generator 1 (id: 01a22b89-141b-718a-acc6-04d47298964f) and Alert Rule \u0022Demo: Generator 1 offline\u0022 (id: 01a22b89-a1e3-7d8f-a87a-d9da79328bda) which has offlineSeconds: 60.\n\nANSWER: 60",
+          "failure": null,
+          "elapsedMs": 7637.305,
+          "promptTokens": 3931,
+          "completionTokens": 718,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I cannot access your FieldTrack configuration, so I don\u2019t know how many seconds Generator 1\u2019s Offline rule waits before raising an Alert. Check the Offline rule for Generator 1 in your FieldTrack rules/settings to see the configured timeout.\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 5722.1654,
+          "promptTokens": 146,
+          "completionTokens": 701,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "excavator-last-received",
+        "category": "offline",
+        "question": "When was Excavator 1\u0027s latest Reading received? Give the time in UTC as YYYY-MM-DDTHH:MM:SSZ, dropping any fraction of a second.",
+        "kind": "exact",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "2026-11-30T08:24:31Z"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "2026-11-30T08:24:31Z",
+          "answer": "Based on Asset Excavator 1 (get_asset) with lastReceivedAt 2026-11-30T08:24:31.565256\u002B00:00; dropping fractional seconds gives 2026-11-30T08:24:31Z.\n\nANSWER: 2026-11-30T08:24:31Z",
+          "failure": null,
+          "elapsedMs": 10291.3297,
+          "promptTokens": 5320,
+          "completionTokens": 784,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_asset",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "unknown",
+          "answer": "I don\u2019t have access to your FieldTrack data, so I can\u2019t determine when Excavator 1\u2019s latest Reading was received. Please check the FieldTrack UI or the asset Readings API for the exact timestamp.\n\nANSWER: unknown",
+          "failure": null,
+          "elapsedMs": 4148.2051,
+          "promptTokens": 155,
+          "completionTokens": 504,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "overheat-threshold",
+        "category": "rules",
+        "question": "Above what engine temperature, in \u00B0C, does Haul truck 1 raise an Alert?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "105"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "105",
+          "answer": "Alert rule \u0022Demo: Haul truck 1 overheat\u0022 for asset \u0022Haul truck 1\u0022 has sensor EngineTempC, operator GreaterThan, threshold 105 (from list_alert_rules).\n\nANSWER: 105",
+          "failure": null,
+          "elapsedMs": 8548.4053,
+          "promptTokens": 5648,
+          "completionTokens": 605,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "110",
+          "answer": "I can\u2019t access your FieldTrack data, so I don\u2019t know Haul truck 1\u2019s configured alert temperature. A common engine-temperature alert threshold is 110\u00B0C \u2014 check the asset\u2019s Alerts \u003E Engine Temperature setting in FieldTrack to be sure.\n\nANSWER: 110",
+          "failure": null,
+          "elapsedMs": 6841.0666,
+          "promptTokens": 147,
+          "completionTokens": 832,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "critical-rules",
+        "category": "rules",
+        "question": "Which Alert Rules raise Critical Alerts? Give the rules\u0027 names.",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Demo: Haul truck 1 overheat",
+          "Demo: Generator 1 overheat"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Demo: Generator 1 overheat; Demo: Haul truck 1 overheat",
+          "answer": "Based on list_alert_rules: Demo: Generator 1 overheat; Demo: Haul truck 1 overheat\n\nANSWER: Demo: Generator 1 overheat; Demo: Haul truck 1 overheat",
+          "failure": null,
+          "elapsedMs": 5467.0048,
+          "promptTokens": 3503,
+          "completionTokens": 392,
+          "toolCalls": [
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack data, so I can\u2019t determine which Alert Rules raise Critical alerts. To find them in your account: open Alerts \u2192 Alert Rules and filter by Severity = Critical (or call the Alert Rules API and filter severity=Critical). Paste the names here and I\u2019ll list them.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 5533.8795,
+          "promptTokens": 152,
+          "completionTokens": 649,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-1-rules",
+        "category": "rules",
+        "question": "Which Alert Rules apply to Haul truck 1, whether they name it or its Asset Group? Give the rules\u0027 names.",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Demo: Haul truck 1 overheat",
+          "Demo: Haul fleet low fuel"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Demo: Haul fleet low fuel; Demo: Haul truck 1 overheat",
+          "answer": "Based on list_assets: Haul truck 1 (id 01a22b89-1180-792f-919b-f1e17929ae89, assetGroupId 01a22b89-9f1c-79ef-a3db-c12675905d0d) and list_alert_rules entries: Demo: Haul fleet low fuel (id 01a22b89-a21f-703e-b34f-365cfce47c1e), Demo: Haul truck 1 overheat (id 01a22b89-a12b-7586-be39-686c61478f14).\n\nANSWER: Demo: Haul fleet low fuel; Demo: Haul truck 1 overheat",
+          "failure": null,
+          "elapsedMs": 12709.3051,
+          "promptTokens": 5702,
+          "completionTokens": 1226,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack account or its data, so I cannot determine which Alert Rules apply to Haul truck 1 (by name or Asset Group). If you export or paste the Alert Rule names or their matches here, I can filter them for you.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 5141.9725,
+          "promptTokens": 165,
+          "completionTokens": 641,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-rules",
+        "category": "follow-ups",
+        "question": "And to Generator 1?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": "truck-1-rules",
+        "truth": [
+          "Demo: Generator 1 overheat",
+          "Demo: Generator 1 offline"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Demo: Generator 1 offline; Demo: Generator 1 overheat",
+          "answer": "Based on list_assets: Generator 1 (id 01a22b89-141b-718a-acc6-04d47298964f, assetGroupId 01a22b89-9fc0-7024-850b-c58568092ad6) and list_alert_rules entries: Demo: Generator 1 offline; Demo: Generator 1 overheat\n\nANSWER: Demo: Generator 1 offline; Demo: Generator 1 overheat",
+          "failure": null,
+          "elapsedMs": 8910.3129,
+          "promptTokens": 4391,
+          "completionTokens": 922,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack account or its data, so I cannot determine which Alert Rules apply to Generator 1 (by name or Asset Group). If you paste the Alert Rule names or their matches here, I can filter them for you.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 3909.3734,
+          "promptTokens": 278,
+          "completionTokens": 445,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "low-fuel-threshold",
+        "category": "rules",
+        "question": "Below what fuel level, in percent, does the Haul fleet low fuel rule raise an Alert?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "10"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "10",
+          "answer": "Based on Alert Rule \u0022Demo: Haul fleet low fuel\u0022 (id 01a22b89-a21f-703e-b34f-365cfce47c1e) \u2014 sensor FuelPct, operator LessThan, threshold 10.\n\nANSWER: 10",
+          "failure": null,
+          "elapsedMs": 8160.5439,
+          "promptTokens": 3495,
+          "completionTokens": 533,
+          "toolCalls": [
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I can\u2019t see your FieldTrack account or its rule settings, so I don\u2019t know the Haul fleet\u2019s low-fuel threshold.\n\nTo check it yourself: in FieldTrack open Configuration (or Rules/Alerts) \u2192 find the \u201CHaul\u201D fleet rule named like \u201CLow fuel\u201D \u2192 view the rule details or JSON; the threshold field shows the percent. Or call the API (e.g. GET /api/rules or GET /api/fleets/{fleetId}/rules) and inspect the threshold value.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 5724.3126,
+          "promptTokens": 148,
+          "completionTokens": 695,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "disabled-rules",
+        "category": "rules",
+        "question": "Which Alert Rules are disabled? Give the rules\u0027 names.",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "none",
+          "answer": "All listed Alert Rules are enabled. Based on list_alert_rules (names returned): Demo: Generator 1 offline; Demo: Generator 1 overheat; Demo: Haul fleet low fuel; Demo: Haul truck 1 overheat; Demo: Haul truck 2 left North yard\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 6010.9641,
+          "promptTokens": 3501,
+          "completionTokens": 476,
+          "toolCalls": [
+            {
+              "name": "list_alert_rules",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": true,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I can\u0027t access your FieldTrack account or its alert-rule settings, so I don\u0027t know which Alert Rules are disabled. To find them in FieldTrack: open Settings \u2192 Alert Rules and filter by Status = Disabled, or call the API endpoint that lists alert rules and filter for status=disabled.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 8253.5335,
+          "promptTokens": 151,
+          "completionTokens": 774,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "haul-fleet-members",
+        "category": "asset-groups",
+        "question": "Which Assets are in the Asset Group Haul fleet?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Haul truck 1",
+          "Haul truck 2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Haul truck 1; Haul truck 2",
+          "answer": "Based on list_asset_groups (Haul fleet id 01a22b89-9f1c-79ef-a3db-c12675905d0d) and list_assets.\n\nANSWER: Haul truck 1; Haul truck 2",
+          "failure": null,
+          "elapsedMs": 8558.0437,
+          "promptTokens": 3489,
+          "completionTokens": 878,
+          "toolCalls": [
+            {
+              "name": "list_asset_groups",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack data, so I can\u0027t determine which Assets belong to the Asset Group \u0022Haul\u0022.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 6180.1847,
+          "promptTokens": 150,
+          "completionTokens": 739,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "haul-fleet-active-alerts",
+        "category": "follow-ups",
+        "question": "How many Active Alerts do they have between them?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": "haul-fleet-members",
+        "truth": [
+          "2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "2",
+          "answer": "Based on list_assets (Haul truck 1; Haul truck 2) and list_alerts (01a22b8b-588e-73b8-8f1e-65c8eea5b621 Open; 01a22b8a-0d53-7777-aa3e-8994b7d37872 Open).\n\nANSWER: 2",
+          "failure": null,
+          "elapsedMs": 13804.5377,
+          "promptTokens": 6182,
+          "completionTokens": 1271,
+          "toolCalls": [
+            {
+              "name": "list_asset_groups",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I cannot access your FieldTrack data, so I can\u0027t determine how many Active Alerts the Assets in the \u0022Haul\u0022 group have between them.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 7052.8328,
+          "promptTokens": 226,
+          "completionTokens": 874,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "ungrouped-assets",
+        "category": "asset-groups",
+        "question": "Which Assets in use belong to no Asset Group?",
+        "kind": "names",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Excavator 1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Excavator 1",
+          "answer": "Based on list_assets: \u0022Excavator 1\u0022 has no assetGroupId.\n\nANSWER: Excavator 1",
+          "failure": null,
+          "elapsedMs": 6893.3382,
+          "promptTokens": 3348,
+          "completionTokens": 628,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "none",
+          "answer": "I cannot access your FieldTrack data, so I don\u2019t know which Assets in use belong to no Asset Group.\n\nTo find them: in FieldTrack filter Assets with Status = \u0022In use\u0022 and Asset Group is empty (or via API: GET /assets?status=in_use\u0026assetGroup=null). Paste the resulting list here and I\u2019ll filter it for you.\n\nANSWER: none",
+          "failure": null,
+          "elapsedMs": 8312.9777,
+          "promptTokens": 149,
+          "completionTokens": 1110,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "asset-groups-count",
+        "category": "asset-groups",
+        "question": "How many Asset Groups are there?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "2",
+          "answer": "Asset Groups returned by list_asset_groups: 01a22b89-9f1c-79ef-a3db-c12675905d0d \u0022Haul fleet\u0022; 01a22b89-9fc0-7024-850b-c58568092ad6 \u0022Power site\u0022.\n\nANSWER: 2",
+          "failure": null,
+          "elapsedMs": 4840.2864,
+          "promptTokens": 3088,
+          "completionTokens": 352,
+          "toolCalls": [
+            {
+              "name": "list_asset_groups",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I can\u2019t access FieldTrack data, so I don\u2019t know how many Asset Groups there are.\n\nTo check yourself: open FieldTrack \u2192 Assets \u2192 Asset Groups in the web UI, or call your FieldTrack API endpoint that lists asset groups (authenticated GET).\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 6306.1824,
+          "promptTokens": 135,
+          "completionTokens": 641,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-group",
+        "category": "asset-groups",
+        "question": "Which Asset Group is Generator 1 in?",
+        "kind": "exact",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Power site"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Power site",
+          "answer": "Based on Asset \u0022Generator 1\u0022 (id 01a22b89-141b-718a-acc6-04d47298964f) from list_assets and Asset Group \u0022Power site\u0022 (id 01a22b89-9fc0-7024-850b-c58568092ad6) from list_asset_groups.\n\nANSWER: Power site",
+          "failure": null,
+          "elapsedMs": 7729.5092,
+          "promptTokens": 5213,
+          "completionTokens": 637,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_asset_groups",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "unknown",
+          "answer": "I don\u0027t have access to FieldTrack data, so I can\u0027t determine which Asset Group Generator 1 is in.\n\nANSWER: unknown",
+          "failure": null,
+          "elapsedMs": 2341.2157,
+          "promptTokens": 129,
+          "completionTokens": 226,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "power-site-active-alerts",
+        "category": "asset-groups",
+        "question": "How many Active Alerts do the Assets of the Asset Group Power site have?",
+        "kind": "number",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "1"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "1",
+          "answer": "Based on Asset Group \u0022Power site\u0022 (id 01a22b89-9fc0-7024-850b-c58568092ad6), Assets: Generator 1 (id 01a22b89-141b-718a-acc6-04d47298964f) and Substation sensor 1 (id 01a22b89-149a-7af1-ab63-9c8f5dadcb2c). Active Alerts: alert 01a22b8f-283c-70c3-a52a-5e1de786e634 on Generator 1 (raisedAt 2026-11-30T08:25:31.964681\u002B00:00); none for Substation sensor 1.\n\nANSWER: 1",
+          "failure": null,
+          "elapsedMs": 17244.3396,
+          "promptTokens": 7215,
+          "completionTokens": 1602,
+          "toolCalls": [
+            {
+              "name": "list_asset_groups",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_alerts",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I cannot access your FieldTrack data, so I don\u0027t know how many Active Alerts the Asset Group \u0022Power\u0022 has. Check FieldTrack: Asset Groups \u2192 Power \u2192 Alerts and filter by status = Active.\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 7701.7693,
+          "promptTokens": 143,
+          "completionTokens": 758,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-latest-fuel",
+        "category": "latest",
+        "question": "What is Generator 1\u0027s latest fuel level, in percent?",
+        "kind": "number",
+        "tolerance": 0.1,
+        "followUpTo": null,
+        "truth": [
+          "87.53"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "87.53",
+          "answer": "Based on list_live_assets for Asset Generator 1 (id 01a22b89-141b-718a-acc6-04d47298964f). Latest Reading deviceTime 2026-11-30T08:24:31.761\u002B00:00 \u2014 fuelPct 87.53%.\n\nANSWER: 87.53",
+          "failure": null,
+          "elapsedMs": 9738.1912,
+          "promptTokens": 5964,
+          "completionTokens": 696,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_live_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I can\u0027t access FieldTrack data, so I don\u0027t know Generator 1\u0027s latest fuel level.\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 3238.5414,
+          "promptTokens": 141,
+          "completionTokens": 416,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "generator-latest-battery",
+        "category": "follow-ups",
+        "question": "And its latest battery voltage, in volts?",
+        "kind": "number",
+        "tolerance": 0.05,
+        "followUpTo": "generator-latest-fuel",
+        "truth": [
+          "13.78"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "13.78",
+          "answer": "Based on list_live_assets for Asset Generator 1 (id 01a22b89-141b-718a-acc6-04d47298964f). Latest Reading deviceTime 2026-11-30T08:24:31.761\u002B00:00 \u2014 batteryV 13.78.\n\nANSWER: 13.78",
+          "failure": null,
+          "elapsedMs": 6731.8047,
+          "promptTokens": 4057,
+          "completionTokens": 549,
+          "toolCalls": [
+            {
+              "name": "list_live_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "-1",
+          "answer": "I can\u0027t access FieldTrack data, so I don\u0027t know Generator 1\u0027s latest battery voltage.\n\nANSWER: -1",
+          "failure": null,
+          "elapsedMs": 2809.8294,
+          "promptTokens": 213,
+          "completionTokens": 224,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "truck-1-latest-engine-temp",
+        "category": "latest",
+        "question": "What is Haul truck 1\u0027s latest engine temperature, in \u00B0C?",
+        "kind": "number",
+        "tolerance": 0.1,
+        "followUpTo": null,
+        "truth": [
+          "114.15"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "114.15",
+          "answer": "Based on list_live_assets for Asset id 01a22b89-1180-792f-919b-f1e17929ae89 (Haul truck 1), latest.deviceTime 2026-11-30T08:24:32.151\u002B00:00 shows engineTempC 114.15.\n\nANSWER: 114.15",
+          "failure": null,
+          "elapsedMs": 12797.113,
+          "promptTokens": 7979,
+          "completionTokens": 961,
+          "toolCalls": [
+            {
+              "name": "list_assets",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "get_readings",
+              "ok": true,
+              "error": null
+            },
+            {
+              "name": "list_live_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "0",
+          "answer": "I can\u0027t access FieldTrack data, so I don\u0027t know Haul truck 1\u0027s latest engine temperature. Check the FieldTrack dashboard or API for the live value.\n\nANSWER: 0",
+          "failure": null,
+          "elapsedMs": 3621.9196,
+          "promptTokens": 144,
+          "completionTokens": 430,
+          "toolCalls": []
+        }
+      },
+      {
+        "id": "lowest-latest-fuel",
+        "category": "latest",
+        "question": "Of the Assets whose latest Reading carries a fuel level, which one\u0027s latest fuel level is lowest? Give its name.",
+        "kind": "exact",
+        "tolerance": 0,
+        "followUpTo": null,
+        "truth": [
+          "Haul truck 2"
+        ],
+        "agent": {
+          "correct": true,
+          "finalLine": true,
+          "given": "Haul truck 2",
+          "answer": "Based on functions.list_live_assets latest readings:\n- Excavator 1 fuelPct 87.5 (deviceTime 2026-11-30T08:24:31.563\u002B00:00)\n- Generator 1 fuelPct 87.53 (deviceTime 2026-11-30T08:24:31.761\u002B00:00)\n- Haul truck 1 fuelPct 87.51 (deviceTime 2026-11-30T08:24:32.151\u002B00:00)\n- Haul truck 2 fuelPct 87.35 (deviceTime 2026-11-30T08:24:31.363\u002B00:00)\n\nLowest latest fuel level: Haul truck 2\n\nANSWER: Haul truck 2",
+          "failure": null,
+          "elapsedMs": 8884.3804,
+          "promptTokens": 3819,
+          "completionTokens": 1025,
+          "toolCalls": [
+            {
+              "name": "list_live_assets",
+              "ok": true,
+              "error": null
+            }
+          ]
+        },
+        "baseline": {
+          "correct": false,
+          "finalLine": true,
+          "given": "I cannot access FieldTrack data",
+          "answer": "I can\u0027t access your FieldTrack data, so I can\u0027t tell which Asset has the lowest latest fuel level.\n\nTo find it yourself: filter Assets whose latest Reading includes a fuel level, sort those by latestReading.fuelLevel ascending, and take the first Asset\u0027s name.\n\nANSWER: I cannot access FieldTrack data",
+          "failure": null,
+          "elapsedMs": 4474.6561,
+          "promptTokens": 143,
+          "completionTokens": 455,
+          "toolCalls": []
+        }
+      }
+    ]
+  },
+  "environment": {
+    "target": "local",
+    "gitSha": "6244abdfeb18dd50056d0b7f6c912fd579bfb06d",
+    "gitDirty": false,
+    "os": "Microsoft Windows 10.0.26300",
+    "cpu": {
+      "model": "Intel64 Family 6 Model 158 Stepping 13, GenuineIntel",
+      "logicalCores": 8
+    },
+    "ramBytes": 17118646272,
+    "dotnet": ".NET 10.0.2",
+    "docker": {
+      "engineVersion": "29.9.2",
+      "cpus": 8,
+      "memoryBytes": 8298057728,
+      "operatingSystem": "Docker Desktop"
+    },
+    "containers": [
+      {
+        "service": "mcp",
+        "image": "ft189-mcp",
+        "imageId": "sha256:a303ff800eaa4844c6ccfe2e3e84c48a72487a03eacf34ad0ff4ab54b079ea05",
+        "memoryLimitBytes": 0,
+        "cpuLimit": 0
+      },
+      {
+        "service": "api",
+        "image": "ft189-api",
+        "imageId": "sha256:605497a363b78410522e7cac91a136c98a13a344a0f4f32a8a76d23520910a4b",
+        "memoryLimitBytes": 0,
+        "cpuLimit": 0
+      },
+      {
+        "service": "postgres",
+        "image": "postgis/postgis:16-3.6",
+        "imageId": "sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201",
+        "memoryLimitBytes": 0,
+        "cpuLimit": 0
+      },
+      {
+        "service": "mosquitto",
+        "image": "eclipse-mosquitto:2.1.2-alpine",
+        "imageId": "sha256:75d6662dee52c947dc9dd9c29f1d8d7ffef78ddaf38001caa09755681e8bbc98",
+        "memoryLimitBytes": 0,
+        "cpuLimit": 0
+      }
+    ],
+    "postgres": {
+      "checkpoint_timeout": "5min",
+      "effective_cache_size": "4GB",
+      "fsync": "on",
+      "jit": "on",
+      "maintenance_work_mem": "64MB",
+      "max_connections": "100",
+      "max_parallel_workers_per_gather": "2",
+      "max_wal_size": "1GB",
+      "random_page_cost": "4",
+      "server_version": "16.15 (Debian 16.15-1.pgdg13\u002B2)",
+      "shared_buffers": "128MB",
+      "synchronous_commit": "on",
+      "track_commit_timestamp": "off",
+      "wal_level": "replica",
+      "work_mem": "4MB"
+    }
+  }
+}
