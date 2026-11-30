@@ -97,7 +97,7 @@ to whole tokens here; the JSON has the exact values.
 | Cost per answer | $0 (local model) | $0 |
 
 Answer time covers all 50 questions. Tool calls and tokens cover only the 42 the agent answered, because a stopped
-question carries no trace and no usage, so they leave out the 8 hardest questions.
+question carries no trace and no usage, so they leave out the 8 stopped questions.
 
 | Category | Questions | Agent | Baseline |
 |---|---|---|---|
@@ -119,7 +119,7 @@ question carries no trace and no usage, so they leave out the 8 hardest question
 | Context | `num_ctx` 6144 (see below) |
 | Sampling | Ask sends no sampling options, so the model's defaults apply: temperature 0.6, top_k 20, top_p 0.95, repeat_penalty 1 |
 | Ask limits | 10 tool calls and 120 s per question, and the default rate limit of 6 questions a minute |
-| Machine | The laptop under [Machine](#machine): Windows 11 Home, Intel Core i7-9700F, 16 GB RAM, NVIDIA GeForce RTX 2070 Super 8 GB (driver 610.88), Docker engine 29.9.2 (VM with 8 CPUs and 7.7 GB); all from the JSON except the Windows edition and RAM size, which are from [Machine](#machine). Docker Desktop was 4.98.0 (read from the installed app, not in the JSON). `ollama ps`, read by hand during the run, showed the model 100% on the GPU |
+| Machine | The laptop under [Machine](#machine): Windows 11 Home, Intel Core i7-9700F, 16 GB RAM, NVIDIA GeForce RTX 2070 Super 8 GB (driver 610.88), Docker engine 29.9.2 (VM with 8 CPUs and 7.7 GB). The RAM, GPU, driver and Docker engine and VM are from the JSON. The Windows edition and CPU model are from [Machine](#machine), not the JSON, which records only Windows 10.0.26300 and the CPU family. Docker Desktop was 4.98.0 (read from the installed app, not in the JSON). `ollama ps`, read by hand during the run, showed the model 100% on the GPU |
 | Data | `bench seed-history` on the demo fleet, then the demo Scenario for 300 s. Unchanged over the run: 28,351 Readings and Alerts Open 3, Resolved 2 |
 
 The commands, from the repo root. `sim` is the Release build of the simulator
