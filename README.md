@@ -170,6 +170,14 @@ API (`POST /ask`) on a local model served by Ollama. Its tools come from the Fie
 refuses every method except GET, apart from sign-in and refresh, so the agent cannot change anything. Other MCP
 clients, such as Claude Desktop, can use the same tools.
 
+[![Ask FieldTrack: a question typed into the control room's Ask panel and answered from live data, with the tool calls listed under the answer, then the measured scores](docs/media/ask-fieldtrack.jpg)](docs/media/ask-fieldtrack.mp4)
+
+*A 22-second video. The map and the answer were recorded from a local stack running the demo Scenario, with qwen3:8b
+answering through Ollama. The wait for the model is cut, and the cut is marked on screen. The feed shows three Active
+Alerts but the answer names two Assets, because Generator 1's offline Alert closed before the agent read the Alerts.
+Click the image for the
+[MP4 with sound](docs/media/ask-fieldtrack.mp4). The scores at the end come from the runs described below.*
+
 To turn it on, set demo mode and the two Ask variables in `.env` (see [Run it locally](#run-it-locally)), then pull the
 model and build the variant with the larger context window that the benchmark used:
 
