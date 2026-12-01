@@ -174,7 +174,7 @@ describe('BrowserSimulator', () => {
         status: 'Resolved',
         resolveReason: 'Manual',
         resolvedBy: 'Demo Operator',
-        note: 'Checked the coolant',
+        note: '  Checked the coolant  ',
         latched: true,
       });
       expect(simulator.resolve(overheat.id, '', at(8))).toBe(409);

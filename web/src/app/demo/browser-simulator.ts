@@ -99,7 +99,7 @@ export class BrowserSimulator {
       resolveReason: 'Manual',
       resolvedBy: demoOperatorName,
       resolvedAt: iso(now),
-      note: note.trim() || null,
+      note: note.trim() === '' ? null : note,
       latched: this.breached.get(`${a.alertRuleId}/${a.assetId}`) === true,
     }));
   }
