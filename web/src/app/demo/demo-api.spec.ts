@@ -55,14 +55,34 @@ describe('demoApi', () => {
     expect(await refusal(get('/api/assets/nope/readings', { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' }))).toEqual([404, 'No Asset has this id.']);
   });
 
-  it('answers the Readings of a range by Device time, thinned to thinTo keeping the first and last', async () => {
+  it('answers the Readings of a range by Device time, from inclusive to exclusive as the API does', async () => {
     const range = { from: new Date(start + 5_000).toISOString(), to: new Date(start + 10_000).toISOString() };
 
     const all = await get<Reading[]>('/api/assets/trk-001/readings', range);
-    expect(all.map((r) => r.sequenceNumber)).toEqual([5, 6, 7, 8, 9, 10]);
-    const thinned = await get<Reading[]>('/api/assets/trk-001/readings', { ...range, thinTo: 3 });
-    expect(thinned.map((r) => r.sequenceNumber)).toEqual([5, 8, 10]);
+    expect(all.map((r) => r.sequenceNumber)).toEqual([5, 6, 7, 8, 9]);
     expect(await get<Reading[]>('/api/assets/trk-001/readings', { from: '2027-01-01T00:00:00Z', to: '2027-01-02T00:00:00Z' })).toEqual([]);
+  });
+
+  it('refuses a Readings range the API refuses with 400, in the API validation shape', async () => {
+    const readings = (params: Record<string, string | number>) =>
+      get('/api/assets/trk-001/readings', params).then(() => null, (e: HttpErrorResponse) => [e.status, e.error.errors]);
+    const [from, to] = ['2026-12-01T12:00:00Z', '2026-12-01T13:00:00Z'];
+
+    expect(await readings({ to })).toEqual([400, { from: ['The from field is required.'] }]);
+    expect(await readings({ from })).toEqual([400, { to: ['The to field is required.'] }]);
+    expect(await readings({ from: 'soon', to })).toEqual([400, { from: ["The value 'soon' is not valid for from."] }]);
+    expect(await readings({ from, to: from })).toEqual([400, { to: ['The range must end after it starts and span at most 31 days.'] }]);
+    expect(await readings({ from: to, to: from })).toEqual([400, { to: ['The range must end after it starts and span at most 31 days.'] }]);
+    expect(await readings({ from, to: '2027-01-01T12:00:01Z' })).toEqual([400, { to: ['The range must end after it starts and span at most 31 days.'] }]);
+    for (const thinTo of [0, 1, 5001]) {
+      expect(await readings({ from, to, thinTo })).toEqual([400, { thinTo: ['The field thinTo must be between 2 and 5000.'] }]);
+    }
+    expect(await readings({ from, to, thinTo: 'many' })).toEqual([400, { thinTo: ["The value 'many' is not valid for thinTo."] }]);
+    // Validation comes before the Asset lookup, as in the API.
+    expect(await get('/api/assets/nope/readings', { to }).then(() => null, (e: HttpErrorResponse) => e.status)).toBe(400);
+    // The limits themselves are allowed.
+    expect(await get('/api/assets/trk-001/readings', { from, to: '2027-01-01T12:00:00Z', thinTo: 2 })).toEqual(expect.any(Array));
+    expect(await get('/api/assets/trk-001/readings', { from, to, thinTo: 5000 })).toEqual(expect.any(Array));
   });
 
   it('Acknowledges and Resolves in memory, refusing as the API does', async () => {

@@ -41,6 +41,12 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
   const asset = path.match(/^\/assets\/([^/]+)(\/readings)?$/);
   const device = asset && devices.find((d) => d.assetId === decodeURIComponent(asset[1]));
   if (asset && get && asset[1] !== 'live') {
+    // The API validates a Readings request before it looks the Asset up.
+    const range = asset[2] ? readingsRange(params) : null;
+    if (range && 'errors' in range) {
+      return reject(request, range.errors);
+    }
+
     if (!device) {
       return refuse(request, 404, 'No Asset has this id.');
     }
@@ -50,9 +56,9 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
       return ok({ id, name, type, assetGroupId, archived: false });
     }
 
-    const [from, to] = ['from', 'to'].map((name) => Date.parse(params.get(name) ?? ''));
-    const inRange = simulator.readings(device.assetId).filter((r) => Date.parse(r.deviceTime) >= from && Date.parse(r.deviceTime) <= to);
-    return ok(thin(inRange, Number(params.get('thinTo')) || Infinity));
+    const { from, to, thinTo } = range as ReadingsRange;
+    const inRange = simulator.readings(device.assetId).filter((r) => Date.parse(r.deviceTime) >= from && Date.parse(r.deviceTime) < to);
+    return ok(thin(inRange, thinTo));
   }
 
   if (get) {
@@ -92,6 +98,51 @@ function refuse(request: HttpRequest<unknown>, status: number, detail: string): 
   return throwError(() => new HttpErrorResponse({ status, url: request.url, error: { status, detail } }));
 }
 
+type ReadingsRange = { from: number; to: number; thinTo: number };
+
+/** The API's `ReadingsController.MaxThinTo` and `ReadingCsvExport.MaxRange`. */
+const maxThinTo = 5_000;
+const maxRangeMs = 31 * 86_400_000;
+
+/**
+ * The Readings query as `ReadingsController` validates it: `from` and `to` required, `to` after `from` by at most 31
+ * days, `thinTo` from 2 to 5,000. Answers the messages the API gives, keyed by parameter.
+ */
+function readingsRange(params: URLSearchParams): ReadingsRange | { errors: Record<string, string[]> } {
+  const errors: Record<string, string[]> = {};
+  const value = (name: string, parse: (text: string) => number, required: boolean) => {
+    const text = params.get(name);
+    if (text === null || text === '') {
+      if (required) {
+        errors[name] = [`The ${name} field is required.`];
+      }
+      return NaN;
+    }
+
+    const parsed = parse(text);
+    if (Number.isNaN(parsed)) {
+      errors[name] = [`The value '${text}' is not valid for ${name}.`];
+    }
+    return parsed;
+  };
+  const from = value('from', Date.parse, true);
+  const to = value('to', Date.parse, true);
+  const thinTo = value('thinTo', (text) => (/^[+-]?\d+$/.test(text) ? Number(text) : NaN), false);
+  if (!Number.isNaN(thinTo) && (thinTo < 2 || thinTo > maxThinTo)) {
+    errors['thinTo'] = [`The field thinTo must be between 2 and ${maxThinTo}.`];
+  }
+
+  if (Object.keys(errors).length) {
+    return { errors };
+  }
+
+  if (to <= from || to - from > maxRangeMs) {
+    return { errors: { to: ['The range must end after it starts and span at most 31 days.'] } };
+  }
+
+  return { from, to, thinTo: Number.isNaN(thinTo) ? Infinity : thinTo };
+}
+
 /** At most `count` Readings, evenly spaced, keeping the first and last, as `?thinTo=` does. */
 function thin(readings: Reading[], count: number): Reading[] {
   if (readings.length <= count) {
@@ -99,6 +150,12 @@ function thin(readings: Reading[], count: number): Reading[] {
   }
 
   return Array.from({ length: count }, (_, i) => readings[Math.round((i * (readings.length - 1)) / (count - 1))]);
+}
+
+/** A 400 in the shape of ASP.NET's `ValidationProblem`. */
+function reject(request: HttpRequest<unknown>, errors: Record<string, string[]>): Observable<never> {
+  const error = { title: 'One or more validation errors occurred.', status: 400, errors };
+  return throwError(() => new HttpErrorResponse({ status: 400, url: request.url, error }));
 }
 
 /** A day's tokens for the Demo Operator. The access token is shaped like the API's JWT, unsigned: nothing checks it here. */
