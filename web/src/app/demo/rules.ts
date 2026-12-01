@@ -19,8 +19,15 @@ export interface RuleOutcome {
 
 const units: Record<Sensor, string> = { SpeedKph: 'km/h', EngineTempC: '°C', FuelPct: '%', VibrationMmS: 'mm/s', BatteryV: 'V' };
 
-/** Formats as C#'s `0.##` does. */
-const format = (value: number) => String(Number(value.toFixed(2)));
+/**
+ * Formats as C#'s `0.##` does: the value rounded to `digits` significant digits (7 for a float, 15 for a double), then to two
+ * decimals half away from zero, with the sign kept even when it rounds to zero ("-0").
+ */
+function format(value: number, digits: 7 | 15): string {
+  const [mantissa, exponent] = Math.abs(value).toExponential(digits - 1).split('e');
+  const hundredths = Math.round(Number(`${mantissa}e${Number(exponent) + 2}`));
+  return (value < 0 ? '-' : '') + String(Number(`${hundredths}e-2`));
+}
 
 /** Evaluates one Reading of the rule's Asset against the Rule state `breached`. */
 export function evaluate(rule: RuleCondition, breached: boolean | null, reading: Reading): RuleOutcome {
@@ -46,8 +53,8 @@ export function evaluate(rule: RuleCondition, breached: boolean | null, reading:
       const [threshold, clearPoint] = [Math.fround(rule.threshold), Math.fround(clearsAt)];
       const now = greater ? (was ? value >= clearPoint : value > threshold) : was ? value <= clearPoint : value < threshold;
       const message =
-        `${sensorNames[rule.sensor]} ${format(value)} ${units[rule.sensor]}, ${greater ? 'above' : 'below'} ` +
-        `${format(rule.threshold)} (clears ${greater ? 'below' : 'above'} ${format(clearsAt)})`;
+        `${sensorNames[rule.sensor]} ${format(value, 7)} ${units[rule.sensor]}, ${greater ? 'above' : 'below'} ` +
+        `${format(rule.threshold, 15)} (clears ${greater ? 'below' : 'above'} ${format(clearsAt, 15)})`;
       return transition(was, now, message);
     }
   }

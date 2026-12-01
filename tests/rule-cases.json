@@ -60,6 +60,22 @@
       ]
     },
     {
+      "name": "Messages round the Reading to float precision and the thresholds to double, half away from zero",
+      "rule": { "kind": "Threshold", "sensor": "EngineTempC", "operator": "GreaterThan", "threshold": 1.005, "hysteresis": 0 },
+      "steps": [
+        { "at": 0, "reading": { "engineTempC": 2.675 }, "expect": "raise", "message": "Engine temp 2.68 °C, above 1.01 (clears below 1.01)" },
+        { "at": 1, "reading": { "engineTempC": 0 }, "expect": "clear" },
+        { "at": 2, "reading": { "engineTempC": 105.005 }, "expect": "raise", "message": "Engine temp 105.01 °C, above 1.01 (clears below 1.01)" }
+      ]
+    },
+    {
+      "name": "A small negative Reading that rounds to zero keeps its sign",
+      "rule": { "kind": "Threshold", "sensor": "EngineTempC", "operator": "LessThan", "threshold": 0, "hysteresis": 0 },
+      "steps": [
+        { "at": 0, "reading": { "engineTempC": -0.001 }, "expect": "raise", "message": "Engine temp -0 °C, below 0 (clears above 0)" }
+      ]
+    },
+    {
       "name": "A Geofence exit rule takes the first Reading as its baseline, even outside",
       "rule": { "kind": "GeofenceExit", "geofenceName": "North yard", "area": [[[-122.6845, 45.528], [-122.6805, 45.528], [-122.6805, 45.53], [-122.6845, 45.53], [-122.6845, 45.528]]] },
       "steps": [
