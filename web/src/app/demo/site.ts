@@ -9,12 +9,6 @@ const points = [...routes.flat(), ...devices.flatMap((d) => (d.position ? [d.pos
 const [south, north] = [Math.min(...points.map((p) => p[0])) - margin, Math.max(...points.map((p) => p[0])) + margin];
 const [west, east] = [Math.min(...points.map((p) => p[1])) - margin, Math.max(...points.map((p) => p[1])) + margin];
 
-const road = (route: [number, number][]): Feature => ({
-  type: 'Feature',
-  properties: { name: 'Haul road' },
-  geometry: { type: 'LineString', coordinates: route.map(([lat, lon]) => [lon, lat]) },
-});
-
 /**
  * What the Browser demo's map draws instead of tiles (ADR 0008): the site outline round the demo fleet and the roads
  * its trucks follow, as GeoJSON built from the fleet's own routes.
@@ -27,6 +21,10 @@ export const site: FeatureCollection = {
       properties: { name: 'Site' },
       geometry: { type: 'Polygon', coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]] },
     },
-    ...routes.map(road),
+    ...routes.map((route): Feature => ({
+      type: 'Feature',
+      properties: { name: 'Haul road' },
+      geometry: { type: 'LineString', coordinates: route.map(([lat, lon]) => [lon, lat]) },
+    })),
   ],
 };
