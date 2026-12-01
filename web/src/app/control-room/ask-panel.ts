@@ -2,6 +2,7 @@ import { DecimalPipe, JsonPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { BROWSER_DEMO, browserDemoLinks } from '../browser-demo';
 import { problemsOf } from '../problems';
 
 /** One tool call of the agent, as `POST /ask` reports it. */
@@ -71,6 +72,9 @@ function failureOf(error: unknown): string {
 })
 export class AskPanel {
   private readonly http = inject(HttpClient);
+  /** The Browser demo runs no model: Ask opens a notice instead (ADR 0008), never canned answers. */
+  protected readonly browserDemo = inject(BROWSER_DEMO) !== null;
+  protected readonly links = browserDemoLinks;
 
   /** Null until the status says Ask is on, so a stack without a model never shows the panel. */
   protected readonly status = signal<AskStatus | null>(null);
@@ -85,7 +89,11 @@ export class AskPanel {
   private readonly question = viewChild<ElementRef<HTMLTextAreaElement>>('question');
 
   constructor() {
-    void this.loadStatus();
+    if (this.browserDemo) {
+      this.status.set({ enabled: true, ...fallbackLimits });
+    } else {
+      void this.loadStatus();
+    }
     // The question field exists only while the panel is open: focus it as the panel opens.
     effect(() => this.question()?.nativeElement.focus());
   }

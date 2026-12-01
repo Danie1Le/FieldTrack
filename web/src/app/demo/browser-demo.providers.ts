@@ -1,6 +1,7 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { EnvironmentProviders, Provider, inject, provideAppInitializer } from '@angular/core';
 import { AuthService } from '../auth/auth';
+import { BROWSER_DEMO } from '../browser-demo';
 import { LIVE_HUB } from '../control-room/live-fleet';
 import { BrowserSimulator } from './browser-simulator';
 import { DemoHub } from './demo-hub';
@@ -12,6 +13,7 @@ import { demoApi } from './demo-api';
  * The simulator starts with the page, so its Scenario's times count from page load.
  */
 export const browserDemoProviders: (Provider | EnvironmentProviders)[] = [
+  { provide: BROWSER_DEMO, useValue: {} },
   { provide: BrowserSimulator, useFactory: () => new BrowserSimulator(Date.now()) },
   {
     provide: LIVE_HUB,
