@@ -24,9 +24,16 @@ const units: Record<Sensor, string> = { SpeedKph: 'km/h', EngineTempC: '°C', Fu
  * decimals half away from zero, with the sign kept even when it rounds to zero ("-0").
  */
 function format(value: number, digits: 7 | 15): string {
+  const sign = value < 0 || Object.is(value, -0) ? '-' : '';
   const [mantissa, exponent] = Math.abs(value).toExponential(digits - 1).split('e');
+  if (Number(exponent) >= digits - 1) {
+    // No decimals left to round, and String(Number) would switch to exponent form from 1e21: write the digits out.
+    const significant = mantissa.replace('.', '');
+    return sign + significant + '0'.repeat(Number(exponent) - (significant.length - 1));
+  }
+
   const hundredths = Math.round(Number(`${mantissa}e${Number(exponent) + 2}`));
-  return (value < 0 ? '-' : '') + String(Number(`${hundredths}e-2`));
+  return sign + String(Number(`${hundredths}e-2`));
 }
 
 /** Evaluates one Reading of the rule's Asset against the Rule state `breached`. */

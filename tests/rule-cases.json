@@ -76,6 +76,20 @@
       ]
     },
     {
+      "name": "Messages print huge numbers in full, not in exponent form",
+      "rule": { "kind": "Threshold", "sensor": "EngineTempC", "operator": "GreaterThan", "threshold": 1e21, "hysteresis": 0 },
+      "steps": [
+        { "at": 0, "reading": { "engineTempC": 3e38 }, "expect": "raise", "message": "Engine temp 300000000000000000000000000000000000000 °C, above 1000000000000000000000 (clears below 1000000000000000000000)" }
+      ]
+    },
+    {
+      "name": "A Reading of negative zero keeps its sign",
+      "rule": { "kind": "Threshold", "sensor": "EngineTempC", "operator": "LessThan", "threshold": 1, "hysteresis": 0 },
+      "steps": [
+        { "at": 0, "reading": { "engineTempC": -0.0 }, "expect": "raise", "message": "Engine temp -0 °C, below 1 (clears above 1)" }
+      ]
+    },
+    {
       "name": "A Geofence exit rule takes the first Reading as its baseline, even outside",
       "rule": { "kind": "GeofenceExit", "geofenceName": "North yard", "area": [[[-122.6845, 45.528], [-122.6805, 45.528], [-122.6805, 45.53], [-122.6845, 45.53], [-122.6845, 45.528]]] },
       "steps": [
