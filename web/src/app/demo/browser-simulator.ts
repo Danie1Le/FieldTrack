@@ -13,6 +13,8 @@ export const demoOperatorName = 'Demo Operator';
 const offlineAfter = 30_000;
 /** GLOSSARY From backlog: the condition cleared more than this long before the Alert was created. */
 const backlogMargin = 10_000;
+/** How long a Device's Readings stay in memory, like the history's 24 h look-back. */
+const readingWindow = 24 * 3600 * 1000;
 
 interface DeviceState {
   device: FleetDevice;
@@ -49,17 +51,22 @@ export class BrowserSimulator {
 
   constructor(readonly startedAt: number) {}
 
-  /** Runs every whole second up to `now` that has not run yet, and returns what the hub would push. */
+  /**
+   * Runs every whole second up to `now` that has not run yet, and returns what the hub would push: one AssetsUpdated for
+   * the last second run (a tab that slept pushes the final state, not one per missed second), then every Alert raised or
+   * updated along the way, in order.
+   */
   advanceTo(now: number): Push[] {
-    const pushes: Push[] = [];
+    const first = this.next;
+    const alerts: Push[] = [];
     for (; this.startedAt + this.next * 1000 <= now; this.next++) {
-      pushes.push(...this.step(this.next));
+      alerts.push(...this.step(this.next));
     }
 
-    return pushes;
+    return this.next === first ? [] : [{ event: 'AssetsUpdated', payload: this.liveAssets() }, ...alerts];
   }
 
-  /** `GET /assets/live`. */
+  /** `GET /assets/live`, judged at the time of the last step that ran. */
   liveAssets(): LiveAsset[] {
     const now = this.startedAt + Math.max(0, this.next - 1) * 1000;
     return this.states.map(({ device, lastReceivedAt, readings }) => ({
@@ -69,13 +76,14 @@ export class BrowserSimulator {
       assetGroupId: device.assetGroupId,
       status: this.statusOf(device.assetId, lastReceivedAt, now),
       lastReceivedAt: lastReceivedAt === null ? null : iso(lastReceivedAt),
-      latest: readings.reduce<Reading | null>((latest, r) => (!latest || r.deviceTime > latest.deviceTime ? r : latest), null),
+      // Readings arrive in Device time order, backlog included.
+      latest: readings.at(-1) ?? null,
     }));
   }
 
   /** Every Alert raised so far, oldest first. */
   alerts(): Alert[] {
-    return [...this.alertList];
+    return this.alertList.map((a) => this.withLatch(a));
   }
 
   /** Every Reading the Asset's Device has delivered since the page loaded, in receive order. */
@@ -99,7 +107,7 @@ export class BrowserSimulator {
       resolveReason: 'Manual',
       resolvedBy: demoOperatorName,
       resolvedAt: iso(now),
-      note: note.trim() || null,
+      note: note.trim() === '' ? null : note,
       latched: this.breached.get(`${a.alertRuleId}/${a.assetId}`) === true,
     }));
   }
@@ -111,7 +119,12 @@ export class BrowserSimulator {
     }
 
     const alert = this.alertList[i];
-    return allowed(alert) ? (this.alertList[i] = { ...alert, ...change(alert) }) : 409;
+    return allowed(alert) ? this.withLatch((this.alertList[i] = { ...alert, ...change(alert) })) : 409;
+  }
+
+  /** An Active Alert shows whether its condition holds now (GLOSSARY: Latch); a Resolved one keeps what was stored. */
+  private withLatch(alert: Alert): Alert {
+    return alert.status === 'Resolved' ? alert : { ...alert, latched: this.breached.get(`${alert.alertRuleId}/${alert.assetId}`) === true };
   }
 
   private step(second: number): Push[] {
@@ -142,11 +155,14 @@ export class BrowserSimulator {
       }
     }
 
-    return [{ event: 'AssetsUpdated', payload: this.liveAssets() }, ...pushes];
+    return pushes;
   }
 
   private deliver(state: DeviceState, reading: Reading, now: number): Push[] {
     state.readings.push(reading);
+    const oldest = now - readingWindow;
+    const expired = state.readings.findIndex((r) => Date.parse(r.receivedTime) >= oldest);
+    state.readings.splice(0, expired < 0 ? state.readings.length : expired);
     state.lastReceivedAt = now;
     // An Offline rule clears at platform time, as in the API; the others at the Reading's Device time.
     return rules
@@ -187,7 +203,7 @@ export class BrowserSimulator {
       };
       this.alertList.push(alert);
       this.createdAt.set(alert.id, now);
-      return [{ event: 'AlertRaised', payload: alert }];
+      return [{ event: 'AlertRaised', payload: this.withLatch(alert) }];
     }
 
     const active = this.alertList.findIndex((a) => a.alertRuleId === rule.id && a.assetId === assetId && a.status !== 'Resolved');

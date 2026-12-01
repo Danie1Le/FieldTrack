@@ -15,12 +15,10 @@ function run(seconds: number, simulator = new BrowserSimulator(start)): { simula
 }
 
 const raised = (pushes: Push[]) => pushes.filter((p) => p.event === 'AlertRaised').map((p) => p.payload as Alert);
-const raisedFor = (simulator: BrowserSimulator, assetName: string) => {
-  const asset = simulator.liveAssets().find((a) => a.name === assetName)!;
-  return simulator.alerts().filter((a) => a.assetId === asset.id);
-};
-const secondsAfterStart = (iso: string) => (Date.parse(iso) - start) / 1000;
 const asset = (simulator: BrowserSimulator, name: string) => simulator.liveAssets().find((a) => a.name === name) as LiveAsset;
+const raisedFor = (simulator: BrowserSimulator, assetName: string) =>
+  simulator.alerts().filter((a) => a.assetId === asset(simulator, assetName).id);
+const secondsAfterStart = (iso: string) => (Date.parse(iso) - start) / 1000;
 
 describe('BrowserSimulator', () => {
   it('runs the demo fleet: 5 Assets, in the Haul fleet and Power site Asset Groups', () => {
@@ -130,8 +128,44 @@ describe('BrowserSimulator', () => {
     const [now, gap] = [new Date(at(6)).toISOString(), new Date(at(4)).toISOString()];
     expect((pushes[0].payload as LiveAsset[]).map((a) => a.latest?.deviceTime)).toEqual([now, now, now, gap, now]);
     const { pushes: later } = run(70);
-    const backlogOverheat = raised(later).find((a) => a.fromBacklog === false && a.message.startsWith('Engine') && a.assetId === 'gen-001');
+    const backlogOverheat = raised(later).find((a) => a.message.startsWith('Engine') && a.assetId === 'gen-001');
     expect(later.filter((p) => p.event === 'AlertUpdated' && (p.payload as Alert).id === backlogOverheat!.id)).toHaveLength(1);
+  });
+
+  it('judges Asset Status at the time of its own step, so a GET right after a push agrees with it', () => {
+    const simulator = new BrowserSimulator(start);
+    for (let s = 0; s <= 68; s++) {
+      simulator.advanceTo(at(s));
+    }
+
+    // Excavator 1 last reported at 39 s: silent for exactly 30 s at 69 s, which is Offline.
+    const [push] = simulator.advanceTo(at(69));
+
+    expect((push.payload as LiveAsset[]).map((a) => a.status)).toEqual(simulator.liveAssets().map((a) => a.status));
+    expect(asset(simulator, 'Excavator 1').status).toBe('Offline');
+  });
+
+  it('keeps a Reading window of 24 h', () => {
+    const day = 24 * 3600;
+    const simulator = new BrowserSimulator(start);
+    simulator.advanceTo(at(day + 100));
+
+    for (const { id } of simulator.liveAssets()) {
+      const readings = simulator.readings(id);
+      expect(readings.length).toBeGreaterThan(0);
+      // A Device in a Power off has not trimmed since its last Reading, so it may hold up to a minute more.
+      expect(readings.every((r) => Date.parse(r.receivedTime) >= at(39))).toBe(true);
+      expect(readings.length).toBeLessThanOrEqual(day + 1);
+    }
+  }, 30_000);
+
+  it('pushes one AssetsUpdated when it catches up on missed seconds, and still every Alert in order', () => {
+    const stepwise = run(70).pushes.filter((p) => p.event !== 'AssetsUpdated');
+    const caughtUp = new BrowserSimulator(start).advanceTo(at(70));
+
+    expect(caughtUp.filter((p) => p.event === 'AssetsUpdated')).toHaveLength(1);
+    expect(caughtUp.filter((p) => p.event !== 'AssetsUpdated')).toEqual(stepwise);
+    expect(caughtUp[0]).toMatchObject({ event: 'AssetsUpdated' });
   });
 
   describe('Alert actions, in memory as the Demo Operator', () => {
@@ -163,7 +197,7 @@ describe('BrowserSimulator', () => {
         status: 'Resolved',
         resolveReason: 'Manual',
         resolvedBy: 'Demo Operator',
-        note: 'Checked the coolant',
+        note: '  Checked the coolant  ',
         latched: true,
       });
       expect(simulator.resolve(overheat.id, '', at(8))).toBe(409);
@@ -172,6 +206,16 @@ describe('BrowserSimulator', () => {
       expect(raisedFor(simulator, 'Haul truck 1')).toHaveLength(1);
       run(190, simulator);
       expect(raisedFor(simulator, 'Haul truck 1')).toHaveLength(2);
+    });
+
+    it('shows an Active Alert as latched while its condition holds, as the API does', () => {
+      const { simulator, pushes } = run(8);
+      const [overheat] = simulator.alerts();
+
+      expect(overheat).toMatchObject({ status: 'Open', latched: true });
+      expect(raised(pushes)[0].latched).toBe(true);
+      expect(simulator.acknowledge(overheat.id, at(8))).toMatchObject({ status: 'Acknowledged', latched: true });
+      expect(simulator.alerts()[0]).toMatchObject({ status: 'Acknowledged', latched: true });
     });
 
     it('stores an empty note as none', () => {

@@ -1,0 +1,24 @@
+{
+  "yard": {
+    "name": "North yard",
+    "kind": "Inclusion",
+    "area": {
+      "type": "Polygon",
+      "coordinates": [[[-122.6845, 45.5280], [-122.6805, 45.5280], [-122.6805, 45.5300], [-122.6845, 45.5300], [-122.6845, 45.5280]]]
+    }
+  },
+  "groups": [
+    { "name": "Haul fleet", "assets": ["Haul truck 1", "Haul truck 2"] },
+    { "name": "Power site", "assets": ["Generator 1", "Substation sensor 1"] }
+  ],
+  "rules": [
+    { "name": "Demo: Haul truck 1 overheat", "kind": "Threshold", "severity": "Critical", "asset": "Haul truck 1",
+      "sensor": "EngineTempC", "operator": "GreaterThan", "threshold": 105, "hysteresis": 5 },
+    { "name": "Demo: Haul truck 2 left North yard", "kind": "GeofenceExit", "severity": "Warning", "asset": "Haul truck 2", "geofence": "North yard" },
+    { "name": "Demo: Generator 1 overheat", "kind": "Threshold", "severity": "Critical", "asset": "Generator 1",
+      "sensor": "EngineTempC", "operator": "GreaterThan", "threshold": 105, "hysteresis": 5 },
+    { "name": "Demo: Generator 1 offline", "kind": "Offline", "severity": "Warning", "asset": "Generator 1", "offlineSeconds": 60 },
+    { "name": "Demo: Haul fleet low fuel", "kind": "Threshold", "severity": "Warning", "assetGroup": "Haul fleet",
+      "sensor": "FuelPct", "operator": "LessThan", "threshold": 10, "hysteresis": 2 }
+  ]
+}
