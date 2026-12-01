@@ -5,6 +5,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FieldTrack.Domain\FieldTrack.Domain.csproj" />
+    <!-- RuleCaseTests checks Geofence containment with ingest's own Geofence. -->
+    <ProjectReference Include="..\..\src\FieldTrack.Infrastructure\FieldTrack.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\FieldTrack.Simulator\FieldTrack.Simulator.csproj" />
   </ItemGroup>
 
@@ -35,6 +37,11 @@
   <!-- FleetFileTests and GpxRouteTests check that the committed fleet file loads and every route in it can be followed. -->
   <ItemGroup>
     <None Include="..\..\src\FieldTrack.Simulator\fleets\**" LinkBase="fleets" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- RuleCaseTests runs the rule cases the Browser demo's TypeScript rules also run (ADR 0008). -->
+  <ItemGroup>
+    <None Include="..\rule-cases.json" Link="rule-cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- AskQuestionsTests checks that the committed bench ask question file loads. -->

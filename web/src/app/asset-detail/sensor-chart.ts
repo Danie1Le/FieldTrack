@@ -1,18 +1,10 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, afterRenderEffect, inject, input } from '@angular/core';
 import { Chart, Decimation, Filler, LineController, LineElement, LinearScale, PointElement, Plugin } from 'chart.js';
-import { Reading, Sensor, sensorValue } from '../control-room/live';
+import { Reading, Sensor, sensorNames, sensorValue } from '../control-room/live';
 import { RuleLine } from './replay';
 
 // Chart.js used directly (#13); registering only what the charts draw keeps the lazy chunk small.
 Chart.register(Decimation, Filler, LineController, LineElement, LinearScale, PointElement);
-
-const sensorNames: Record<Sensor, string> = {
-  SpeedKph: 'Speed',
-  EngineTempC: 'Engine temp',
-  FuelPct: 'Fuel',
-  VibrationMmS: 'Vibration',
-  BatteryV: 'Battery',
-};
 
 /** Fixed axis bounds; other sensors fit their data and rule lines. */
 const axis: Partial<Record<Sensor, { min: number; max: number }>> = { FuelPct: { min: 0, max: 100 } };

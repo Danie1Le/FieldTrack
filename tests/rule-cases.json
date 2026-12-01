@@ -1,0 +1,133 @@
+{
+  "about": "Rule cases both rules engines run: the C# RuleEvaluator (tests/FieldTrack.UnitTests/RuleCaseTests.cs) and the Browser demo's TypeScript copy (web/src/app/demo/rules.spec.ts), so CI fails if they disagree (ADR 0008). Each case is one Alert Rule on one Asset; its steps run in order from no rule state. A step at `at` seconds is either a Reading (sensor values by their API names, position in degrees) or an Offline sweep. `expect` is what the step does: raise an Alert (with its message), clear the condition, or nothing. Silence counts from the Asset's Attachment at 0 s.",
+  "cases": [
+    {
+      "name": "A first Reading past the threshold raises, because unknown rule state counts as clear",
+      "rule": { "kind": "Threshold", "sensor": "EngineTempC", "operator": "GreaterThan", "threshold": 105, "hysteresis": 5 },
+      "steps": [
+        { "at": 0, "reading": { "engineTempC": 108.4 }, "expect": "raise", "message": "Engine temp 108.4 °C, above 105 (clears below 100)" }
+      ]
+    },
+    {
+      "name": "Exactly the threshold does not breach; just past it does",
+      "rule": { "kind": "Threshold", "sensor": "EngineTempC", "operator": "GreaterThan", "threshold": 105, "hysteresis": 5 },
+      "steps": [
+        { "at": 0, "reading": { "engineTempC": 105 }, "expect": "none" },
+        { "at": 1, "reading": { "engineTempC": 105.01 }, "expect": "raise", "message": "Engine temp 105.01 °C, above 105 (clears below 100)" }
+      ]
+    },
+    {
+      "name": "Hysteresis holds the breach down to the clear point and clears only past it; the next breach raises again",
+      "rule": { "kind": "Threshold", "sensor": "EngineTempC", "operator": "GreaterThan", "threshold": 105, "hysteresis": 5 },
+      "steps": [
+        { "at": 0, "reading": { "engineTempC": 110 }, "expect": "raise", "message": "Engine temp 110 °C, above 105 (clears below 100)" },
+        { "at": 1, "reading": { "engineTempC": 102 }, "expect": "none" },
+        { "at": 2, "reading": { "engineTempC": 100 }, "expect": "none" },
+        { "at": 3, "reading": { "engineTempC": 99.9 }, "expect": "clear" },
+        { "at": 4, "reading": { "engineTempC": 104 }, "expect": "none" },
+        { "at": 5, "reading": { "engineTempC": 106 }, "expect": "raise", "message": "Engine temp 106 °C, above 105 (clears below 100)" }
+      ]
+    },
+    {
+      "name": "A Reading without the rule's sensor neither raises nor clears",
+      "rule": { "kind": "Threshold", "sensor": "EngineTempC", "operator": "GreaterThan", "threshold": 105, "hysteresis": 5 },
+      "steps": [
+        { "at": 0, "reading": { "speedKph": 30 }, "expect": "none" },
+        { "at": 1, "reading": { "engineTempC": 110 }, "expect": "raise", "message": "Engine temp 110 °C, above 105 (clears below 100)" },
+        { "at": 2, "reading": { "speedKph": 30 }, "expect": "none" },
+        { "at": 3, "reading": { "engineTempC": 90 }, "expect": "clear" }
+      ]
+    },
+    {
+      "name": "Less than mirrors it: breach below the threshold, clear above threshold plus Hysteresis",
+      "rule": { "kind": "Threshold", "sensor": "FuelPct", "operator": "LessThan", "threshold": 10, "hysteresis": 5 },
+      "steps": [
+        { "at": 0, "reading": { "fuelPct": 12 }, "expect": "none" },
+        { "at": 1, "reading": { "fuelPct": 10 }, "expect": "none" },
+        { "at": 2, "reading": { "fuelPct": 9.5 }, "expect": "raise", "message": "Fuel 9.5 %, below 10 (clears above 15)" },
+        { "at": 3, "reading": { "fuelPct": 15 }, "expect": "none" },
+        { "at": 4, "reading": { "fuelPct": 15.5 }, "expect": "clear" }
+      ]
+    },
+    {
+      "name": "Values compare at the float precision Devices send, so 10.1 is not past a threshold of 10.1",
+      "rule": { "kind": "Threshold", "sensor": "BatteryV", "operator": "GreaterThan", "threshold": 10.1, "hysteresis": 0 },
+      "steps": [
+        { "at": 0, "reading": { "batteryV": 10.1 }, "expect": "none" },
+        { "at": 1, "reading": { "batteryV": 10.2 }, "expect": "raise", "message": "Battery 10.2 V, above 10.1 (clears below 10.1)" },
+        { "at": 2, "reading": { "batteryV": 10.1 }, "expect": "none" },
+        { "at": 3, "reading": { "batteryV": 10 }, "expect": "clear" }
+      ]
+    },
+    {
+      "name": "A Geofence exit rule takes the first Reading as its baseline, even outside",
+      "rule": { "kind": "GeofenceExit", "geofenceName": "North yard", "area": [[[-122.6845, 45.528], [-122.6805, 45.528], [-122.6805, 45.53], [-122.6845, 45.53], [-122.6845, 45.528]]] },
+      "steps": [
+        { "at": 0, "reading": { "latitude": 45.529, "longitude": -122.679 }, "expect": "none" },
+        { "at": 1, "reading": { "latitude": 45.529, "longitude": -122.683 }, "expect": "clear" },
+        { "at": 2, "reading": { "latitude": 45.529, "longitude": -122.679 }, "expect": "raise", "message": "Left Geofence North yard" }
+      ]
+    },
+    {
+      "name": "Leaving the Geofence raises once and coming back clears",
+      "rule": { "kind": "GeofenceExit", "geofenceName": "North yard", "area": [[[-122.6845, 45.528], [-122.6805, 45.528], [-122.6805, 45.53], [-122.6845, 45.53], [-122.6845, 45.528]]] },
+      "steps": [
+        { "at": 0, "reading": { "latitude": 45.529, "longitude": -122.683 }, "expect": "none" },
+        { "at": 1, "reading": { "latitude": 45.529, "longitude": -122.679 }, "expect": "raise", "message": "Left Geofence North yard" },
+        { "at": 2, "reading": { "latitude": 45.5275, "longitude": -122.683 }, "expect": "none" },
+        { "at": 3, "reading": { "latitude": 45.529, "longitude": -122.683 }, "expect": "clear" }
+      ]
+    },
+    {
+      "name": "A position on the Geofence's edge or corner counts as inside",
+      "rule": { "kind": "GeofenceExit", "geofenceName": "North yard", "area": [[[-122.6845, 45.528], [-122.6805, 45.528], [-122.6805, 45.53], [-122.6845, 45.53], [-122.6845, 45.528]]] },
+      "steps": [
+        { "at": 0, "reading": { "latitude": 45.529, "longitude": -122.683 }, "expect": "none" },
+        { "at": 1, "reading": { "latitude": 45.529, "longitude": -122.6805 }, "expect": "none" },
+        { "at": 2, "reading": { "latitude": 45.528, "longitude": -122.6805 }, "expect": "none" },
+        { "at": 3, "reading": { "latitude": 45.53, "longitude": -122.683 }, "expect": "none" },
+        { "at": 4, "reading": { "latitude": 45.529, "longitude": -122.6804 }, "expect": "raise", "message": "Left Geofence North yard" },
+        { "at": 5, "reading": { "latitude": 45.529, "longitude": -122.6845 }, "expect": "clear" }
+      ]
+    },
+    {
+      "name": "A position in the notch of a concave Geofence is outside it",
+      "rule": { "kind": "GeofenceExit", "geofenceName": "L yard", "area": [[[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2], [0, 0]]] },
+      "steps": [
+        { "at": 0, "reading": { "latitude": 0.5, "longitude": 1.5 }, "expect": "none" },
+        { "at": 1, "reading": { "latitude": 1.5, "longitude": 1.5 }, "expect": "raise", "message": "Left Geofence L yard" },
+        { "at": 2, "reading": { "latitude": 1.5, "longitude": 0.5 }, "expect": "clear" }
+      ]
+    },
+    {
+      "name": "An Offline rule raises at the sweep that finds the Device silent for exactly its seconds, once, and a Reading clears it",
+      "rule": { "kind": "Offline", "offlineSeconds": 15 },
+      "steps": [
+        { "at": 0, "reading": { "batteryV": 12 }, "expect": "none" },
+        { "at": 14, "sweep": true, "expect": "none" },
+        { "at": 15, "sweep": true, "expect": "raise", "message": "No Reading received for 15 s" },
+        { "at": 16, "sweep": true, "expect": "none" },
+        { "at": 17, "reading": { "batteryV": 12 }, "expect": "clear" },
+        { "at": 31, "sweep": true, "expect": "none" },
+        { "at": 32, "sweep": true, "expect": "raise", "message": "No Reading received for 15 s" }
+      ]
+    },
+    {
+      "name": "A Device that never reported is silent from its Attachment",
+      "rule": { "kind": "Offline", "offlineSeconds": 15 },
+      "steps": [
+        { "at": 14, "sweep": true, "expect": "none" },
+        { "at": 15, "sweep": true, "expect": "raise", "message": "No Reading received for 15 s" }
+      ]
+    },
+    {
+      "name": "Readings while an Offline rule is clear change nothing",
+      "rule": { "kind": "Offline", "offlineSeconds": 15 },
+      "steps": [
+        { "at": 0, "reading": { "batteryV": 12 }, "expect": "none" },
+        { "at": 5, "reading": { "batteryV": 12 }, "expect": "none" },
+        { "at": 19, "sweep": true, "expect": "none" }
+      ]
+    }
+  ]
+}
