@@ -17,10 +17,13 @@ import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
     <router-outlet />
   `,
   styles: `
-    :host { display: flex; flex-direction: column; }
+    /* With the banner: it takes its own row and the routed page fills the rest, so its 100% height cannot overflow. */
+    :host(.with-banner) { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    :host(.with-banner) router-outlet { display: none; }
     .demo-banner { margin: 0; padding: 6px 16px; font-size: 13px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
     .demo-banner a { color: var(--accent); }
   `,
+  host: { '[class.with-banner]': 'browserDemo' },
 })
 export class App {
   protected readonly browserDemo = inject(BROWSER_DEMO) !== null;

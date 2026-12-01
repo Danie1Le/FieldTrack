@@ -32,4 +32,15 @@ describe('App', () => {
       ['the measured results', 'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md'],
     ]);
   });
+
+  it('lays the shell out as banner plus page only in the Browser demo, so the normal build keeps its plain block shell', async () => {
+    const normal = await render(false);
+    expect(normal.classList.contains('with-banner')).toBe(false);
+    expect(getComputedStyle(normal).display).not.toBe('grid');
+    TestBed.resetTestingModule();
+
+    const demo = await render(true);
+    expect(demo.classList.contains('with-banner')).toBe(true);
+    expect(getComputedStyle(demo).display).toBe('grid');
+  });
 });
