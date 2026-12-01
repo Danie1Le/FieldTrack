@@ -10,8 +10,8 @@ import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
     @if (browserDemo) {
       <p class="demo-banner" role="note">
         <strong>Browser demo:</strong> simulated data running in your browser. The real FieldTrack ingests MQTT into
-        PostgreSQL behind an ASP.NET Core API: see <a [href]="links.video">the video</a> and
-        <a [href]="links.results">the measured results</a>.
+        PostgreSQL behind an ASP.NET Core API: see <a [href]="links.video" target="_blank" rel="noopener noreferrer">the video</a> and
+        <a [href]="links.results" target="_blank" rel="noopener noreferrer">the measured results</a>.
       </p>
     }
     <router-outlet />

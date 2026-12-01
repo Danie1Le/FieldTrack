@@ -31,6 +31,10 @@ describe('App', () => {
       ['the video', 'https://github.com/Danie1Le/FieldTrack#readme'],
       ['the measured results', 'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md'],
     ]);
+    expect([...banner.querySelectorAll('a')].map((a) => [a.target, a.rel])).toEqual([
+      ['_blank', 'noopener noreferrer'],
+      ['_blank', 'noopener noreferrer'],
+    ]);
   });
 
   it('lays the shell out as banner plus page only in the Browser demo, so the normal build keeps its plain block shell', async () => {
