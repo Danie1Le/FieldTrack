@@ -69,7 +69,7 @@ describe('AskPanel', () => {
   it('in the Browser demo, offers Ask and opens a notice with links instead of a conversation, asking nothing', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: BROWSER_DEMO, useValue: {} }],
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: BROWSER_DEMO, useValue: { site: { type: 'FeatureCollection', features: [] } } }],
     });
     api = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(AskPanel);
