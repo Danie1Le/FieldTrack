@@ -15,6 +15,8 @@ const offlineAfter = 30_000;
 const backlogMargin = 10_000;
 /** How long a Device's Readings stay in memory, like the history's 24 h look-back. */
 const readingWindow = 24 * 3600 * 1000;
+/** Generated history: a day of one Reading a minute, so the Asset page's default 24 h has charts and a replay. */
+const historyMinutes = 1440;
 
 interface DeviceState {
   device: FleetDevice;
@@ -86,9 +88,24 @@ export class BrowserSimulator {
     return this.alertList.map((a) => this.withLatch(a));
   }
 
-  /** Every Reading the Asset's Device has delivered since the page loaded, in receive order. */
-  readings(assetId: string): Reading[] {
-    return this.states.find((s) => s.device.assetId === assetId)?.readings ?? [];
+  /**
+   * The Asset's Readings with Device time in [`from`, `to`), as the API's history read: the day before the page loaded,
+   * generated at one Reading a minute in Boot 1 without the Scenario, then what its Device has delivered since.
+   */
+  readings(assetId: string, from: number, to: number): Reading[] {
+    const state = this.states.find((s) => s.device.assetId === assetId);
+    if (!state) {
+      return [];
+    }
+
+    const history: Reading[] = [];
+    const firstMinute = Math.max(0, Math.ceil((from - this.startedAt) / 60_000) + historyMinutes);
+    for (let i = firstMinute; i < historyMinutes && this.startedAt + (i - historyMinutes) * 60_000 < to; i++) {
+      history.push(readingAt(state.device, this.startedAt, (i - historyMinutes) * 60, 1, i, true));
+    }
+
+    const live = state.readings.filter((r) => Date.parse(r.deviceTime) >= from && Date.parse(r.deviceTime) < to);
+    return [...history, ...live];
   }
 
   /** Acknowledges an Open Alert; answers 404 or 409 as the API would. */

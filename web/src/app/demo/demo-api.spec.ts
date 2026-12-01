@@ -79,6 +79,28 @@ describe('demoApi', () => {
     const all = await get<Reading[]>('/api/assets/trk-001/readings', range);
     expect(all.map((r) => r.sequenceNumber)).toEqual([5, 6, 7, 8, 9]);
     expect(await get<Reading[]>('/api/assets/trk-001/readings', { from: '2027-01-01T00:00:00Z', to: '2027-01-02T00:00:00Z' })).toEqual([]);
+    // The Asset page's default 24 h: generated history plus the live Readings, thinned as it asks.
+    const day = { from: new Date(start + 20_000 - 86_400_000).toISOString(), to: new Date(start + 20_000).toISOString(), thinTo: 1500 };
+    const replay = await get<Reading[]>('/api/assets/trk-001/readings', day);
+    // History from its second minute (the first is before the range), then the 20 live Readings: under 1500, so not thinned.
+    expect(replay).toHaveLength(1439 + 20);
+    expect(replay[0].boot).toBe(1);
+    expect(replay.at(-1)).toMatchObject({ boot: 2, sequenceNumber: 19 });
+  });
+
+  it('exports a range as the API CSV, built in the page and downloaded from a blob: URL', async () => {
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => (blobs.push(blob as Blob), 'blob:demo/1'));
+    const range = { from: new Date(start + 1_000).toISOString(), to: new Date(start + 3_000).toISOString() };
+
+    expect(await post('/api/assets/gen-001/exports', range)).toEqual({ url: 'blob:demo/1', expiresAt: new Date(start + 80_000).toISOString() });
+    expect((await blobs[0].text()).split('\n')).toEqual([
+      'device_serial,boot,seq,device_time,received_time,lat,lon,speed_kph,engine_temp_c,fuel_pct,vibration_mm_s,battery_v',
+      expect.stringMatching(/^GEN-001,2,1,2026-12-01T12:00:01\.000000Z,2026-12-01T12:00:01\.000000Z,45\.5231,-122\.6765,,\d+\.?\d*,\d+\.?\d*,\d+\.?\d*,\d+\.?\d*$/),
+      expect.stringMatching(/^GEN-001,2,2,/),
+      '',
+    ]);
+    expect(await refusal(post('/api/assets/nope/exports', range))).toEqual([404, 'No Asset has this id.']);
   });
 
   it('thins to the first Reading of each even slice of time, then the last, so a Power-off gap stays a gap', async () => {

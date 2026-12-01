@@ -241,6 +241,20 @@ describe('AssetDetail', () => {
     expect(page.querySelector('[role=alert]')).toBeNull();
   });
 
+  it('downloads a complete URL as it is: the Browser demo builds the CSV in the page', async () => {
+    await load();
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+
+    button('Export CSV').click();
+    api.expectOne('/api/assets/truck-7/exports').flush({ url: 'blob:http://localhost/1234', expiresAt: '2026-11-17T12:01:00Z' });
+    await settled();
+
+    expect(clicked.map((a) => a.getAttribute('href'))).toEqual(['blob:http://localhost/1234']);
+  });
+
   it('shows why an export was refused as text', async () => {
     await load();
 
