@@ -40,11 +40,18 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
 
   const asset = path.match(/^\/assets\/([^/]+)(\/readings|\/exports)?$/);
   if (asset && asset[1] !== 'live' && (asset[2] === '/exports' ? request.method === 'POST' : get)) {
-    // The API validates a Readings request before it looks the Asset up.
-    const range = asset[2] === '/readings' ? readingsRange(params) : null;
-    if (range && 'errors' in range) {
-      return reject(request, range.errors);
+    // The API validates a request before it looks the Asset up.
+    const exportBody = asset[2] === '/exports' ? (request.body as { from: string; to: string }) : null;
+    const parsed = asset[2] === '/readings' ? readingsRange(params) : null;
+    const errors =
+      parsed && 'errors' in parsed
+        ? parsed.errors
+        : exportBody && rangeErrors(Date.parse(exportBody.from), Date.parse(exportBody.to), exportSuffix);
+    if (errors) {
+      return reject(request, errors);
     }
+
+    const range = parsed as ReadingsRange | null;
 
     const device = devices.find((d) => d.assetId === decodeURIComponent(asset[1]));
     if (!device) {
@@ -61,8 +68,7 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
     }
 
     // Export CSV (#42), built here; the page downloads it from a blob: URL that lives as long as the API's would.
-    const body = request.body as { from: string; to: string };
-    const csv = readingsCsv(simulator.readings(device.assetId, Date.parse(body.from), Date.parse(body.to)));
+    const csv = readingsCsv(simulator.readings(device.assetId, Date.parse(exportBody!.from), Date.parse(exportBody!.to)));
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return ok({ url, expiresAt: new Date(now + 60_000).toISOString() });
@@ -125,7 +131,16 @@ type ReadingsRange = { from: number; to: number; thinTo: number };
 const maxThinTo = 5_000;
 /** `AlertsController.MaxAlerts`. */
 const maxAlerts = 500;
-const maxRangeMs =31 * 86_400_000;
+const maxRangeMs = 31 * 86_400_000;
+/** The export endpoint's message continues where the Readings one stops (ExportsController). */
+const exportSuffix = '; split a longer range into several exports';
+
+/** The range rule both endpoints share: `to` after `from` by at most 31 days. Answers the error for `to`, or null. */
+function rangeErrors(from: number, to: number, suffix: string): Record<string, string[]> | null {
+  return to <= from || to - from > maxRangeMs
+    ? { to: [`The range must end after it starts and span at most 31 days${suffix}.`] }
+    : null;
+}
 
 /**
  * The Readings query as `ReadingsController` validates it: `from` and `to` required, `to` after `from` by at most 31
@@ -159,8 +174,9 @@ function readingsRange(params: URLSearchParams): ReadingsRange | { errors: Recor
     return { errors };
   }
 
-  if (to <= from || to - from > maxRangeMs) {
-    return { errors: { to: ['The range must end after it starts and span at most 31 days.'] } };
+  const rangeProblem = rangeErrors(from, to, '');
+  if (rangeProblem) {
+    return { errors: rangeProblem };
   }
 
   return { from, to, thinTo: Number.isNaN(thinTo) ? Infinity : thinTo };

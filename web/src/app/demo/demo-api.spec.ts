@@ -103,6 +103,22 @@ describe('demoApi', () => {
     expect(await refusal(post('/api/assets/nope/exports', range))).toEqual([404, 'No Asset has this id.']);
   });
 
+  it('refuses an export range the API refuses with 400, before it looks the Asset up', async () => {
+    const exportOf = (assetId: string, from: string, to: string) =>
+      post(`/api/assets/${assetId}/exports`, { from, to }).then(() => null, (e: HttpErrorResponse) => [e.status, e.error.errors]);
+    const [from, to] = ['2026-12-01T12:00:00Z', '2026-12-01T13:00:00Z'];
+    const problem = { to: ['The range must end after it starts and span at most 31 days; split a longer range into several exports.'] };
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:demo/1');
+
+    expect(await exportOf('gen-001', from, from)).toEqual([400, problem]);
+    expect(await exportOf('gen-001', to, from)).toEqual([400, problem]);
+    expect(await exportOf('gen-001', from, '2027-01-01T12:00:01Z')).toEqual([400, problem]);
+    expect(await exportOf('nope', from, from)).toEqual([400, problem]);
+    expect(created).not.toHaveBeenCalled();
+    // The 31-day limit itself is allowed.
+    expect(await post('/api/assets/gen-001/exports', { from, to: '2027-01-01T12:00:00Z' })).toMatchObject({ url: 'blob:demo/1' });
+  });
+
   it('thins to the first Reading of each even slice of time, then the last, so a Power-off gap stays a gap', async () => {
     const at = (seconds: number) => ({ sequenceNumber: seconds, deviceTime: new Date(start + seconds * 1000).toISOString() }) as Reading;
     // Seconds 0-4, a Power-off gap, then 100-104.
