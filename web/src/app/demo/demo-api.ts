@@ -1,0 +1,194 @@
+import { HttpErrorResponse, HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { Observable, of, throwError } from 'rxjs';
+import { Reading } from '../control-room/live';
+import { BrowserSimulator, demoOperatorName } from './browser-simulator';
+import { devices, groups, northYard, rules } from './fleet';
+
+/** The Demo Operator's public sign-in, which the sign-in page offers after a sign out; not a secret. */
+const demoOperator = { email: 'demo-operator@browser-demo.invalid', password: 'browser-demo' };
+
+/**
+ * Answers every `/api/*` request from the {@link BrowserSimulator} in the API's shapes, so nothing leaves the browser
+ * (ADR 0008). Sign-in and refresh always give the Demo Operator, an Operator, so the Admin pages stay hidden.
+ */
+export const demoApi: HttpInterceptorFn = (request, next) => {
+  if (!request.url.startsWith('/api/')) {
+    return next(request);
+  }
+
+  const simulator = inject(BrowserSimulator);
+  const now = Date.now();
+  // Query values can sit in the URL itself (`/api/alerts?active=true`) as well as in the params.
+  const [path, query] = request.urlWithParams.slice('/api'.length).split('?');
+  const params = new URLSearchParams(query);
+  const get = request.method === 'GET';
+  const alertAction = path.match(/^\/alerts\/([^/]+)\/(acknowledge|resolve)$/);
+  if (alertAction && request.method === 'POST') {
+    const id = decodeURIComponent(alertAction[1]);
+    const note = (request.body as { note?: string } | null)?.note ?? '';
+    const acknowledge = alertAction[2] === 'acknowledge';
+    const answer = acknowledge ? simulator.acknowledge(id, now) : simulator.resolve(id, note, now);
+    if (typeof answer !== 'number') {
+      return ok(answer);
+    }
+
+    // The API's own refusals (AlertsController).
+    const conflict = acknowledge ? 'Only an Open Alert can be Acknowledged.' : 'The Alert is already Resolved.';
+    return refuse(request, answer, answer === 404 ? 'No Alert has this id.' : conflict);
+  }
+
+  const asset = path.match(/^\/assets\/([^/]+)(\/readings)?$/);
+  const device = asset && devices.find((d) => d.assetId === decodeURIComponent(asset[1]));
+  if (asset && get && asset[1] !== 'live') {
+    // The API validates a Readings request before it looks the Asset up.
+    const range = asset[2] ? readingsRange(params) : null;
+    if (range && 'errors' in range) {
+      return reject(request, range.errors);
+    }
+
+    if (!device) {
+      return refuse(request, 404, 'No Asset has this id.');
+    }
+
+    if (!asset[2]) {
+      const { assetId: id, assetName: name, assetType: type, assetGroupId } = device;
+      return ok({ id, name, type, assetGroupId, archived: false });
+    }
+
+    const { from, to, thinTo } = range as ReadingsRange;
+    const inRange = simulator.readings(device.assetId).filter((r) => Date.parse(r.deviceTime) >= from && Date.parse(r.deviceTime) < to);
+    return ok(thin(inRange, thinTo));
+  }
+
+  if (get) {
+    switch (path) {
+      case '/assets/live':
+        return ok(simulator.liveAssets());
+      case '/alerts': {
+        const [active, assetId] = [params.get('active'), params.get('assetId')];
+        return ok(
+          simulator
+            .alerts()
+            .filter((a) => (active === null || (a.status !== 'Resolved') === (active === 'true')) && (assetId === null || a.assetId === assetId))
+            // The newest 500 by raised time, then id, both descending (AlertsController).
+            .sort((a, b) => Date.parse(b.raisedAt) - Date.parse(a.raisedAt) || b.id.localeCompare(a.id, 'en', { numeric: true }))
+            .slice(0, maxAlerts),
+        );
+      }
+      case '/asset-groups':
+        return ok(groups);
+      case '/alert-rules':
+        return ok(rules);
+      case '/geofences':
+        return ok([northYard]);
+      case '/auth/demo-operator':
+        return ok(demoOperator);
+    }
+  }
+
+  if (request.method === 'POST' && (path === '/auth/sign-in' || path === '/auth/refresh')) {
+    return ok(tokens(now));
+  }
+
+  return refuse(request, 404, 'The Browser demo has no such endpoint.');
+};
+
+const ok = <T>(body: T): Observable<HttpResponse<T>> => of(new HttpResponse({ status: 200, body }));
+
+function refuse(request: HttpRequest<unknown>, status: number, detail: string): Observable<never> {
+  return throwError(() => new HttpErrorResponse({ status, url: request.url, error: { status, detail } }));
+}
+
+type ReadingsRange = { from: number; to: number; thinTo: number };
+
+/** The API's `ReadingsController.MaxThinTo` and `ReadingCsvExport.MaxRange`. */
+const maxThinTo = 5_000;
+/** `AlertsController.MaxAlerts`. */
+const maxAlerts = 500;
+const maxRangeMs =31 * 86_400_000;
+
+/**
+ * The Readings query as `ReadingsController` validates it: `from` and `to` required, `to` after `from` by at most 31
+ * days, `thinTo` from 2 to 5,000. Answers the messages the API gives, keyed by parameter.
+ */
+function readingsRange(params: URLSearchParams): ReadingsRange | { errors: Record<string, string[]> } {
+  const errors: Record<string, string[]> = {};
+  const value = (name: string, parse: (text: string) => number, required: boolean) => {
+    const text = params.get(name);
+    if (text === null || text === '') {
+      if (required) {
+        errors[name] = [`The ${name} field is required.`];
+      }
+      return NaN;
+    }
+
+    const parsed = parse(text);
+    if (Number.isNaN(parsed)) {
+      errors[name] = [`The value '${text}' is not valid for ${name}.`];
+    }
+    return parsed;
+  };
+  const from = value('from', Date.parse, true);
+  const to = value('to', Date.parse, true);
+  const thinTo = value('thinTo', (text) => (/^[+-]?\d+$/.test(text) ? Number(text) : NaN), false);
+  if (!Number.isNaN(thinTo) && (thinTo < 2 || thinTo > maxThinTo)) {
+    errors['thinTo'] = [`The field thinTo must be between 2 and ${maxThinTo}.`];
+  }
+
+  if (Object.keys(errors).length) {
+    return { errors };
+  }
+
+  if (to <= from || to - from > maxRangeMs) {
+    return { errors: { to: ['The range must end after it starts and span at most 31 days.'] } };
+  }
+
+  return { from, to, thinTo: Number.isNaN(thinTo) ? Infinity : thinTo };
+}
+
+/**
+ * A range holding more than `count` Readings, thinned as `?thinTo=` does: the first Reading of each of `count` - 1 even
+ * slices of Device time between its first and last Reading, then the last. A slice holding nothing, such as a Power-off
+ * gap, gives no point, so a gap stays a gap.
+ */
+function thin(readings: Reading[], count: number): Reading[] {
+  if (readings.length <= count) {
+    return readings;
+  }
+
+  const times = readings.map((r) => Date.parse(r.deviceTime));
+  const [first, last] = [times[0], times[times.length - 1]];
+  const slices = count - 1;
+  const picked: Reading[] = [];
+  let next = 0;
+  for (let slice = 0; slice < slices; slice++) {
+    const [lower, upper] = [first + ((last - first) * slice) / slices, first + ((last - first) * (slice + 1)) / slices];
+    while (next < readings.length && times[next] < lower) {
+      next++;
+    }
+
+    if (next < readings.length && times[next] < upper) {
+      picked.push(readings[next]);
+    }
+  }
+
+  return [...picked, readings[readings.length - 1]];
+}
+
+/** A 400 in the shape of ASP.NET's `ValidationProblem`. */
+function reject(request: HttpRequest<unknown>, errors: Record<string, string[]>): Observable<never> {
+  const error = { title: 'One or more validation errors occurred.', status: 400, errors };
+  return throwError(() => new HttpErrorResponse({ status: 400, url: request.url, error }));
+}
+
+/** A day's tokens for the Demo Operator. The access token is shaped like the API's JWT, unsigned: nothing checks it here. */
+function tokens(now: number) {
+  const part = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const claims = { sub: 'demo-operator', email: demoOperator.email, name: demoOperatorName, role: 'Operator' };
+  return {
+    accessToken: `${part({ alg: 'none', typ: 'JWT' })}.${part(claims)}.`,
+    accessTokenExpiresAt: new Date(now + 86_400_000).toISOString(),
+    refreshToken: 'browser-demo',
+  };
+}

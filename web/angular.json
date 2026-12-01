@@ -56,6 +56,15 @@
               },
               "outputHashing": "all"
             },
+            "demo": {
+              "tsConfig": "tsconfig.demo.json",
+              "fileReplacements": [
+                {
+                  "replace": "src/app/browser-demo.providers.ts",
+                  "with": "src/app/demo/browser-demo.providers.ts"
+                }
+              ]
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
