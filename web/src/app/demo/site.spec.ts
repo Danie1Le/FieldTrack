@@ -1,5 +1,5 @@
 import type { LineString, Polygon } from 'geojson';
-import { devices } from './fleet';
+import { devices, northYard } from './fleet';
 import { site } from './site';
 
 describe("the Browser demo's site shapes", () => {
@@ -12,5 +12,13 @@ describe("the Browser demo's site shapes", () => {
     }
     expect(roads.map((r) => (r.geometry as LineString).coordinates.length)).toEqual([8, 9]);
     expect((roads[0].geometry as LineString).coordinates[0]).toEqual([-122.6702, 45.5198]);
+  });
+
+  it('contains every vertex of the North yard', () => {
+    const [[[west, south], , [east, north]]] = (site.features[0].geometry as Polygon).coordinates;
+
+    for (const [lon, lat] of northYard.area.coordinates[0]) {
+      expect(lat > south && lat < north && lon > west && lon < east).toBe(true);
+    }
   });
 });
