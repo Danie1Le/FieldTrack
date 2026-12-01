@@ -31,5 +31,23 @@ describe('App', () => {
       ['the video', 'https://github.com/Danie1Le/FieldTrack#readme'],
       ['the measured results', 'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md'],
     ]);
+    expect([...banner.querySelectorAll('a')].map((a) => [a.target, a.rel])).toEqual([
+      ['_blank', 'noopener noreferrer'],
+      ['_blank', 'noopener noreferrer'],
+    ]);
+  });
+
+  it('lays the shell out as banner plus page only in the Browser demo, so the normal build keeps its plain block shell', async () => {
+    const normal = await render(false);
+    expect(normal.classList.contains('with-banner')).toBe(false);
+    // What main gives the host: an app-root with no component styles, under whatever global rules the page has.
+    const plain = document.body.appendChild(document.createElement(normal.localName));
+    expect(getComputedStyle(normal).display).toBe(getComputedStyle(plain).display);
+    plain.remove();
+    TestBed.resetTestingModule();
+
+    const demo = await render(true);
+    expect(demo.classList.contains('with-banner')).toBe(true);
+    expect(getComputedStyle(demo).display).toBe('grid');
   });
 });
