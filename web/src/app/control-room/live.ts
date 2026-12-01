@@ -37,6 +37,15 @@ export const sensorValue: Record<Sensor, (reading: Reading) => number | null> = 
   BatteryV: (r) => r.batteryV,
 };
 
+/** How people read each Sensor's name, as the API's Alert messages do. */
+export const sensorNames: Record<Sensor, string> = {
+  SpeedKph: 'Speed',
+  EngineTempC: 'Engine temp',
+  FuelPct: 'Fuel',
+  VibrationMmS: 'Vibration',
+  BatteryV: 'Battery',
+};
+
 /** An Asset as the dashboard shows it live (`LiveAssetResponse`). */
 export interface LiveAsset {
   id: string;
