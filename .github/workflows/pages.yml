@@ -36,6 +36,11 @@ jobs:
           npx ng build --configuration production,demo --base-href /FieldTrack/
           cp dist/fieldtrack-web/browser/index.html dist/fieldtrack-web/browser/404.html
 
+      - name: Add the film
+        run: |
+          mkdir -p dist/fieldtrack-web/browser/media
+          cp ../docs/media/fieldtrack-film.mp4 dist/fieldtrack-web/browser/media/fieldtrack-film.mp4
+
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: web/dist/fieldtrack-web/browser

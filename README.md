@@ -18,6 +18,8 @@ https://github.com/user-attachments/assets/5e0800b9-6c3c-4b23-8993-7e317073128e
 
 *A 20-second demo recorded from the real dashboard while the demo Scenario runs. The map tiles are left out of the recording. If the player does not load, open the [MP4 with sound](docs/media/fieldtrack-demo.mp4).*
 
+Watch the [full 80-second film](https://danie1le.github.io/FieldTrack/media/fieldtrack-film.mp4).
+
 Every Device here is simulated. The simulator also drives the benchmarks behind the numbers on the
 [results page](docs/RESULTS.md).
 
