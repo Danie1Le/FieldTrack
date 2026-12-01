@@ -1,23 +1,36 @@
 import { expect, test } from '@playwright/test';
 
-test('the Browser demo runs with no outside network: banner, an early Critical Alert, Acknowledge, and no sideways scroll at 375 px', async ({ page }) => {
+test('the Browser demo runs with no outside network: banner, Ask notice, tile-less map, an early Critical Alert, Acknowledge, and no sideways scroll at 375 px', async ({ page, baseURL }) => {
   // Everything must come from the page's own origin (ADR 0008): any other host is refused and recorded.
   const outside: string[] = [];
   await page.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    if (url.origin === 'http://127.0.0.1:4211' || url.protocol === 'blob:' || url.protocol === 'data:') {
+    const url = route.request().url();
+    if (new URL(url).origin === new URL(baseURL!).origin) {
       return route.continue();
     }
 
-    outside.push(url.href);
+    outside.push(url);
     return route.abort();
   });
 
   await page.goto('/');
 
-  await expect(page.getByRole('note')).toContainText('Browser demo: simulated data running in your browser.');
   // No sign-in page: the demo starts as the Demo Operator.
-  await expect(page.locator('.leaflet-container')).toBeVisible();
+  const banner = page.locator('.demo-banner');
+  await expect(banner).toContainText('Browser demo: simulated data running in your browser.');
+  await expect(banner.getByRole('link', { name: 'the video' })).toHaveAttribute('href', 'https://github.com/Danie1Le/FieldTrack#readme');
+  await expect(banner.getByRole('link', { name: 'the measured results' })).toHaveAttribute(
+    'href',
+    'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md',
+  );
+
+  await expect(page.locator('.site-outline')).toBeVisible();
+  await expect(page.locator('.leaflet-container')).toContainText('Map tiles are off in the Browser demo');
+  await expect(page.locator('.leaflet-tile')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Ask FieldTrack' })).toContainText("Ask needs a language model, which the Browser demo doesn't run.");
+  await page.getByRole('region', { name: 'Ask FieldTrack' }).getByRole('button', { name: 'Close' }).click();
 
   const overheat = page.locator('li.alert').filter({ hasText: 'Haul truck 1' }).filter({ hasText: 'Critical' });
   await expect(overheat).toBeVisible({ timeout: 10_000 });
