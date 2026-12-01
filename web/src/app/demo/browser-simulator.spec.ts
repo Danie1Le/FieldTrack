@@ -1,0 +1,183 @@
+import { Alert, LiveAsset } from '../control-room/live';
+import { BrowserSimulator, Push } from './browser-simulator';
+
+const start = Date.parse('2026-12-01T12:00:00Z');
+const at = (seconds: number) => start + seconds * 1000;
+
+/** Runs a fresh simulator second by second up to `seconds`, collecting every push. */
+function run(seconds: number, simulator = new BrowserSimulator(start)): { simulator: BrowserSimulator; pushes: Push[] } {
+  const pushes: Push[] = [];
+  for (let s = 0; s <= seconds; s++) {
+    pushes.push(...simulator.advanceTo(at(s)));
+  }
+
+  return { simulator, pushes };
+}
+
+const raised = (pushes: Push[]) => pushes.filter((p) => p.event === 'AlertRaised').map((p) => p.payload as Alert);
+const raisedFor = (simulator: BrowserSimulator, assetName: string) => {
+  const asset = simulator.liveAssets().find((a) => a.name === assetName)!;
+  return simulator.alerts().filter((a) => a.assetId === asset.id);
+};
+const secondsAfterStart = (iso: string) => (Date.parse(iso) - start) / 1000;
+const asset = (simulator: BrowserSimulator, name: string) => simulator.liveAssets().find((a) => a.name === name) as LiveAsset;
+
+describe('BrowserSimulator', () => {
+  it('runs the demo fleet: 5 Assets, in the Haul fleet and Power site Asset Groups', () => {
+    const { simulator } = run(0);
+
+    expect(simulator.liveAssets().map((a) => [a.name, a.type, a.assetGroupId])).toEqual([
+      ['Haul truck 1', 'Truck', 'haul-fleet'],
+      ['Haul truck 2', 'Truck', 'haul-fleet'],
+      ['Excavator 1', 'Excavator', null],
+      ['Generator 1', 'Generator', 'power-site'],
+      ['Substation sensor 1', 'Sensor', 'power-site'],
+    ]);
+    expect(simulator.liveAssets().every((a) => a.status === 'Normal' && a.latest?.boot === 2)).toBe(true);
+  });
+
+  it('is deterministic: the same start gives the same pushes', () => {
+    expect(run(90).pushes).toEqual(run(90).pushes);
+  });
+
+  it('raises a Critical Overheat Alert for Haul truck 1 about 5 s in', () => {
+    const { simulator, pushes } = run(10);
+
+    const [overheat] = raised(pushes);
+    expect(overheat.severity).toBe('Critical');
+    expect(overheat.assetId).toBe(asset(simulator, 'Haul truck 1').id);
+    expect(overheat.message).toMatch(/^Engine temp 1\d\d(\.\d+)? °C, above 105 \(clears below 100\)$/);
+    expect(secondsAfterStart(overheat.raisedAt)).toBeGreaterThanOrEqual(4);
+    expect(secondsAfterStart(overheat.raisedAt)).toBeLessThanOrEqual(7);
+    expect(asset(simulator, 'Haul truck 1').status).toBe('Alerting');
+  });
+
+  it('raises a Geofence exit for Haul truck 2 about 12 s in', () => {
+    const { simulator } = run(15);
+
+    const [exit] = raisedFor(simulator, 'Haul truck 2');
+    expect(exit.message).toBe('Left Geofence North yard');
+    expect(secondsAfterStart(exit.raisedAt)).toBeGreaterThanOrEqual(10);
+    expect(secondsAfterStart(exit.raisedAt)).toBeLessThanOrEqual(14);
+  });
+
+  it('raises Generator 1 Offline after 15 s of silence, about 20 s in', () => {
+    const { simulator } = run(25);
+
+    const [offline] = raisedFor(simulator, 'Generator 1');
+    expect(offline.message).toBe('No Reading received for 15 s');
+    expect(secondsAfterStart(offline.raisedAt)).toBe(19);
+    expect(offline.status).toBe('Open');
+  });
+
+  it('shows all three in the first 30 s and nothing else', () => {
+    const names = raised(run(30).pushes).map((a) => a.message.split(' ')[0]);
+
+    expect(names).toEqual(['Engine', 'Left', 'No']);
+  });
+
+  it('resolves Alerts as their conditions clear, and the Coverage gap backlog raises and clears an Overheat From backlog', () => {
+    const { simulator } = run(70);
+
+    const [offline, overheat] = raisedFor(simulator, 'Generator 1');
+    expect(offline).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared', fromBacklog: false });
+    expect(secondsAfterStart(offline.resolvedAt!)).toBe(65);
+    expect(overheat).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared', fromBacklog: true, severity: 'Critical' });
+    // Raised and cleared at Device times inside the gap, received when it ended.
+    expect(secondsAfterStart(overheat.raisedAt)).toBeLessThan(50);
+    expect(raisedFor(simulator, 'Haul truck 1')[0]).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared' });
+  });
+
+  it('shows the Power off as the Offline Asset Status, then starts a new Boot', () => {
+    const during = run(100).simulator;
+    expect(asset(during, 'Excavator 1').status).toBe('Offline');
+    expect(asset(during, 'Excavator 1').latest?.boot).toBe(2);
+    expect(asset(during, 'Excavator 1').lastReceivedAt).toBe(new Date(at(39)).toISOString());
+
+    const after = run(140).simulator;
+    expect(asset(after, 'Excavator 1').status).toBe('Normal');
+    expect(asset(after, 'Excavator 1').latest).toMatchObject({ boot: 3, sequenceNumber: 0 });
+  });
+
+  it('loops the Scenario every 3 minutes', () => {
+    const { simulator } = run(200);
+
+    const truck1 = raisedFor(simulator, 'Haul truck 1');
+    expect(truck1).toHaveLength(2);
+    // Noise differs from loop to loop, so the crossing may move by a Reading.
+    expect(Math.abs(secondsAfterStart(truck1[1].raisedAt) - secondsAfterStart(truck1[0].raisedAt) - 180)).toBeLessThanOrEqual(1);
+    // Haul truck 2 is back in North yard when the loop starts, which clears its exit; it leaves again.
+    const truck2 = raisedFor(simulator, 'Haul truck 2');
+    expect(secondsAfterStart(truck2[0].resolvedAt!)).toBe(180);
+    expect(truck2).toHaveLength(2);
+  });
+
+  it('catches up on every second it missed, as if it had run them', () => {
+    const caughtUp = new BrowserSimulator(start);
+    caughtUp.advanceTo(at(70));
+
+    expect(caughtUp.alerts()).toEqual(run(70).simulator.alerts());
+    expect(caughtUp.advanceTo(at(70))).toEqual([]);
+  });
+
+  it('pushes every Asset each second, and each Alert as it is raised or updated', () => {
+    const simulator = new BrowserSimulator(start);
+    simulator.advanceTo(at(5));
+    const pushes = simulator.advanceTo(at(6));
+
+    expect(pushes[0]).toMatchObject({ event: 'AssetsUpdated' });
+    // Generator 1 has been in its Coverage gap since 5 s.
+    const [now, gap] = [new Date(at(6)).toISOString(), new Date(at(4)).toISOString()];
+    expect((pushes[0].payload as LiveAsset[]).map((a) => a.latest?.deviceTime)).toEqual([now, now, now, gap, now]);
+    const { pushes: later } = run(70);
+    const backlogOverheat = raised(later).find((a) => a.fromBacklog === false && a.message.startsWith('Engine') && a.assetId === 'gen-001');
+    expect(later.filter((p) => p.event === 'AlertUpdated' && (p.payload as Alert).id === backlogOverheat!.id)).toHaveLength(1);
+  });
+
+  describe('Alert actions, in memory as the Demo Operator', () => {
+    it('Acknowledges an Open Alert once', () => {
+      const { simulator } = run(8);
+      const [overheat] = simulator.alerts();
+
+      const acknowledged = simulator.acknowledge(overheat.id, at(8.5));
+
+      expect(acknowledged).toMatchObject({
+        status: 'Acknowledged',
+        acknowledgedBy: 'Demo Operator',
+        acknowledgedAt: new Date(at(8.5)).toISOString(),
+      });
+      expect(simulator.alerts()[0].status).toBe('Acknowledged');
+      expect(simulator.acknowledge(overheat.id, at(9))).toBe(409);
+      expect(simulator.acknowledge('no-such-alert', at(9))).toBe(404);
+      // An Acknowledged Alert is still Active: it clears by itself and keeps who acknowledged it.
+      run(30, simulator);
+      expect(simulator.alerts()[0]).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared', acknowledgedBy: 'Demo Operator' });
+      expect(simulator.acknowledge(overheat.id, at(30))).toBe(409);
+    });
+
+    it('Resolves with a note and latches while the condition holds: no new Alert until it clears and breaches again', () => {
+      const { simulator } = run(8);
+      const [overheat] = simulator.alerts();
+
+      expect(simulator.resolve(overheat.id, '  Checked the coolant  ', at(8))).toMatchObject({
+        status: 'Resolved',
+        resolveReason: 'Manual',
+        resolvedBy: 'Demo Operator',
+        note: 'Checked the coolant',
+        latched: true,
+      });
+      expect(simulator.resolve(overheat.id, '', at(8))).toBe(409);
+      expect(simulator.resolve('no-such-alert', '', at(8))).toBe(404);
+      run(179, simulator);
+      expect(raisedFor(simulator, 'Haul truck 1')).toHaveLength(1);
+      run(190, simulator);
+      expect(raisedFor(simulator, 'Haul truck 1')).toHaveLength(2);
+    });
+
+    it('stores an empty note as none', () => {
+      const { simulator } = run(8);
+
+      expect(simulator.resolve(simulator.alerts()[0].id, ' ', at(8))).toMatchObject({ note: null });
+    });
+  });
+});
