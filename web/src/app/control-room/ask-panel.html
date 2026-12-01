@@ -5,60 +5,68 @@
     <section id="ask-panel" aria-label="Ask FieldTrack" (keydown.escape)="close()">
       <header>
         <strong>Ask FieldTrack</strong>
-        <span class="muted">answers from live data</span>
+        <span class="muted">{{ browserDemo ? 'simulated data' : 'answers from live data' }}</span>
         <button type="button" class="btn" (click)="close()">Close</button>
       </header>
 
-      <div class="scroll" role="log" aria-label="Conversation">
-        <ol>
-          @for (message of messages(); track $index) {
-            <li class="message" [class.user]="message.role === 'User'" [class.assistant]="message.role === 'Assistant'">
-              <p>{{ message.content }}</p>
-              @if (message.toolCalls?.length) {
-                <details>
-                  <summary>{{ message.toolCalls!.length }} {{ message.toolCalls!.length === 1 ? 'tool call' : 'tool calls' }}</summary>
-                  <ol class="calls">
-                    @for (call of message.toolCalls; track $index) {
-                      <li [class.failed]="!call.ok">
-                        <div class="line">
-                          <code>{{ call.name }}</code>
-                          <span class="muted mono">{{ call.durationMs | number: '1.0-0' }} ms</span>
-                        </div>
-                        <pre class="mono">{{ call.arguments | json }}</pre>
-                        @if (!call.ok) {
-                          <span class="error">Failed: {{ call.error }}</span>
-                        }
-                      </li>
-                    }
-                  </ol>
-                </details>
-              }
-            </li>
-          } @empty {
-            <li class="muted empty">Ask about Assets, Alerts, Readings, Geofences or Alert Rules, for example "Which Assets are offline?"</li>
-          }
-        </ol>
-      </div>
+      @if (browserDemo) {
+        <p class="notice">
+          Ask needs a language model, which the Browser demo doesn't run. Watch it answer from live data in
+          <a [href]="links.askVideo" target="_blank" rel="noopener noreferrer">the Ask FieldTrack video</a>, and see its measured scores in
+          <a [href]="links.results" target="_blank" rel="noopener noreferrer">the results</a>.
+        </p>
+      } @else {
+        <div class="scroll" role="log" aria-label="Conversation">
+          <ol>
+            @for (message of messages(); track $index) {
+              <li class="message" [class.user]="message.role === 'User'" [class.assistant]="message.role === 'Assistant'">
+                <p>{{ message.content }}</p>
+                @if (message.toolCalls?.length) {
+                  <details>
+                    <summary>{{ message.toolCalls!.length }} {{ message.toolCalls!.length === 1 ? 'tool call' : 'tool calls' }}</summary>
+                    <ol class="calls">
+                      @for (call of message.toolCalls; track $index) {
+                        <li [class.failed]="!call.ok">
+                          <div class="line">
+                            <code>{{ call.name }}</code>
+                            <span class="muted mono">{{ call.durationMs | number: '1.0-0' }} ms</span>
+                          </div>
+                          <pre class="mono">{{ call.arguments | json }}</pre>
+                          @if (!call.ok) {
+                            <span class="error">Failed: {{ call.error }}</span>
+                          }
+                        </li>
+                      }
+                    </ol>
+                  </details>
+                }
+              </li>
+            } @empty {
+              <li class="muted empty">Ask about Assets, Alerts, Readings, Geofences or Alert Rules, for example "Which Assets are offline?"</li>
+            }
+          </ol>
+        </div>
 
-      <!-- Always in the page, so screen readers announce the text as it changes. -->
-      <p class="working" role="status">{{ working() ? 'Working on it…' : '' }}</p>
-      @if (failure(); as failure) {
-        <p class="error" role="alert">{{ failure }}</p>
+        <!-- Always in the page, so screen readers announce the text as it changes. -->
+        <p class="working" role="status">{{ working() ? 'Working on it…' : '' }}</p>
+        @if (failure(); as failure) {
+          <p class="error" role="alert">{{ failure }}</p>
+        }
+
+        <form (submit)="$event.preventDefault(); send()">
+          <label for="ask-question">Question</label>
+          <textarea
+            #question
+            id="ask-question"
+            rows="2"
+            [maxLength]="ask.maxMessageLength"
+            [value]="draft()"
+            (input)="draft.set(question.value)"
+            (keydown.enter)="$event.preventDefault(); send()"
+          ></textarea>
+          <button type="submit" class="btn btn-solid" [disabled]="working() || !draft().trim()">Send</button>
+        </form>
       }
-
-      <form (submit)="$event.preventDefault(); send()">
-        <label for="ask-question">Question</label>
-        <textarea
-          #question
-          id="ask-question"
-          rows="2"
-          [maxLength]="ask.maxMessageLength"
-          [value]="draft()"
-          (input)="draft.set(question.value)"
-          (keydown.enter)="$event.preventDefault(); send()"
-        ></textarea>
-        <button type="submit" class="btn btn-solid" [disabled]="working() || !draft().trim()">Send</button>
-      </form>
     </section>
   }
 }
