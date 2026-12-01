@@ -5,7 +5,7 @@
     <section id="ask-panel" aria-label="Ask FieldTrack" (keydown.escape)="close()">
       <header>
         <strong>Ask FieldTrack</strong>
-        <span class="muted">answers from live data</span>
+        <span class="muted">{{ browserDemo ? 'simulated data' : 'answers from live data' }}</span>
         <button type="button" class="btn" (click)="close()">Close</button>
       </header>
 
