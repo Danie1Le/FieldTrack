@@ -5,7 +5,7 @@ import { BROWSER_DEMO } from './browser-demo';
 
 describe('App', () => {
   async function render(browserDemo: boolean): Promise<HTMLElement> {
-    const value = browserDemo ? {} : null;
+    const value = browserDemo ? { site: { type: 'FeatureCollection', features: [] } } : null;
     TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: BROWSER_DEMO, useValue: value }] });
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
