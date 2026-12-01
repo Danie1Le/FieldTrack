@@ -76,7 +76,7 @@ export class BrowserSimulator {
 
   /** Every Alert raised so far, oldest first. */
   alerts(): Alert[] {
-    return [...this.alertList];
+    return this.alertList.map((a) => this.withLatch(a));
   }
 
   /** Every Reading the Asset's Device has delivered since the page loaded, in receive order. */
@@ -112,7 +112,12 @@ export class BrowserSimulator {
     }
 
     const alert = this.alertList[i];
-    return allowed(alert) ? (this.alertList[i] = { ...alert, ...change(alert) }) : 409;
+    return allowed(alert) ? this.withLatch((this.alertList[i] = { ...alert, ...change(alert) })) : 409;
+  }
+
+  /** An Active Alert shows whether its condition holds now (GLOSSARY: Latch); a Resolved one keeps what was stored. */
+  private withLatch(alert: Alert): Alert {
+    return alert.status === 'Resolved' ? alert : { ...alert, latched: this.breached.get(`${alert.alertRuleId}/${alert.assetId}`) === true };
   }
 
   private step(second: number): Push[] {
@@ -188,7 +193,7 @@ export class BrowserSimulator {
       };
       this.alertList.push(alert);
       this.createdAt.set(alert.id, now);
-      return [{ event: 'AlertRaised', payload: alert }];
+      return [{ event: 'AlertRaised', payload: this.withLatch(alert) }];
     }
 
     const active = this.alertList.findIndex((a) => a.alertRuleId === rule.id && a.assetId === assetId && a.status !== 'Resolved');

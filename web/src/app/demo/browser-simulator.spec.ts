@@ -172,6 +172,16 @@ describe('BrowserSimulator', () => {
       expect(raisedFor(simulator, 'Haul truck 1')).toHaveLength(2);
     });
 
+    it('shows an Active Alert as latched while its condition holds, as the API does', () => {
+      const { simulator, pushes } = run(8);
+      const [overheat] = simulator.alerts();
+
+      expect(overheat).toMatchObject({ status: 'Open', latched: true });
+      expect(raised(pushes)[0].latched).toBe(true);
+      expect(simulator.acknowledge(overheat.id, at(8))).toMatchObject({ status: 'Acknowledged', latched: true });
+      expect(simulator.alerts()[0]).toMatchObject({ status: 'Acknowledged', latched: true });
+    });
+
     it('stores an empty note as none', () => {
       const { simulator } = run(8);
 
