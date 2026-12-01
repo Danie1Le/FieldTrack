@@ -45,8 +45,12 @@ A user who watches the map and acknowledges and resolves Alerts but changes noth
 _Avoid_: Viewer, dispatcher, user
 
 **Demo Operator**:
-The shared Operator account offered to visitors of the cloud demo, created and reset on every deploy while demo mode is on, and locked out once demo mode is off or names another email. Exempt from lockout while demo mode is on; its password cannot be changed (ADR 0002).
+The shared Operator account offered to visitors of the cloud demo, created and reset on every deploy while demo mode is on, and locked out once demo mode is off or names another email. Exempt from lockout while demo mode is on; its password cannot be changed (ADR 0002). A visitor to the Browser demo is the Demo Operator too, with no sign-in.
 _Avoid_: Guest, demo user, test account
+
+**Browser demo**:
+The public demo of the dashboard that runs entirely in a visitor's browser on simulated data, with no FieldTrack server behind it. It replays a Scenario on the demo fleet, and nothing a visitor does in it outlives the page (ADR 0008).
+_Avoid_: Demo mode, live demo, static demo
 
 ### Telemetry
 
