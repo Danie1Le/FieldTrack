@@ -64,11 +64,11 @@ function engineTempC(serial: string, second: number): number {
 
 /** Where the Device is `phase` seconds into the loop: along its route, at its position, or circling a work area. */
 function positionOf(device: FleetDevice, phase: number): LatLon {
-  const meters = device.startMeters + (device.speedKph / 3.6) * phase;
   if (device.position) {
     return device.position;
   }
 
+  const meters = device.startMeters + (device.speedKph / 3.6) * phase;
   if (!device.route) {
     const [lat, lon] = workArea;
     const angle = meters / 150;
