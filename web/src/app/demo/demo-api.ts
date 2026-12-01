@@ -38,15 +38,22 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
     return refuse(request, answer, answer === 404 ? 'No Alert has this id.' : conflict);
   }
 
-  const asset = path.match(/^\/assets\/([^/]+)(\/readings)?$/);
-  const device = asset && devices.find((d) => d.assetId === decodeURIComponent(asset[1]));
-  if (asset && get && asset[1] !== 'live') {
-    // The API validates a Readings request before it looks the Asset up.
-    const range = asset[2] ? readingsRange(params) : null;
-    if (range && 'errors' in range) {
-      return reject(request, range.errors);
+  const asset = path.match(/^\/assets\/([^/]+)(\/readings|\/exports)?$/);
+  if (asset && asset[1] !== 'live' && (asset[2] === '/exports' ? request.method === 'POST' : get)) {
+    // The API validates a request before it looks the Asset up.
+    const exportBody = asset[2] === '/exports' ? (request.body as { from: string; to: string }) : null;
+    const parsed = asset[2] === '/readings' ? readingsRange(params) : null;
+    const errors =
+      parsed && 'errors' in parsed
+        ? parsed.errors
+        : exportBody && rangeErrors(Date.parse(exportBody.from), Date.parse(exportBody.to), exportSuffix);
+    if (errors) {
+      return reject(request, errors);
     }
 
+    const range = parsed as ReadingsRange | null;
+
+    const device = devices.find((d) => d.assetId === decodeURIComponent(asset[1]));
     if (!device) {
       return refuse(request, 404, 'No Asset has this id.');
     }
@@ -56,9 +63,15 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
       return ok({ id, name, type, assetGroupId, archived: false });
     }
 
-    const { from, to, thinTo } = range as ReadingsRange;
-    const inRange = simulator.readings(device.assetId).filter((r) => Date.parse(r.deviceTime) >= from && Date.parse(r.deviceTime) < to);
-    return ok(thin(inRange, thinTo));
+    if (range) {
+      return ok(thin(simulator.readings(device.assetId, range.from, range.to), range.thinTo));
+    }
+
+    // Export CSV (#42), built here; the page downloads it from a blob: URL that lives as long as the API's would.
+    const csv = readingsCsv(simulator.readings(device.assetId, Date.parse(exportBody!.from), Date.parse(exportBody!.to)));
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return ok({ url, expiresAt: new Date(now + 60_000).toISOString() });
   }
 
   if (get) {
@@ -100,13 +113,34 @@ function refuse(request: HttpRequest<unknown>, status: number, detail: string): 
   return throwError(() => new HttpErrorResponse({ status, url: request.url, error: { status, detail } }));
 }
 
+/** The API's export columns (ReadingCsvExport): times in UTC to the microsecond, an empty field for a missing sensor. */
+function readingsCsv(readings: Reading[]): string {
+  const time = (iso: string) => iso.replace(/Z$/, '000Z');
+  const rows = readings.map((r) =>
+    [r.deviceSerialNumber, r.boot, r.sequenceNumber, time(r.deviceTime), time(r.receivedTime), r.latitude, r.longitude,
+      r.speedKph, r.engineTempC, r.fuelPct, r.vibrationMmS, r.batteryV].map((value) => value ?? '').join(','),
+  );
+  return ['device_serial,boot,seq,device_time,received_time,lat,lon,speed_kph,engine_temp_c,fuel_pct,vibration_mm_s,battery_v', ...rows]
+    .map((line) => `${line}\n`)
+    .join('');
+}
+
 type ReadingsRange = { from: number; to: number; thinTo: number };
 
 /** The API's `ReadingsController.MaxThinTo` and `ReadingCsvExport.MaxRange`. */
 const maxThinTo = 5_000;
 /** `AlertsController.MaxAlerts`. */
 const maxAlerts = 500;
-const maxRangeMs =31 * 86_400_000;
+const maxRangeMs = 31 * 86_400_000;
+/** The export endpoint's message continues where the Readings one stops (ExportsController). */
+const exportSuffix = '; split a longer range into several exports';
+
+/** The range rule both endpoints share: `to` after `from` by at most 31 days. Answers the error for `to`, or null. */
+function rangeErrors(from: number, to: number, suffix: string): Record<string, string[]> | null {
+  return to <= from || to - from > maxRangeMs
+    ? { to: [`The range must end after it starts and span at most 31 days${suffix}.`] }
+    : null;
+}
 
 /**
  * The Readings query as `ReadingsController` validates it: `from` and `to` required, `to` after `from` by at most 31
@@ -140,8 +174,9 @@ function readingsRange(params: URLSearchParams): ReadingsRange | { errors: Recor
     return { errors };
   }
 
-  if (to <= from || to - from > maxRangeMs) {
-    return { errors: { to: ['The range must end after it starts and span at most 31 days.'] } };
+  const rangeProblem = rangeErrors(from, to, '');
+  if (rangeProblem) {
+    return { errors: rangeProblem };
   }
 
   return { from, to, thinTo: Number.isNaN(thinTo) ? Infinity : thinTo };
