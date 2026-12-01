@@ -15,12 +15,10 @@ function run(seconds: number, simulator = new BrowserSimulator(start)): { simula
 }
 
 const raised = (pushes: Push[]) => pushes.filter((p) => p.event === 'AlertRaised').map((p) => p.payload as Alert);
-const raisedFor = (simulator: BrowserSimulator, assetName: string) => {
-  const asset = simulator.liveAssets().find((a) => a.name === assetName)!;
-  return simulator.alerts().filter((a) => a.assetId === asset.id);
-};
-const secondsAfterStart = (iso: string) => (Date.parse(iso) - start) / 1000;
 const asset = (simulator: BrowserSimulator, name: string) => simulator.liveAssets().find((a) => a.name === name) as LiveAsset;
+const raisedFor = (simulator: BrowserSimulator, assetName: string) =>
+  simulator.alerts().filter((a) => a.assetId === asset(simulator, assetName).id);
+const secondsAfterStart = (iso: string) => (Date.parse(iso) - start) / 1000;
 
 describe('BrowserSimulator', () => {
   it('runs the demo fleet: 5 Assets, in the Haul fleet and Power site Asset Groups', () => {
@@ -130,7 +128,7 @@ describe('BrowserSimulator', () => {
     const [now, gap] = [new Date(at(6)).toISOString(), new Date(at(4)).toISOString()];
     expect((pushes[0].payload as LiveAsset[]).map((a) => a.latest?.deviceTime)).toEqual([now, now, now, gap, now]);
     const { pushes: later } = run(70);
-    const backlogOverheat = raised(later).find((a) => a.fromBacklog === false && a.message.startsWith('Engine') && a.assetId === 'gen-001');
+    const backlogOverheat = raised(later).find((a) => a.message.startsWith('Engine') && a.assetId === 'gen-001');
     expect(later.filter((p) => p.event === 'AlertUpdated' && (p.payload as Alert).id === backlogOverheat!.id)).toHaveLength(1);
   });
 

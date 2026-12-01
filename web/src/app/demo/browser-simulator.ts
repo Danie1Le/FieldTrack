@@ -69,7 +69,8 @@ export class BrowserSimulator {
       assetGroupId: device.assetGroupId,
       status: this.statusOf(device.assetId, lastReceivedAt, now),
       lastReceivedAt: lastReceivedAt === null ? null : iso(lastReceivedAt),
-      latest: readings.reduce<Reading | null>((latest, r) => (!latest || r.deviceTime > latest.deviceTime ? r : latest), null),
+      // Readings arrive in Device time order, backlog included.
+      latest: readings.at(-1) ?? null,
     }));
   }
 
