@@ -71,7 +71,9 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
           simulator
             .alerts()
             .filter((a) => (active === null || (a.status !== 'Resolved') === (active === 'true')) && (assetId === null || a.assetId === assetId))
-            .reverse(),
+            // The newest 500 by raised time, then id, both descending (AlertsController).
+            .sort((a, b) => Date.parse(b.raisedAt) - Date.parse(a.raisedAt) || b.id.localeCompare(a.id, 'en', { numeric: true }))
+            .slice(0, maxAlerts),
         );
       }
       case '/asset-groups':
@@ -102,7 +104,9 @@ type ReadingsRange = { from: number; to: number; thinTo: number };
 
 /** The API's `ReadingsController.MaxThinTo` and `ReadingCsvExport.MaxRange`. */
 const maxThinTo = 5_000;
-const maxRangeMs = 31 * 86_400_000;
+/** `AlertsController.MaxAlerts`. */
+const maxAlerts = 500;
+const maxRangeMs =31 * 86_400_000;
 
 /**
  * The Readings query as `ReadingsController` validates it: `from` and `to` required, `to` after `from` by at most 31

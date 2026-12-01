@@ -49,6 +49,24 @@ describe('demoApi', () => {
     expect((await get<Alert[]>('/api/alerts', { assetId: 'gen-001' })).map((a) => a.assetId)).toEqual(['gen-001']);
   });
 
+  it('returns the newest 500 Alerts by raised time, then id, after filtering, as the API does', async () => {
+    const alert = (n: number, raisedAt: number, assetId = 'trk-001') =>
+      ({ id: `alert-${n}`, assetId, status: 'Open', raisedAt: new Date(raisedAt).toISOString() }) as Alert;
+    // 502 Alerts raised out of order, the first two on another Asset; the two oldest fall off the cap.
+    const raised = Array.from({ length: 502 }, (_, n) => alert(n, start + ((n * 7) % 502) * 1000, n < 2 ? 'gen-001' : 'trk-001'));
+    vi.spyOn(simulator, 'alerts').mockReturnValue(raised);
+
+    const all = await get<Alert[]>('/api/alerts');
+    expect(all).toHaveLength(500);
+    expect(all.map((a) => Date.parse(a.raisedAt))).toEqual(Array.from({ length: 500 }, (_, i) => start + (501 - i) * 1000));
+    expect(await get<Alert[]>('/api/alerts', { assetId: 'gen-001' })).toHaveLength(2);
+    expect(await get<Alert[]>('/api/alerts', { assetId: 'trk-001' })).toHaveLength(500);
+
+    // Equal raised times: the higher id first.
+    vi.spyOn(simulator, 'alerts').mockReturnValue([alert(2, start), alert(10, start), alert(9, start)]);
+    expect((await get<Alert[]>('/api/alerts')).map((a) => a.id)).toEqual(['alert-10', 'alert-9', 'alert-2']);
+  });
+
   it('answers an Asset by id, and 404 for an unknown one', async () => {
     expect(await get('/api/assets/trk-001')).toEqual({ id: 'trk-001', name: 'Haul truck 1', type: 'Truck', assetGroupId: 'haul-fleet', archived: false });
     expect(await refusal(get('/api/assets/nope'))).toEqual([404, 'No Asset has this id.']);
