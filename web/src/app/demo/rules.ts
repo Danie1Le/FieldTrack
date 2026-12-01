@@ -37,7 +37,7 @@ export function evaluate(rule: RuleCondition, breached: boolean | null, reading:
       return breached ? { breached: false, raised: null, cleared: true } : { breached, raised: null, cleared: false };
     case 'GeofenceExit': {
       // The first Reading only sets the baseline, so an Alert needs an observed crossing (ADR 0005).
-      const outside = !within(rule.geofence.area.coordinates[0], reading.longitude, reading.latitude);
+      const outside = !within(rule.geofence.area.coordinates, reading.longitude, reading.latitude);
       return transition(breached ?? outside, outside, `Left Geofence ${rule.geofence.name}`);
     }
     case 'Threshold': {
@@ -73,14 +73,20 @@ function transition(was: boolean, now: boolean, message: string): RuleOutcome {
   return { breached: now, raised: now && !was ? message : null, cleared: was && !now };
 }
 
-/** Whether the position is inside the ring of `[lon, lat]` positions or on its edge, planar on degrees like ingest's Geofence. */
-function within(ring: number[][], lon: number, lat: number): boolean {
+/** Whether the position is in the area (its outer ring, then holes) or on any ring's edge, planar on degrees like ingest's Geofence. */
+function within([outer, ...holes]: number[][][], lon: number, lat: number): boolean {
+  const place = where(outer, lon, lat);
+  return place === 'edge' || (place === 'inside' && !holes.some((hole) => where(hole, lon, lat) === 'inside'));
+}
+
+/** Where the position lies against one ring of `[lon, lat]` positions. */
+function where(ring: number[][], lon: number, lat: number): 'inside' | 'edge' | 'outside' {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [[x1, y1], [x2, y2]] = [ring[i], ring[j]];
     const onLine = (x2 - x1) * (lat - y1) === (y2 - y1) * (lon - x1);
     if (onLine && lon >= Math.min(x1, x2) && lon <= Math.max(x1, x2) && lat >= Math.min(y1, y2) && lat <= Math.max(y1, y2)) {
-      return true;
+      return 'edge';
     }
 
     if (y1 > lat !== y2 > lat && lon < x1 + ((lat - y1) * (x2 - x1)) / (y2 - y1)) {
@@ -88,5 +94,5 @@ function within(ring: number[][], lon: number, lat: number): boolean {
     }
   }
 
-  return inside;
+  return inside ? 'inside' : 'outside';
 }
