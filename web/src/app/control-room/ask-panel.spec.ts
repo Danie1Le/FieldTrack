@@ -81,6 +81,11 @@ describe('AskPanel', () => {
     const panel = page().querySelector('#ask-panel')!;
     expect(panel.textContent).toContain("Ask needs a language model, which the Browser demo doesn't run.");
     expect([...panel.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([browserDemoLinks.askVideo, browserDemoLinks.results]);
+    expect([...panel.querySelectorAll('a')].map((a) => [a.target, a.rel])).toEqual([
+      ['_blank', 'noopener noreferrer'],
+      ['_blank', 'noopener noreferrer'],
+    ]);
+    expect(panel.querySelector('header')!.textContent).not.toContain('live data');
     expect(panel.querySelector('form')).toBeNull();
     api.expectNone('/api/ask/status');
   });
