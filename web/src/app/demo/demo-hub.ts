@@ -1,5 +1,5 @@
 import { LiveHubConnection } from '../control-room/live-fleet';
-import { BrowserSimulator, Push } from './browser-simulator';
+import { BrowserSimulator } from './browser-simulator';
 
 /**
  * The live hub connection of the Browser demo (the `LIVE_HUB` seam, ADR 0008): while started it runs the simulator once
@@ -30,6 +30,6 @@ export class DemoHub implements LiveHubConnection {
   }
 
   private run(): void {
-    this.simulator.advanceTo(Date.now()).forEach((push: Push) => this.handlers.get(push.event)?.(push.payload as never));
+    this.simulator.advanceTo(Date.now()).forEach((push) => this.handlers.get(push.event)?.(push.payload as never));
   }
 }

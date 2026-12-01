@@ -85,7 +85,7 @@ jobs:
 
       # The Browser demo (ADR 0008): the same app with the simulator swapped in.
       - name: Build Browser demo
-        run: npx ng build --configuration demo
+        run: npx ng build --configuration production,demo
 
       # Vitest.
       - name: Test web

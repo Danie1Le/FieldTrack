@@ -83,9 +83,13 @@ public sealed class RuleCaseTests
         };
     }
 
-    // GeoJSON Polygon coordinates: the outer ring of [lon, lat] positions.
-    private static Polygon Area(JsonNode coordinates) =>
-        new(new LinearRing([.. coordinates[0]!.AsArray().Select(p => new Coordinate((double)p![0]!, (double)p[1]!))]));
+    // GeoJSON Polygon coordinates: the outer ring of [lon, lat] positions, then any holes.
+    private static Polygon Area(JsonNode coordinates)
+    {
+        LinearRing Ring(JsonNode ring) => new([.. ring.AsArray().Select(p => new Coordinate((double)p![0]!, (double)p[1]!))]);
+        var rings = coordinates.AsArray().Select(r => Ring(r!)).ToArray();
+        return new Polygon(rings[0], rings[1..]);
+    }
 
     private static Reading Reading(JsonNode values, long sequenceNumber, DateTimeOffset at)
     {

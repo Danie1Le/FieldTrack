@@ -40,6 +40,19 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
 
   const asset = path.match(/^\/assets\/([^/]+)(\/readings|\/exports)?$/);
   if (asset && asset[1] !== 'live' && (asset[2] === '/exports' ? request.method === 'POST' : get)) {
+    // The API validates a request before it looks the Asset up.
+    const exportBody = asset[2] === '/exports' ? (request.body as { from: string; to: string }) : null;
+    const parsed = asset[2] === '/readings' ? readingsRange(params) : null;
+    const errors =
+      parsed && 'errors' in parsed
+        ? parsed.errors
+        : exportBody && rangeErrors(Date.parse(exportBody.from), Date.parse(exportBody.to), exportSuffix);
+    if (errors) {
+      return reject(request, errors);
+    }
+
+    const range = parsed as ReadingsRange | null;
+
     const device = devices.find((d) => d.assetId === decodeURIComponent(asset[1]));
     if (!device) {
       return refuse(request, 404, 'No Asset has this id.');
@@ -50,14 +63,12 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
       return ok({ id, name, type, assetGroupId, archived: false });
     }
 
-    if (asset[2] === '/readings') {
-      const [from, to] = ['from', 'to'].map((name) => Date.parse(params.get(name) ?? ''));
-      return ok(thin(simulator.readings(device.assetId, from, to), Number(params.get('thinTo')) || Infinity));
+    if (range) {
+      return ok(thin(simulator.readings(device.assetId, range.from, range.to), range.thinTo));
     }
 
     // Export CSV (#42), built here; the page downloads it from a blob: URL that lives as long as the API's would.
-    const range = request.body as { from: string; to: string };
-    const csv = readingsCsv(simulator.readings(device.assetId, Date.parse(range.from), Date.parse(range.to)));
+    const csv = readingsCsv(simulator.readings(device.assetId, Date.parse(exportBody!.from), Date.parse(exportBody!.to)));
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return ok({ url, expiresAt: new Date(now + 60_000).toISOString() });
@@ -73,7 +84,9 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
           simulator
             .alerts()
             .filter((a) => (active === null || (a.status !== 'Resolved') === (active === 'true')) && (assetId === null || a.assetId === assetId))
-            .reverse(),
+            // The newest 500 by raised time, then id, both descending (AlertsController).
+            .sort((a, b) => Date.parse(b.raisedAt) - Date.parse(a.raisedAt) || b.id.localeCompare(a.id, 'en', { numeric: true }))
+            .slice(0, maxAlerts),
         );
       }
       case '/asset-groups':
@@ -101,7 +114,7 @@ function refuse(request: HttpRequest<unknown>, status: number, detail: string): 
 }
 
 /** The API's export columns (ReadingCsvExport): times in UTC to the microsecond, an empty field for a missing sensor. */
-export function readingsCsv(readings: Reading[]): string {
+function readingsCsv(readings: Reading[]): string {
   const time = (iso: string) => iso.replace(/Z$/, '000Z');
   const rows = readings.map((r) =>
     [r.deviceSerialNumber, r.boot, r.sequenceNumber, time(r.deviceTime), time(r.receivedTime), r.latitude, r.longitude,
@@ -112,13 +125,96 @@ export function readingsCsv(readings: Reading[]): string {
     .join('');
 }
 
-/** At most `count` Readings, evenly spaced, keeping the first and last, as `?thinTo=` does. */
+type ReadingsRange = { from: number; to: number; thinTo: number };
+
+/** The API's `ReadingsController.MaxThinTo` and `ReadingCsvExport.MaxRange`. */
+const maxThinTo = 5_000;
+/** `AlertsController.MaxAlerts`. */
+const maxAlerts = 500;
+const maxRangeMs = 31 * 86_400_000;
+/** The export endpoint's message continues where the Readings one stops (ExportsController). */
+const exportSuffix = '; split a longer range into several exports';
+
+/** The range rule both endpoints share: `to` after `from` by at most 31 days. Answers the error for `to`, or null. */
+function rangeErrors(from: number, to: number, suffix: string): Record<string, string[]> | null {
+  return to <= from || to - from > maxRangeMs
+    ? { to: [`The range must end after it starts and span at most 31 days${suffix}.`] }
+    : null;
+}
+
+/**
+ * The Readings query as `ReadingsController` validates it: `from` and `to` required, `to` after `from` by at most 31
+ * days, `thinTo` from 2 to 5,000. Answers the messages the API gives, keyed by parameter.
+ */
+function readingsRange(params: URLSearchParams): ReadingsRange | { errors: Record<string, string[]> } {
+  const errors: Record<string, string[]> = {};
+  const value = (name: string, parse: (text: string) => number, required: boolean) => {
+    const text = params.get(name);
+    if (text === null || text === '') {
+      if (required) {
+        errors[name] = [`The ${name} field is required.`];
+      }
+      return NaN;
+    }
+
+    const parsed = parse(text);
+    if (Number.isNaN(parsed)) {
+      errors[name] = [`The value '${text}' is not valid for ${name}.`];
+    }
+    return parsed;
+  };
+  const from = value('from', Date.parse, true);
+  const to = value('to', Date.parse, true);
+  const thinTo = value('thinTo', (text) => (/^[+-]?\d+$/.test(text) ? Number(text) : NaN), false);
+  if (!Number.isNaN(thinTo) && (thinTo < 2 || thinTo > maxThinTo)) {
+    errors['thinTo'] = [`The field thinTo must be between 2 and ${maxThinTo}.`];
+  }
+
+  if (Object.keys(errors).length) {
+    return { errors };
+  }
+
+  const rangeProblem = rangeErrors(from, to, '');
+  if (rangeProblem) {
+    return { errors: rangeProblem };
+  }
+
+  return { from, to, thinTo: Number.isNaN(thinTo) ? Infinity : thinTo };
+}
+
+/**
+ * A range holding more than `count` Readings, thinned as `?thinTo=` does: the first Reading of each of `count` - 1 even
+ * slices of Device time between its first and last Reading, then the last. A slice holding nothing, such as a Power-off
+ * gap, gives no point, so a gap stays a gap.
+ */
 function thin(readings: Reading[], count: number): Reading[] {
   if (readings.length <= count) {
     return readings;
   }
 
-  return Array.from({ length: count }, (_, i) => readings[Math.round((i * (readings.length - 1)) / (count - 1))]);
+  const times = readings.map((r) => Date.parse(r.deviceTime));
+  const [first, last] = [times[0], times[times.length - 1]];
+  const slices = count - 1;
+  const picked: Reading[] = [];
+  let next = 0;
+  for (let slice = 0; slice < slices; slice++) {
+    const [lower, upper] = [first + ((last - first) * slice) / slices, first + ((last - first) * (slice + 1)) / slices];
+    while (next < readings.length && times[next] < lower) {
+      next++;
+    }
+
+    if (next < readings.length && times[next] < upper) {
+      picked.push(readings[next]);
+    }
+  }
+
+  return [...picked, readings[readings.length - 1]];
+}
+
+/** A 400 in the shape of ASP.NET's `ValidationProblem`. */
+function reject(request: HttpRequest<unknown>, errors: Record<string, string[]>): Observable<never> {
+  const error = { title: 'One or more validation errors occurred.', status: 400, errors };
+  return throwError(() => new HttpErrorResponse({ status: 400, url: request.url, error }));
 }
 
 /** A day's tokens for the Demo Operator. The access token is shaped like the API's JWT, unsigned: nothing checks it here. */

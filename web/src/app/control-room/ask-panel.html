@@ -5,15 +5,15 @@
     <section id="ask-panel" aria-label="Ask FieldTrack" (keydown.escape)="close()">
       <header>
         <strong>Ask FieldTrack</strong>
-        <span class="muted">answers from live data</span>
+        <span class="muted">{{ browserDemo ? 'simulated data' : 'answers from live data' }}</span>
         <button type="button" class="btn" (click)="close()">Close</button>
       </header>
 
       @if (browserDemo) {
         <p class="notice">
           Ask needs a language model, which the Browser demo doesn't run. Watch it answer from live data in
-          <a [href]="links.askVideo">the Ask FieldTrack video</a>, and see its measured scores in
-          <a [href]="links.results">the results</a>.
+          <a [href]="links.askVideo" target="_blank" rel="noopener noreferrer">the Ask FieldTrack video</a>, and see its measured scores in
+          <a [href]="links.results" target="_blank" rel="noopener noreferrer">the results</a>.
         </p>
       } @else {
         <div class="scroll" role="log" aria-label="Conversation">

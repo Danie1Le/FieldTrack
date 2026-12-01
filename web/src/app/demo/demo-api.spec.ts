@@ -49,19 +49,35 @@ describe('demoApi', () => {
     expect((await get<Alert[]>('/api/alerts', { assetId: 'gen-001' })).map((a) => a.assetId)).toEqual(['gen-001']);
   });
 
+  it('returns the newest 500 Alerts by raised time, then id, after filtering, as the API does', async () => {
+    const alert = (n: number, raisedAt: number, assetId = 'trk-001') =>
+      ({ id: `alert-${n}`, assetId, status: 'Open', raisedAt: new Date(raisedAt).toISOString() }) as Alert;
+    // 502 Alerts raised out of order, the first two on another Asset; the two oldest fall off the cap.
+    const raised = Array.from({ length: 502 }, (_, n) => alert(n, start + ((n * 7) % 502) * 1000, n < 2 ? 'gen-001' : 'trk-001'));
+    vi.spyOn(simulator, 'alerts').mockReturnValue(raised);
+
+    const all = await get<Alert[]>('/api/alerts');
+    expect(all).toHaveLength(500);
+    expect(all.map((a) => Date.parse(a.raisedAt))).toEqual(Array.from({ length: 500 }, (_, i) => start + (501 - i) * 1000));
+    expect(await get<Alert[]>('/api/alerts', { assetId: 'gen-001' })).toHaveLength(2);
+    expect(await get<Alert[]>('/api/alerts', { assetId: 'trk-001' })).toHaveLength(500);
+
+    // Equal raised times: the higher id first.
+    vi.spyOn(simulator, 'alerts').mockReturnValue([alert(2, start), alert(10, start), alert(9, start)]);
+    expect((await get<Alert[]>('/api/alerts')).map((a) => a.id)).toEqual(['alert-10', 'alert-9', 'alert-2']);
+  });
+
   it('answers an Asset by id, and 404 for an unknown one', async () => {
     expect(await get('/api/assets/trk-001')).toEqual({ id: 'trk-001', name: 'Haul truck 1', type: 'Truck', assetGroupId: 'haul-fleet', archived: false });
     expect(await refusal(get('/api/assets/nope'))).toEqual([404, 'No Asset has this id.']);
     expect(await refusal(get('/api/assets/nope/readings', { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' }))).toEqual([404, 'No Asset has this id.']);
   });
 
-  it('answers the Readings of a range by Device time, thinned to thinTo keeping the first and last', async () => {
+  it('answers the Readings of a range by Device time, from inclusive to exclusive as the API does', async () => {
     const range = { from: new Date(start + 5_000).toISOString(), to: new Date(start + 10_000).toISOString() };
 
     const all = await get<Reading[]>('/api/assets/trk-001/readings', range);
     expect(all.map((r) => r.sequenceNumber)).toEqual([5, 6, 7, 8, 9]);
-    const thinned = await get<Reading[]>('/api/assets/trk-001/readings', { ...range, thinTo: 3 });
-    expect(thinned.map((r) => r.sequenceNumber)).toEqual([5, 7, 9]);
     expect(await get<Reading[]>('/api/assets/trk-001/readings', { from: '2027-01-01T00:00:00Z', to: '2027-01-02T00:00:00Z' })).toEqual([]);
     // The Asset page's default 24 h: generated history plus the live Readings, thinned as it asks.
     const day = { from: new Date(start + 20_000 - 86_400_000).toISOString(), to: new Date(start + 20_000).toISOString(), thinTo: 1500 };
@@ -85,6 +101,57 @@ describe('demoApi', () => {
       '',
     ]);
     expect(await refusal(post('/api/assets/nope/exports', range))).toEqual([404, 'No Asset has this id.']);
+  });
+
+  it('refuses an export range the API refuses with 400, before it looks the Asset up', async () => {
+    const exportOf = (assetId: string, from: string, to: string) =>
+      post(`/api/assets/${assetId}/exports`, { from, to }).then(() => null, (e: HttpErrorResponse) => [e.status, e.error.errors]);
+    const [from, to] = ['2026-12-01T12:00:00Z', '2026-12-01T13:00:00Z'];
+    const problem = { to: ['The range must end after it starts and span at most 31 days; split a longer range into several exports.'] };
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:demo/1');
+
+    expect(await exportOf('gen-001', from, from)).toEqual([400, problem]);
+    expect(await exportOf('gen-001', to, from)).toEqual([400, problem]);
+    expect(await exportOf('gen-001', from, '2027-01-01T12:00:01Z')).toEqual([400, problem]);
+    expect(await exportOf('nope', from, from)).toEqual([400, problem]);
+    expect(created).not.toHaveBeenCalled();
+    // The 31-day limit itself is allowed.
+    expect(await post('/api/assets/gen-001/exports', { from, to: '2027-01-01T12:00:00Z' })).toMatchObject({ url: 'blob:demo/1' });
+  });
+
+  it('thins to the first Reading of each even slice of time, then the last, so a Power-off gap stays a gap', async () => {
+    const at = (seconds: number) => ({ sequenceNumber: seconds, deviceTime: new Date(start + seconds * 1000).toISOString() }) as Reading;
+    // Seconds 0-4, a Power-off gap, then 100-104.
+    vi.spyOn(simulator, 'readings').mockReturnValue([0, 1, 2, 3, 4, 100, 101, 102, 103, 104].map(at));
+    const range = { from: new Date(start).toISOString(), to: new Date(start + 200_000).toISOString() };
+
+    // Slices of the 104 s span, 34.67 s each: the middle one holds nothing, so it gives no point.
+    expect((await get<Reading[]>('/api/assets/trk-001/readings', { ...range, thinTo: 4 })).map((r) => r.sequenceNumber)).toEqual([0, 100, 104]);
+    // Not more than thinTo Readings: nothing is thinned.
+    expect((await get<Reading[]>('/api/assets/trk-001/readings', { ...range, thinTo: 10 })).map((r) => r.sequenceNumber)).toHaveLength(10);
+    expect((await get<Reading[]>('/api/assets/trk-001/readings', { ...range, thinTo: 2 })).map((r) => r.sequenceNumber)).toEqual([0, 104]);
+  });
+
+  it('refuses a Readings range the API refuses with 400, in the API validation shape', async () => {
+    const readings = (params: Record<string, string | number>) =>
+      get('/api/assets/trk-001/readings', params).then(() => null, (e: HttpErrorResponse) => [e.status, e.error.errors]);
+    const [from, to] = ['2026-12-01T12:00:00Z', '2026-12-01T13:00:00Z'];
+
+    expect(await readings({ to })).toEqual([400, { from: ['The from field is required.'] }]);
+    expect(await readings({ from })).toEqual([400, { to: ['The to field is required.'] }]);
+    expect(await readings({ from: 'soon', to })).toEqual([400, { from: ["The value 'soon' is not valid for from."] }]);
+    expect(await readings({ from, to: from })).toEqual([400, { to: ['The range must end after it starts and span at most 31 days.'] }]);
+    expect(await readings({ from: to, to: from })).toEqual([400, { to: ['The range must end after it starts and span at most 31 days.'] }]);
+    expect(await readings({ from, to: '2027-01-01T12:00:01Z' })).toEqual([400, { to: ['The range must end after it starts and span at most 31 days.'] }]);
+    for (const thinTo of [0, 1, 5001]) {
+      expect(await readings({ from, to, thinTo })).toEqual([400, { thinTo: ['The field thinTo must be between 2 and 5000.'] }]);
+    }
+    expect(await readings({ from, to, thinTo: 'many' })).toEqual([400, { thinTo: ["The value 'many' is not valid for thinTo."] }]);
+    // Validation comes before the Asset lookup, as in the API.
+    expect(await get('/api/assets/nope/readings', { to }).then(() => null, (e: HttpErrorResponse) => e.status)).toBe(400);
+    // The limits themselves are allowed.
+    expect(await get('/api/assets/trk-001/readings', { from, to: '2027-01-01T12:00:00Z', thinTo: 2 })).toEqual(expect.any(Array));
+    expect(await get('/api/assets/trk-001/readings', { from, to, thinTo: 5000 })).toEqual(expect.any(Array));
   });
 
   it('Acknowledges and Resolves in memory, refusing as the API does', async () => {

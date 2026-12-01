@@ -1,6 +1,7 @@
 import { AssetGroup, AssetType, Geofence, Sensor } from '../control-room/live';
 import { ManagedRule } from '../manage/api';
 import demo from '../../../../src/FieldTrack.Simulator/fleets/demo.json';
+import setup from '../../../../src/FieldTrack.Simulator/fleets/demo-setup.json';
 import scenario from '../../../../src/FieldTrack.Simulator/fleets/demo-scenario.json';
 import haulRoad from '../../../../src/FieldTrack.Simulator/fleets/routes/haul-road.gpx' with { loader: 'text' };
 import siteLoop from '../../../../src/FieldTrack.Simulator/fleets/routes/site-loop.gpx' with { loader: 'text' };
@@ -41,19 +42,21 @@ const routes: Record<string, string> = { 'routes/haul-road.gpx': haulRoad, 'rout
 const points = (gpx: string): LatLon[] => [...gpx.matchAll(/<trkpt lat="([-\d.]+)" lon="([-\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
 const sensorOf = (name: string) => (name[0].toUpperCase() + name.slice(1)) as Sensor;
 
-// DemoSetup's Asset Groups (src/FieldTrack.Simulator/DemoSetup.cs); Excavator 1 stays out of both.
-export const groups: AssetGroup[] = [
-  { id: 'haul-fleet', name: 'Haul fleet' },
-  { id: 'power-site', name: 'Power site' },
-];
-const groupOf: Record<string, string> = { 'TRK-001': 'haul-fleet', 'TRK-002': 'haul-fleet', 'GEN-001': 'power-site', 'SUB-001': 'power-site' };
+// The Geofence, Asset Groups and Alert Rules are DemoSetup's own file (fleets/demo-setup.json); ids are slugs of the names.
+const slug = (name: string) => name.toLowerCase().replace(/^demo: /, '').replace(/[^a-z0-9]+/g, '-');
+
+export const groups: AssetGroup[] = setup.groups.map((g) => ({ id: slug(g.name), name: g.name }));
+const groupIdOf = (assetName: string) => {
+  const group = setup.groups.find((g) => g.assets.includes(assetName));
+  return group ? slug(group.name) : null;
+};
 
 export const devices: FleetDevice[] = demo.devices.map((d) => ({
   serial: d.serial,
   assetId: d.serial.toLowerCase(),
   assetName: d.assetName,
   assetType: d.assetType as AssetType,
-  assetGroupId: groupOf[d.serial] ?? null,
+  assetGroupId: groupIdOf(d.assetName),
   sensors: d.sensors.map(sensorOf),
   noise: Object.fromEntries(Object.entries(d.noise).map(([sensor, sigma]) => [sensorOf(sensor), sigma])),
   speedKph: 'speedKph' in d ? (d.speedKph ?? 0) : 0,
@@ -64,48 +67,45 @@ export const devices: FleetDevice[] = demo.devices.map((d) => ({
 }));
 
 /** DemoSetup's Geofence, which Haul truck 2 starts in. */
-export const northYard: Geofence = {
-  id: 'north-yard',
-  name: 'North yard',
-  kind: 'Inclusion',
-  area: {
-    type: 'Polygon',
-    coordinates: [[[-122.6845, 45.528], [-122.6805, 45.528], [-122.6805, 45.53], [-122.6845, 45.53], [-122.6845, 45.528]]],
-  },
-};
+export const northYard: Geofence = { id: slug(setup.yard.name), ...setup.yard, kind: 'Inclusion', area: { ...setup.yard.area, type: 'Polygon' } };
 
-const rule = (r: Partial<ManagedRule> & Pick<ManagedRule, 'id' | 'name' | 'kind' | 'severity'>): ManagedRule => ({
-  assetId: null,
-  assetGroupId: null,
+/** One rule of fleets/demo-setup.json, which names its Asset, Asset Group and Geofence. */
+interface RuleSpec {
+  name: string;
+  kind: ManagedRule['kind'];
+  severity: ManagedRule['severity'];
+  asset?: string;
+  assetGroup?: string;
+  geofence?: string;
+  sensor?: ManagedRule['sensor'];
+  operator?: ManagedRule['operator'];
+  threshold?: number;
+  hysteresis?: number;
+  offlineSeconds?: number;
+}
+
+/** Where the Browser demo deliberately differs from DemoSetup, by rule name: its Offline rule waits 15 s instead of 60 s (ADR 0008), so it shows inside the first 30 s. */
+export const demoOverrides: Record<string, Partial<ManagedRule>> = { 'Demo: Generator 1 offline': { offlineSeconds: 15 } };
+
+const assetIdOf = (assetName: string) => demo.devices.find((d) => d.assetName === assetName)!.serial.toLowerCase();
+
+/** DemoSetup's Alert Rules, with `demoOverrides` applied. */
+export const rules: ManagedRule[] = (setup.rules as RuleSpec[]).map((r) => ({
+  id: slug(r.name),
+  name: r.name,
+  kind: r.kind,
+  severity: r.severity,
+  assetId: r.asset ? assetIdOf(r.asset) : null,
+  assetGroupId: r.assetGroup ? slug(r.assetGroup) : null,
   enabled: true,
-  sensor: null,
-  operator: null,
-  threshold: null,
-  hysteresis: null,
-  geofenceId: null,
-  offlineSeconds: null,
-  ...r,
-});
-const overheat = { kind: 'Threshold', severity: 'Critical', sensor: 'EngineTempC', operator: 'GreaterThan', threshold: 105, hysteresis: 5 } as const;
-
-/** DemoSetup's Alert Rules, except that the Offline rule waits 15 s instead of 60 s, so it shows inside the first 30 s. */
-export const rules: ManagedRule[] = [
-  rule({ id: 'truck-1-overheat', name: 'Demo: Haul truck 1 overheat', assetId: 'trk-001', ...overheat }),
-  rule({ id: 'truck-2-left-yard', name: 'Demo: Haul truck 2 left North yard', kind: 'GeofenceExit', severity: 'Warning', assetId: 'trk-002', geofenceId: northYard.id }),
-  rule({ id: 'generator-1-overheat', name: 'Demo: Generator 1 overheat', assetId: 'gen-001', ...overheat }),
-  rule({ id: 'generator-1-offline', name: 'Demo: Generator 1 offline', kind: 'Offline', severity: 'Warning', assetId: 'gen-001', offlineSeconds: 15 }),
-  rule({
-    id: 'haul-fleet-low-fuel',
-    name: 'Demo: Haul fleet low fuel',
-    kind: 'Threshold',
-    severity: 'Warning',
-    assetGroupId: 'haul-fleet',
-    sensor: 'FuelPct',
-    operator: 'LessThan',
-    threshold: 10,
-    hysteresis: 2,
-  }),
-];
+  sensor: r.sensor ?? null,
+  operator: r.operator ?? null,
+  threshold: r.threshold ?? null,
+  hysteresis: r.hysteresis ?? null,
+  geofenceId: r.geofence ? slug(r.geofence) : null,
+  offlineSeconds: r.offlineSeconds ?? null,
+  ...demoOverrides[r.name],
+}));
 
 // The demo Scenario's Injections in its order, retimed for a 3-minute loop so every visitor sees an Overheat (~5 s),
 // a Coverage gap that leaves Generator 1 silent (Offline at ~20 s, the backlog then raises and clears its Overheat)
