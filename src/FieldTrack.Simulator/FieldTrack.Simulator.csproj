@@ -18,6 +18,11 @@
     <PackageReference Include="Npgsql" />
   </ItemGroup>
 
+  <!-- The demo's Geofence, Asset Groups and Alert Rules: one file for DemoSetup and the Browser demo (web/src/app/demo/fleet.ts). -->
+  <ItemGroup>
+    <EmbeddedResource Include="fleets\demo-setup.json" LogicalName="demo-setup.json" />
+  </ItemGroup>
+
   <!-- Internal types stay internal; the test projects exercise them directly. -->
   <ItemGroup>
     <InternalsVisibleTo Include="FieldTrack.UnitTests" />
