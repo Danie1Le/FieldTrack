@@ -38,9 +38,9 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
     return refuse(request, answer, answer === 404 ? 'No Alert has this id.' : conflict);
   }
 
-  const asset = path.match(/^\/assets\/([^/]+)(\/readings)?$/);
-  const device = asset && devices.find((d) => d.assetId === decodeURIComponent(asset[1]));
-  if (asset && get && asset[1] !== 'live') {
+  const asset = path.match(/^\/assets\/([^/]+)(\/readings|\/exports)?$/);
+  if (asset && asset[1] !== 'live' && (asset[2] === '/exports' ? request.method === 'POST' : get)) {
+    const device = devices.find((d) => d.assetId === decodeURIComponent(asset[1]));
     if (!device) {
       return refuse(request, 404, 'No Asset has this id.');
     }
@@ -50,9 +50,17 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
       return ok({ id, name, type, assetGroupId, archived: false });
     }
 
-    const [from, to] = ['from', 'to'].map((name) => Date.parse(params.get(name) ?? ''));
-    const inRange = simulator.readings(device.assetId).filter((r) => Date.parse(r.deviceTime) >= from && Date.parse(r.deviceTime) <= to);
-    return ok(thin(inRange, Number(params.get('thinTo')) || Infinity));
+    if (asset[2] === '/readings') {
+      const [from, to] = ['from', 'to'].map((name) => Date.parse(params.get(name) ?? ''));
+      return ok(thin(simulator.readings(device.assetId, from, to), Number(params.get('thinTo')) || Infinity));
+    }
+
+    // Export CSV (#42), built here; the page downloads it from a blob: URL that lives as long as the API's would.
+    const range = request.body as { from: string; to: string };
+    const csv = readingsCsv(simulator.readings(device.assetId, Date.parse(range.from), Date.parse(range.to)));
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return ok({ url, expiresAt: new Date(now + 60_000).toISOString() });
   }
 
   if (get) {
@@ -90,6 +98,18 @@ const ok = <T>(body: T): Observable<HttpResponse<T>> => of(new HttpResponse({ st
 
 function refuse(request: HttpRequest<unknown>, status: number, detail: string): Observable<never> {
   return throwError(() => new HttpErrorResponse({ status, url: request.url, error: { status, detail } }));
+}
+
+/** The API's export columns (ReadingCsvExport): times in UTC to the microsecond, an empty field for a missing sensor. */
+export function readingsCsv(readings: Reading[]): string {
+  const time = (iso: string) => iso.replace(/Z$/, '000Z');
+  const rows = readings.map((r) =>
+    [r.deviceSerialNumber, r.boot, r.sequenceNumber, time(r.deviceTime), time(r.receivedTime), r.latitude, r.longitude,
+      r.speedKph, r.engineTempC, r.fuelPct, r.vibrationMmS, r.batteryV].map((value) => value ?? '').join(','),
+  );
+  return ['device_serial,boot,seq,device_time,received_time,lat,lon,speed_kph,engine_temp_c,fuel_pct,vibration_mm_s,battery_v', ...rows]
+    .map((line) => `${line}\n`)
+    .join('');
 }
 
 /** At most `count` Readings, evenly spaced, keeping the first and last, as `?thinTo=` does. */

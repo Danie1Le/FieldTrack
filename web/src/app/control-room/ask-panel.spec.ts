@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { BROWSER_DEMO, browserDemoLinks } from '../browser-demo';
 import { AskPanel } from './ask-panel';
 
 describe('AskPanel', () => {
@@ -64,6 +65,25 @@ describe('AskPanel', () => {
   }
 
   const maxLength = () => page().querySelector('#ask-question')!.getAttribute('maxlength');
+
+  it('in the Browser demo, offers Ask and opens a notice with links instead of a conversation, asking nothing', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: BROWSER_DEMO, useValue: { site: { type: 'FeatureCollection', features: [] } } }],
+    });
+    api = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AskPanel);
+    await settle();
+
+    toggle()!.click();
+    await settle();
+
+    const panel = page().querySelector('#ask-panel')!;
+    expect(panel.textContent).toContain("Ask needs a language model, which the Browser demo doesn't run.");
+    expect([...panel.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([browserDemoLinks.askVideo, browserDemoLinks.results]);
+    expect(panel.querySelector('form')).toBeNull();
+    api.expectNone('/api/ask/status');
+  });
 
   it('shows nothing when Ask is off', async () => {
     await status(false);

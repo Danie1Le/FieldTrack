@@ -163,3 +163,12 @@ textarea {
   padding: 5px 7px;
   resize: vertical;
 }
+
+.notice {
+  margin: 0;
+  padding: 12px;
+}
+
+.notice a {
+  color: var(--accent);
+}

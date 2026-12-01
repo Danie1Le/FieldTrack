@@ -121,7 +121,8 @@ export class AssetDetail {
         this.http.post<{ url: string }>(`/api/assets/${encodeURIComponent(this.id())}/exports`, range),
       );
       const link = document.createElement('a');
-      link.href = `/api${url}`;
+      // An API path; the Browser demo (ADR 0008) answers with a complete blob: URL of a CSV built in the page.
+      link.href = url.startsWith('/') ? `/api${url}` : url;
       // A refused download then fails in the download UI instead of replacing the page.
       link.download = '';
       link.click();

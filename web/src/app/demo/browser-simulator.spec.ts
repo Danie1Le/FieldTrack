@@ -134,6 +134,24 @@ describe('BrowserSimulator', () => {
     expect(later.filter((p) => p.event === 'AlertUpdated' && (p.payload as Alert).id === backlogOverheat!.id)).toHaveLength(1);
   });
 
+  it('has 24 h of generated history before the page loaded, one calm Reading a minute in Boot 1, then the live Readings', () => {
+    const { simulator } = run(3);
+    const iso = (time: number) => new Date(time).toISOString();
+    const day = 86_400_000;
+
+    const all = simulator.readings('trk-001', start - day, start + 4_000);
+    expect(all).toHaveLength(1440 + 4);
+    expect(all[0]).toMatchObject({ boot: 1, sequenceNumber: 0, deviceTime: iso(start - day) });
+    expect(all[1439]).toMatchObject({ boot: 1, sequenceNumber: 1439, deviceTime: iso(start - 60_000) });
+    expect(all[1440]).toMatchObject({ boot: 2, sequenceNumber: 0, deviceTime: iso(start) });
+    expect(Math.max(...all.slice(0, 1440).map((r) => r.engineTempC!))).toBeLessThan(95);
+    // Device time in [from, to), as the API reads history.
+    expect(simulator.readings('trk-001', start - 120_000, start - 60_000).map((r) => r.deviceTime)).toEqual([iso(start - 120_000)]);
+    expect(simulator.readings('trk-001', start - 2 * day, start - day)).toEqual([]);
+    expect(simulator.readings('trk-001', start + 1_000, start + 3_000).map((r) => r.sequenceNumber)).toEqual([1, 2]);
+    expect(simulator.readings('no-such-asset', start - day, start)).toEqual([]);
+  });
+
   describe('Alert actions, in memory as the Demo Operator', () => {
     it('Acknowledges an Open Alert once', () => {
       const { simulator } = run(8);
