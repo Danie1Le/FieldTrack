@@ -1,4 +1,5 @@
-import { devices, injections, rules } from './fleet';
+import setup from '../../../../src/FieldTrack.Simulator/fleets/demo-setup.json';
+import { demoOverrides, devices, injections, northYard, rules } from './fleet';
 import { injectionsAt, readingAt } from './simulated-device';
 
 const start = Date.parse('2026-12-01T12:00:00Z');
@@ -35,6 +36,20 @@ describe('the Browser demo fleet', () => {
       ['Demo: Haul fleet low fuel', 'Threshold', 'Warning'],
     ]);
     expect(rules[3].offlineSeconds).toBe(15);
+  });
+
+  it("is DemoSetup's file except for the one named override: North yard, Asset Groups and every rule value", () => {
+    expect(demoOverrides).toEqual({ 'Demo: Generator 1 offline': { offlineSeconds: 15 } });
+    expect(setup.rules.find((r) => r.name === 'Demo: Generator 1 offline')!.offlineSeconds).toBe(60);
+    expect(northYard.area.coordinates).toEqual(setup.yard.area.coordinates);
+    expect(devices.filter((d) => d.assetGroupId === 'power-site').map((d) => d.assetName)).toEqual(setup.groups[1].assets);
+    for (const r of rules) {
+      const real = setup.rules.find((s) => s.name === r.name)! as Record<string, unknown>;
+      expect([r.kind, r.severity, r.sensor ?? undefined, r.operator ?? undefined, r.threshold ?? undefined, r.hysteresis ?? undefined]).toEqual(
+        [real['kind'], real['severity'], real['sensor'], real['operator'], real['threshold'], real['hysteresis']],
+      );
+    }
+    expect(rules.map((r) => r.name)).toEqual(setup.rules.map((r) => r.name));
   });
 });
 

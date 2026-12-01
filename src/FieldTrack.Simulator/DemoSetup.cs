@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FieldTrack.Domain.Alerts;
 using RuleSensor = FieldTrack.Domain.Alerts.Sensor;
 
@@ -14,10 +16,22 @@ internal static class DemoSetup
     /// <summary>The Geofence Haul truck 2 starts in and drives out of about 25 s into a run.</summary>
     public const string YardName = "North yard";
 
-    // A box of about 310 m by 220 m around the start of routes/site-loop.gpx (45.5290, -122.6830), whose first leg heads east out
-    // of it. GeoJSON positions are [lon, lat].
-    private static readonly double[][][] _yard =
-        [[[-122.6845, 45.5280], [-122.6805, 45.5280], [-122.6805, 45.5300], [-122.6845, 45.5300], [-122.6845, 45.5280]]];
+    /// <summary>
+    /// Reads <c>fleets/demo-setup.json</c>, embedded in the assembly. The yard is a box of about 310 m by 220 m around the start of
+    /// <c>routes/site-loop.gpx</c> (45.5290, -122.6830), whose first leg heads east out of it; GeoJSON positions are [lon, lat].
+    /// </summary>
+    public static DemoSetupFile Load()
+    {
+        using var stream = typeof(DemoSetup).Assembly.GetManifestResourceStream("demo-setup.json")
+            ?? throw new InvalidOperationException("demo-setup.json is not embedded.");
+        return JsonSerializer.Deserialize<DemoSetupFile>(stream, _json)!;
+    }
+
+    private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
 
     /// <summary>
     /// Adds <see cref="YardName"/>, the Asset Groups and the demo's Alert Rules unless rules, Asset Groups or a Geofence of those names
@@ -26,13 +40,16 @@ internal static class DemoSetup
     /// <exception cref="SimulatorException">An Asset of the demo fleet is missing: seed <c>fleets/demo.json</c> first.</exception>
     public static async Task ApplyAsync(FieldTrackApi api, TextWriter output, CancellationToken cancellationToken)
     {
+        var setup = Load();
         var assets = await api.ListAssetsAsync(cancellationToken);
         ApiAsset Asset(string name) =>
             assets.FirstOrDefault(asset => asset.Name == name) ?? throw new SimulatorException($"No Asset named '{name}': seed fleets/demo.json first.");
-        var (truck1, truck2, generator) = (Asset("Haul truck 1").Id, Asset("Haul truck 2").Id, Asset("Generator 1").Id);
+
+        // Every Asset a rule names is looked up before anything is created.
+        var ruleAssets = setup.Rules.Select(rule => rule.Asset).OfType<string>().Distinct().ToDictionary(name => name, name => Asset(name).Id);
 
         var groups = (await api.ListAssetGroupsAsync(cancellationToken)).ToList();
-        foreach (var (name, members) in _groups)
+        foreach (var (name, members) in setup.Groups)
         {
             var group = groups.Find(existing => existing.Name == name);
             output.WriteLine($"{name}: {(group is null ? "created" : "found")}");
@@ -48,20 +65,15 @@ internal static class DemoSetup
             }
         }
 
-        var yard = (await api.ListGeofencesAsync(cancellationToken)).FirstOrDefault(geofence => geofence.Name == YardName);
-        output.WriteLine($"{YardName}: {(yard is null ? "created" : "found")}");
-        yard ??= await api.CreateGeofenceAsync(new { name = YardName, kind = "Inclusion", area = new { type = "Polygon", coordinates = _yard } }, cancellationToken);
+        var yard = (await api.ListGeofencesAsync(cancellationToken)).FirstOrDefault(geofence => geofence.Name == setup.Yard.Name);
+        output.WriteLine($"{setup.Yard.Name}: {(yard is null ? "created" : "found")}");
+        yard ??= await api.CreateGeofenceAsync(setup.Yard, cancellationToken);
 
-        DemoRule[] rules =
-        [
-            Overheat("Demo: Haul truck 1 overheat", truck1),
-            new($"Demo: Haul truck 2 left {YardName}", AlertRuleKind.GeofenceExit, truck2, Severity.Warning, GeofenceId: yard.Id),
-            Overheat("Demo: Generator 1 overheat", generator),
-            Offline("Demo: Generator 1 offline", generator),
-            // Live fuel never falls below 15 %, so this rule raises nothing in the demo.
-            new($"Demo: {HaulFleetName} low fuel", AlertRuleKind.Threshold, null, Severity.Warning, AssetGroupId: groups.Single(group => group.Name == HaulFleetName).Id,
-                Sensor: RuleSensor.FuelPct, Operator: ThresholdOperator.LessThan, Threshold: 10, Hysteresis: 2),
-        ];
+        var rules = setup.Rules.Select(rule => new DemoRule(
+            rule.Name, rule.Kind, rule.Asset is null ? null : ruleAssets[rule.Asset], rule.Severity,
+            rule.AssetGroup is null ? null : groups.Single(group => group.Name == rule.AssetGroup).Id,
+            rule.Sensor, rule.Operator, rule.Threshold, rule.Hysteresis,
+            rule.Geofence is null ? null : yard.Id, rule.OfflineSeconds)).ToList();
         var existing = (await api.ListAlertRulesAsync(cancellationToken)).Select(rule => rule.Name).ToHashSet();
         foreach (var rule in rules)
         {
@@ -74,20 +86,6 @@ internal static class DemoSetup
             output.WriteLine($"{rule.Name}: {(found ? "found" : "created")}");
         }
     }
-
-    private const string HaulFleetName = "Haul fleet";
-
-    // Excavator 1 stays out of both, so "in no Asset Group" has an answer.
-    private static readonly (string Name, string[] Assets)[] _groups =
-        [(HaulFleetName, ["Haul truck 1", "Haul truck 2"]), ("Power site", ["Generator 1", "Substation sensor 1"])];
-
-    // The Overheat Faults peak at 120 °C from a normal 85 °C; clearing needs 100 °C.
-    private static DemoRule Overheat(string name, Guid assetId) =>
-        new(name, AlertRuleKind.Threshold, assetId, Severity.Critical, Sensor: RuleSensor.EngineTempC, Operator: ThresholdOperator.GreaterThan, Threshold: 105, Hysteresis: 5);
-
-    // Only Generator 1 gets one: an Active Offline Alert ranks the Asset as Alerting, so Excavator 1, without one, shows the Offline status.
-    // 60 s, so the Alert is raised well inside the Coverage gap and the backlog resolves it.
-    private static DemoRule Offline(string name, Guid assetId) => new(name, AlertRuleKind.Offline, assetId, Severity.Warning, OfflineSeconds: 60);
 
     /// <summary>
     /// The JSON of <c>POST /alert-rules</c> for one rule on one Asset or Asset Group; settings of other kinds stay null. Typed with the
@@ -107,3 +105,38 @@ internal static class DemoSetup
         int? OfflineSeconds = null,
         bool Enabled = true);
 }
+
+/// <summary>
+/// <c>fleets/demo-setup.json</c>: the Geofence, Asset Groups and Alert Rules <see cref="DemoSetup"/> creates. Excavator 1 stays out of both
+/// Asset Groups, so "in no Asset Group" has an answer. The Overheat Faults peak at 120 °C from a normal 85 °C, so clearing needs 100 °C.
+/// Only Generator 1 gets an Offline rule: an Active Offline Alert ranks the Asset as Alerting, so Excavator 1 shows the Offline status;
+/// 60 s raises the Alert well inside the Coverage gap, and the backlog resolves it. Live fuel never falls below 15 %, so the low fuel rule
+/// raises nothing in the demo.
+/// </summary>
+internal sealed record DemoSetupFile(DemoYard Yard, DemoGroup[] Groups, DemoRuleSpec[] Rules);
+
+/// <summary>The body of <c>POST /geofences</c>, so it is sent as read.</summary>
+internal sealed record DemoYard(string Name, string Kind, DemoArea Area);
+
+/// <summary>A GeoJSON Polygon.</summary>
+internal sealed record DemoArea(string Type, double[][][] Coordinates);
+
+/// <summary>An Asset Group and the Assets, by name, moved into it.</summary>
+internal sealed record DemoGroup(string Name, string[] Assets);
+
+/// <summary>
+/// One Alert Rule, naming its Asset, Asset Group and Geofence instead of their ids, which only the API knows. Settings of other kinds
+/// stay null.
+/// </summary>
+internal sealed record DemoRuleSpec(
+    string Name,
+    AlertRuleKind Kind,
+    Severity Severity,
+    string? Asset = null,
+    string? AssetGroup = null,
+    string? Geofence = null,
+    RuleSensor? Sensor = null,
+    ThresholdOperator? Operator = null,
+    double? Threshold = null,
+    double? Hysteresis = null,
+    int? OfflineSeconds = null);
