@@ -108,7 +108,7 @@ function refuse(request: HttpRequest<unknown>, status: number, detail: string): 
 }
 
 /** The API's export columns (ReadingCsvExport): times in UTC to the microsecond, an empty field for a missing sensor. */
-export function readingsCsv(readings: Reading[]): string {
+function readingsCsv(readings: Reading[]): string {
   const time = (iso: string) => iso.replace(/Z$/, '000Z');
   const rows = readings.map((r) =>
     [r.deviceSerialNumber, r.boot, r.sequenceNumber, time(r.deviceTime), time(r.receivedTime), r.latitude, r.longitude,

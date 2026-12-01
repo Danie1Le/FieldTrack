@@ -99,9 +99,9 @@ export class BrowserSimulator {
     }
 
     const history: Reading[] = [];
-    const firstMinute = Math.max(0, Math.ceil((from - this.startedAt) / 60_000) + historyMinutes);
-    for (let i = firstMinute; i < historyMinutes && this.startedAt + (i - historyMinutes) * 60_000 < to; i++) {
-      history.push(readingAt(state.device, this.startedAt, (i - historyMinutes) * 60, 1, i, true));
+    // Minute m is m minutes before the page loaded (m < 0); its sequence number counts from the first generated minute.
+    for (let m = Math.max(-historyMinutes, Math.ceil((from - this.startedAt) / 60_000)); m < 0 && this.startedAt + m * 60_000 < to; m++) {
+      history.push(readingAt(state.device, this.startedAt, m * 60, 1, m + historyMinutes, true));
     }
 
     const live = state.readings.filter((r) => Date.parse(r.deviceTime) >= from && Date.parse(r.deviceTime) < to);
