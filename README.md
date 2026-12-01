@@ -2,6 +2,11 @@
 
 [![CI](https://github.com/Danie1Le/FieldTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Danie1Le/FieldTrack/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+**Live demo: [danie1le.github.io/FieldTrack](https://danie1le.github.io/FieldTrack/)**. It is the real dashboard on
+simulated data running inside your browser, with no server behind it
+([ADR 0008](docs/adr/0008-browser-demo-on-github-pages.md)). Its numbers are not measurements; those are in the video
+below and on the [results page](docs/RESULTS.md).
+
 Real-time monitoring of field equipment and vehicles. Devices report their position and sensor values over MQTT; the
 platform stores every Reading, evaluates Alert Rules (Geofence exit or enter, sensor thresholds with Hysteresis, Offline
 Devices) inside the same transaction, and pushes Asset Status and Alerts live to a map dashboard.

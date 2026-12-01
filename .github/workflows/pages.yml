@@ -1,0 +1,62 @@
+name: Pages
+
+# The Browser demo (ADR 0008): the dashboard built with the demo configuration, served by GitHub Pages from main.
+# It needs no secret and calls no server. Pages must be set to deploy from GitHub Actions in the repository settings.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer main waits rather than cancelling one in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # Pinned by commit SHA (tags are mutable); the comment names the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Keep equal to ci.yml and web/Dockerfile.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web packages
+        run: npm ci --no-audit --no-fund
+
+      # Served at https://<owner>.github.io/FieldTrack/; Pages answers unknown paths with 404.html, so a reload of a
+      # deep link (/FieldTrack/assets/...) still loads the app.
+      - name: Build Browser demo
+        run: |
+          npx ng build --configuration demo --base-href /FieldTrack/
+          cp dist/fieldtrack-web/browser/index.html dist/fieldtrack-web/browser/404.html
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: web/dist/fieldtrack-web/browser
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
