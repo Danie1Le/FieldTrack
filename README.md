@@ -16,6 +16,8 @@ Devices) inside the same transaction, and pushes Asset Status and Alerts live to
 *A 20-second demo recorded from the real dashboard while the demo Scenario runs. Click it for the
 [MP4 with sound](docs/media/fieldtrack-demo.mp4). The map tiles are left out of the recording.*
 
+Watch the [full 80-second film](https://danie1le.github.io/FieldTrack/media/fieldtrack-film.mp4).
+
 Every Device here is simulated. The simulator also drives the benchmarks behind the numbers on the
 [results page](docs/RESULTS.md).
 
