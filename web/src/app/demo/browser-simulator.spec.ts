@@ -132,6 +132,19 @@ describe('BrowserSimulator', () => {
     expect(later.filter((p) => p.event === 'AlertUpdated' && (p.payload as Alert).id === backlogOverheat!.id)).toHaveLength(1);
   });
 
+  it('judges Asset Status at the time of its own step, so a GET right after a push agrees with it', () => {
+    const simulator = new BrowserSimulator(start);
+    for (let s = 0; s <= 68; s++) {
+      simulator.advanceTo(at(s));
+    }
+
+    // Excavator 1 last reported at 39 s: silent for exactly 30 s at 69 s, which is Offline.
+    const [push] = simulator.advanceTo(at(69));
+
+    expect((push.payload as LiveAsset[]).map((a) => a.status)).toEqual(simulator.liveAssets().map((a) => a.status));
+    expect(asset(simulator, 'Excavator 1').status).toBe('Offline');
+  });
+
   describe('Alert actions, in memory as the Demo Operator', () => {
     it('Acknowledges an Open Alert once', () => {
       const { simulator } = run(8);

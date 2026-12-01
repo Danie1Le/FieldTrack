@@ -59,9 +59,8 @@ export class BrowserSimulator {
     return pushes;
   }
 
-  /** `GET /assets/live`. */
-  liveAssets(): LiveAsset[] {
-    const now = this.startedAt + Math.max(0, this.next - 1) * 1000;
+  /** `GET /assets/live`, judged at the time of the last step that ran (or of a step in progress: `now`). */
+  liveAssets(now = this.startedAt + Math.max(0, this.next - 1) * 1000): LiveAsset[] {
     return this.states.map(({ device, lastReceivedAt, readings }) => ({
       id: device.assetId,
       name: device.assetName,
@@ -148,7 +147,7 @@ export class BrowserSimulator {
       }
     }
 
-    return [{ event: 'AssetsUpdated', payload: this.liveAssets() }, ...pushes];
+    return [{ event: 'AssetsUpdated', payload: this.liveAssets(now) }, ...pushes];
   }
 
   private deliver(state: DeviceState, reading: Reading, now: number): Push[] {
