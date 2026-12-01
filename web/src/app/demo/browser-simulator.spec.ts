@@ -145,6 +145,29 @@ describe('BrowserSimulator', () => {
     expect(asset(simulator, 'Excavator 1').status).toBe('Offline');
   });
 
+  it('keeps a Reading window of 24 h', () => {
+    const day = 24 * 3600;
+    const simulator = new BrowserSimulator(start);
+    simulator.advanceTo(at(day + 100));
+
+    for (const { id } of simulator.liveAssets()) {
+      const readings = simulator.readings(id);
+      expect(readings.length).toBeGreaterThan(0);
+      // A Device in a Power off has not trimmed since its last Reading, so it may hold up to a minute more.
+      expect(readings.every((r) => Date.parse(r.receivedTime) >= at(39))).toBe(true);
+      expect(readings.length).toBeLessThanOrEqual(day + 1);
+    }
+  }, 30_000);
+
+  it('pushes one AssetsUpdated when it catches up on missed seconds, and still every Alert in order', () => {
+    const stepwise = run(70).pushes.filter((p) => p.event !== 'AssetsUpdated');
+    const caughtUp = new BrowserSimulator(start).advanceTo(at(70));
+
+    expect(caughtUp.filter((p) => p.event === 'AssetsUpdated')).toHaveLength(1);
+    expect(caughtUp.filter((p) => p.event !== 'AssetsUpdated')).toEqual(stepwise);
+    expect(caughtUp[0]).toMatchObject({ event: 'AssetsUpdated' });
+  });
+
   describe('Alert actions, in memory as the Demo Operator', () => {
     it('Acknowledges an Open Alert once', () => {
       const { simulator } = run(8);

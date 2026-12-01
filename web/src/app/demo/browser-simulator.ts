@@ -13,6 +13,8 @@ export const demoOperatorName = 'Demo Operator';
 const offlineAfter = 30_000;
 /** GLOSSARY From backlog: the condition cleared more than this long before the Alert was created. */
 const backlogMargin = 10_000;
+/** How long a Device's Readings stay in memory, like the history's 24 h look-back. */
+const readingWindow = 24 * 3600 * 1000;
 
 interface DeviceState {
   device: FleetDevice;
@@ -49,18 +51,24 @@ export class BrowserSimulator {
 
   constructor(readonly startedAt: number) {}
 
-  /** Runs every whole second up to `now` that has not run yet, and returns what the hub would push. */
+  /**
+   * Runs every whole second up to `now` that has not run yet, and returns what the hub would push: one AssetsUpdated for
+   * the last second run (a tab that slept pushes the final state, not one per missed second), then every Alert raised or
+   * updated along the way, in order.
+   */
   advanceTo(now: number): Push[] {
-    const pushes: Push[] = [];
+    const first = this.next;
+    const alerts: Push[] = [];
     for (; this.startedAt + this.next * 1000 <= now; this.next++) {
-      pushes.push(...this.step(this.next));
+      alerts.push(...this.step(this.next));
     }
 
-    return pushes;
+    return this.next === first ? [] : [{ event: 'AssetsUpdated', payload: this.liveAssets() }, ...alerts];
   }
 
-  /** `GET /assets/live`, judged at the time of the last step that ran (or of a step in progress: `now`). */
-  liveAssets(now = this.startedAt + Math.max(0, this.next - 1) * 1000): LiveAsset[] {
+  /** `GET /assets/live`, judged at the time of the last step that ran. */
+  liveAssets(): LiveAsset[] {
+    const now = this.startedAt + Math.max(0, this.next - 1) * 1000;
     return this.states.map(({ device, lastReceivedAt, readings }) => ({
       id: device.assetId,
       name: device.assetName,
@@ -147,11 +155,14 @@ export class BrowserSimulator {
       }
     }
 
-    return [{ event: 'AssetsUpdated', payload: this.liveAssets(now) }, ...pushes];
+    return pushes;
   }
 
   private deliver(state: DeviceState, reading: Reading, now: number): Push[] {
     state.readings.push(reading);
+    const oldest = now - readingWindow;
+    const expired = state.readings.findIndex((r) => Date.parse(r.receivedTime) >= oldest);
+    state.readings.splice(0, expired < 0 ? state.readings.length : expired);
     state.lastReceivedAt = now;
     // An Offline rule clears at platform time, as in the API; the others at the Reading's Device time.
     return rules
