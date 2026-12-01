@@ -91,6 +91,22 @@ jobs:
       - name: Test web
         run: npx ng test --watch=false
 
+      # The Browser demo's smoke test, on the demo build above (the last one, so dist holds it). No --with-deps: see smoke.
+      - name: Browser demo smoke test
+        run: |
+          npx playwright install --only-shell chromium
+          npx playwright test --config playwright.demo.config.ts
+
+      - name: Upload the Browser demo trace
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-demo-failure
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 7
+
   # One Playwright smoke test against the compose stack: sign in, the map, a simulated Fault's Alert (spec #21); then the
   # recorded Ask questions replayed on a fresh stack (spec #182).
   smoke:

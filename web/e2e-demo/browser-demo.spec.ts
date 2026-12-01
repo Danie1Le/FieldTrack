@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test';
+
+test('the Browser demo runs with no outside network: banner, Ask notice, tile-less map, an early Critical Alert, Acknowledge, and no sideways scroll at 375 px', async ({ page, baseURL }) => {
+  // Everything must come from the page's own origin (ADR 0008): any other host is refused and recorded.
+  const outside: string[] = [];
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (new URL(url).origin === new URL(baseURL!).origin) {
+      return route.continue();
+    }
+
+    outside.push(url);
+    return route.abort();
+  });
+
+  await page.goto('/');
+
+  // No sign-in page: the demo starts as the Demo Operator.
+  const banner = page.locator('.demo-banner');
+  await expect(banner).toContainText('Browser demo: simulated data running in your browser.');
+  await expect(banner.getByRole('link', { name: 'the video' })).toHaveAttribute('href', 'https://github.com/Danie1Le/FieldTrack#readme');
+  await expect(banner.getByRole('link', { name: 'the measured results' })).toHaveAttribute(
+    'href',
+    'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md',
+  );
+
+  await expect(page.locator('.site-outline')).toBeVisible();
+  await expect(page.locator('.leaflet-container')).toContainText('Map tiles are off in the Browser demo');
+  await expect(page.locator('.leaflet-tile')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Ask FieldTrack' })).toContainText("Ask needs a language model, which the Browser demo doesn't run.");
+  await page.getByRole('region', { name: 'Ask FieldTrack' }).getByRole('button', { name: 'Close' }).click();
+
+  const overheat = page.locator('li.alert').filter({ hasText: 'Haul truck 1' }).filter({ hasText: 'Critical' });
+  await expect(overheat).toBeVisible({ timeout: 10_000 });
+  await expect(overheat).toContainText('Open');
+
+  await overheat.getByRole('button', { name: 'Acknowledge' }).click();
+  await expect(overheat).toContainText('Acknowledged by Demo Operator');
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const tab of ['Map', 'Assets', 'Alerts']) {
+    await page.getByRole('navigation', { name: 'Control room view' }).getByRole('button', { name: tab }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${tab} at 375 px`).toBeLessThanOrEqual(375);
+  }
+
+  expect(outside).toEqual([]);
+});
