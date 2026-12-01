@@ -143,13 +143,33 @@ function readingsRange(params: URLSearchParams): ReadingsRange | { errors: Recor
   return { from, to, thinTo: Number.isNaN(thinTo) ? Infinity : thinTo };
 }
 
-/** At most `count` Readings, evenly spaced, keeping the first and last, as `?thinTo=` does. */
+/**
+ * A range holding more than `count` Readings, thinned as `?thinTo=` does: the first Reading of each of `count` - 1 even
+ * slices of Device time between its first and last Reading, then the last. A slice holding nothing, such as a Power-off
+ * gap, gives no point, so a gap stays a gap.
+ */
 function thin(readings: Reading[], count: number): Reading[] {
   if (readings.length <= count) {
     return readings;
   }
 
-  return Array.from({ length: count }, (_, i) => readings[Math.round((i * (readings.length - 1)) / (count - 1))]);
+  const times = readings.map((r) => Date.parse(r.deviceTime));
+  const [first, last] = [times[0], times[times.length - 1]];
+  const slices = count - 1;
+  const picked: Reading[] = [];
+  let next = 0;
+  for (let slice = 0; slice < slices; slice++) {
+    const [lower, upper] = [first + ((last - first) * slice) / slices, first + ((last - first) * (slice + 1)) / slices];
+    while (next < readings.length && times[next] < lower) {
+      next++;
+    }
+
+    if (next < readings.length && times[next] < upper) {
+      picked.push(readings[next]);
+    }
+  }
+
+  return [...picked, readings[readings.length - 1]];
 }
 
 /** A 400 in the shape of ASP.NET's `ValidationProblem`. */

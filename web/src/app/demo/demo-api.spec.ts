@@ -63,6 +63,19 @@ describe('demoApi', () => {
     expect(await get<Reading[]>('/api/assets/trk-001/readings', { from: '2027-01-01T00:00:00Z', to: '2027-01-02T00:00:00Z' })).toEqual([]);
   });
 
+  it('thins to the first Reading of each even slice of time, then the last, so a Power-off gap stays a gap', async () => {
+    const at = (seconds: number) => ({ sequenceNumber: seconds, deviceTime: new Date(start + seconds * 1000).toISOString() }) as Reading;
+    // Seconds 0-4, a Power-off gap, then 100-104.
+    vi.spyOn(simulator, 'readings').mockReturnValue([0, 1, 2, 3, 4, 100, 101, 102, 103, 104].map(at));
+    const range = { from: new Date(start).toISOString(), to: new Date(start + 200_000).toISOString() };
+
+    // Slices of the 104 s span, 34.67 s each: the middle one holds nothing, so it gives no point.
+    expect((await get<Reading[]>('/api/assets/trk-001/readings', { ...range, thinTo: 4 })).map((r) => r.sequenceNumber)).toEqual([0, 100, 104]);
+    // Not more than thinTo Readings: nothing is thinned.
+    expect((await get<Reading[]>('/api/assets/trk-001/readings', { ...range, thinTo: 10 })).map((r) => r.sequenceNumber)).toHaveLength(10);
+    expect((await get<Reading[]>('/api/assets/trk-001/readings', { ...range, thinTo: 2 })).map((r) => r.sequenceNumber)).toEqual([0, 104]);
+  });
+
   it('refuses a Readings range the API refuses with 400, in the API validation shape', async () => {
     const readings = (params: Record<string, string | number>) =>
       get('/api/assets/trk-001/readings', params).then(() => null, (e: HttpErrorResponse) => [e.status, e.error.errors]);
