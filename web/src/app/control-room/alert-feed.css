@@ -21,7 +21,7 @@ header {
 .views button {
   border: 1px solid transparent;
   background: transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 3px 9px;
   font-size: 13px;
   font-weight: 600;
@@ -140,7 +140,7 @@ textarea {
   color: inherit;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 5px 7px;
   resize: vertical;
 }
@@ -148,7 +148,7 @@ textarea {
 .warn {
   margin: 0;
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-weight: 600;
   color: var(--alert);
   background: color-mix(in srgb, var(--alert) 11%, transparent);

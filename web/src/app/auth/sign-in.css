@@ -62,7 +62,7 @@ label {
 
 input {
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 8px 10px;
   background: var(--panel-2);
 }
