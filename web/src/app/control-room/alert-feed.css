@@ -118,11 +118,7 @@ label {
 }
 
 textarea {
-  font: inherit;
-  color: inherit;
   background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 4px 8px;
   resize: vertical;
 }
