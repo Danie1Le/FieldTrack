@@ -61,8 +61,6 @@ label {
 }
 
 input {
-  border: 1px solid var(--line);
-  border-radius: 7px;
   padding: 8px 10px;
   background: var(--panel-2);
 }

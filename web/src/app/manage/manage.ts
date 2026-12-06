@@ -32,7 +32,6 @@ import { DevicesPage } from './devices-page';
     .bar h1 { font-size: 20px; }
     nav { display: flex; gap: 8px; flex-wrap: wrap; }
     .links { margin-left: auto; }
-    a.btn { color: inherit; text-decoration: none; }
     a.current { border-color: var(--accent); color: var(--accent); }
   `,
 })

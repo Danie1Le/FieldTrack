@@ -30,11 +30,6 @@
   margin-right: 8px;
 }
 
-a.btn {
-  color: inherit;
-  text-decoration: none;
-}
-
 .connection {
   color: var(--offline);
   font-weight: 600;
@@ -74,7 +69,7 @@ a.btn {
   flex: 1;
   border: 1px solid var(--line);
   background: var(--panel);
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 6px;
   font-weight: 600;
 }

@@ -22,15 +22,25 @@ html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--font-ui); }
 app-root { display: block; height: 100%; }
 h1, h2, h3 { margin: 0; font-weight: 600; }
-button, input { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--muted); }
 .mono { font-family: var(--font-data); font-variant-numeric: tabular-nums; font-size: .86em; }
-.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 7px; padding: 5px 11px; font-weight: 600; font-size: 13px; }
-.btn:hover { border-color: var(--accent); }
+
+/* Buttons and button-styled links, on every page. */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; text-decoration: none;
+  font-size: 13px; font-weight: 600; transition: border-color .15s, background-color .15s; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
 .btn-solid { background: var(--accent); border-color: var(--accent); color: var(--on-solid); }
 .btn:disabled { opacity: .6; cursor: default; }
+
+/* Text fields, selects and textareas, on every page. Zero specificity, so a page adds only its own padding and background. */
+:where(input:not([type='radio'], [type='checkbox'], [type='range']), select, textarea) {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 
 /* Map markers (fleet-map.ts): Leaflet adds them outside Angular's view, so they are styled here. */
 .leaflet-container { background: var(--map-bg); font: inherit; }
