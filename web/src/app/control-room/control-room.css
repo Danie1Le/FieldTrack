@@ -2,7 +2,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding: 12px 16px;
   min-height: 0;
 }
@@ -19,8 +19,9 @@
   margin-right: 8px;
 }
 
+/* Status colours are tuned for marks; text takes a darker (or, in dark mode, lighter) mix to stay at WCAG AA. */
 .connection {
-  color: var(--offline);
+  color: color-mix(in srgb, var(--offline) 60%, var(--fg));
   font-weight: 600;
   font-size: 13px;
 }
@@ -29,8 +30,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: 999px;
+  color: color-mix(in srgb, var(--st) 60%, var(--fg));
+  background: color-mix(in srgb, var(--st) 14%, transparent);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -41,25 +44,26 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--st);
 }
 
-.st-Normal { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
-.st-Alerting { color: var(--alert); background: color-mix(in srgb, var(--alert) 13%, transparent); }
-.st-Offline { color: var(--offline); background: color-mix(in srgb, var(--offline) 15%, transparent); }
-.st-NoDevice { color: var(--nodev); background: color-mix(in srgb, var(--nodev) 15%, transparent); }
+.st-Normal { --st: var(--ok); }
+.st-Alerting { --st: var(--alert); }
+.st-Offline { --st: var(--offline); }
+.st-NoDevice { --st: var(--nodev); }
 
 .tabs {
   display: none;
-  gap: 6px;
+  gap: 8px;
 }
 
+/* Touch-sized: these are the main navigation on a phone. */
 .tabs button {
   flex: 1;
+  min-height: 40px;
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 8px;
-  padding: 6px;
   font-weight: 600;
 }
 
@@ -75,7 +79,7 @@
 .columns {
   display: grid;
   grid-template-columns: minmax(300px, 1.15fr) minmax(0, 1.6fr) minmax(280px, 1fr);
-  gap: 10px;
+  gap: 12px;
   flex: 1;
   min-height: 0;
 }
@@ -95,7 +99,8 @@
 }
 
 .map {
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   min-height: 300px;
   background: var(--map-bg);
 }
@@ -110,10 +115,8 @@ th {
   text-align: left;
   font-weight: 600;
   color: var(--muted);
-  font-size: 11px;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  padding: 6px 8px;
+  font-size: 12px;
+  padding: 8px;
   position: sticky;
   top: 0;
   background: var(--panel);
@@ -121,9 +124,20 @@ th {
 }
 
 td {
-  padding: 6px 8px;
+  padding: 8px;
   border-top: 1px solid var(--line);
   white-space: nowrap;
+}
+
+/* Cells line up with the panel header's 12px inset. */
+th:first-child,
+td:first-child {
+  padding-left: 12px;
+}
+
+th:last-child,
+td:last-child {
+  padding-right: 12px;
 }
 
 /* Names wrap so the numbers stay in view in a narrow column. */
@@ -146,13 +160,25 @@ tr.group td {
   background: var(--panel-2);
 }
 
+tr.group .mono {
+  margin-left: 8px;
+}
+
 tr.asset {
   cursor: pointer;
 }
 
-tr.asset:hover td,
+tr.asset:hover td {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+/* Selected reads apart from hover: a stronger tint and an accent edge. */
 tr.asset.selected td {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+tr.asset.selected td:first-child {
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 .num {
@@ -166,6 +192,21 @@ tr.asset.selected td {
 
 /* Keep in step with `narrow` in control-room.ts. */
 @media (max-width: 1000px) {
+  /* The title and buttons share the first row; the status summary gets a row of its own. */
+  .bar {
+    gap: 8px;
+  }
+
+  .bar > .muted {
+    margin-right: auto;
+  }
+
+  .summary {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
   .tabs {
     display: flex;
   }
