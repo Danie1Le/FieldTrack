@@ -4,14 +4,6 @@
   min-height: 0;
 }
 
-header {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .views {
   display: flex;
   gap: 4px;

@@ -2,7 +2,7 @@
   <button #toggle type="button" class="btn" aria-controls="ask-panel" [attr.aria-expanded]="open()" (click)="open() ? close() : open.set(true)">Ask</button>
 
   @if (open()) {
-    <section id="ask-panel" aria-label="Ask FieldTrack" (keydown.escape)="close()">
+    <section id="ask-panel" class="panel" aria-label="Ask FieldTrack" (keydown.escape)="close()">
       <header>
         <strong>Ask FieldTrack</strong>
         <span class="muted">{{ browserDemo ? 'simulated data' : 'answers from live data' }}</span>

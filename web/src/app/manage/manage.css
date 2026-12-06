@@ -13,22 +13,7 @@
 }
 
 .panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
   overflow-x: auto;
-}
-
-.panel > header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.panel > header .btn {
-  margin-left: auto;
 }
 
 h2 {

@@ -8,17 +8,6 @@
   overflow: auto;
 }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.bar h1 {
-  font-size: 20px;
-}
-
 .links {
   margin-left: auto;
   display: flex;
@@ -30,18 +19,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
   gap: 10px;
   align-items: start;
-}
-
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  min-width: 0;
-}
-
-.panel > header {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
 }
 
 .scroll {

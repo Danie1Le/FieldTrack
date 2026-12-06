@@ -7,17 +7,6 @@
   min-height: 0;
 }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.bar h1 {
-  font-size: 20px;
-}
-
 .links {
   margin-left: auto;
   display: flex;
@@ -33,9 +22,6 @@
 }
 
 .side {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
   display: flex;
   flex-direction: column;
   overflow: auto;
@@ -43,11 +29,11 @@
 }
 
 .side > header {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
   flex-direction: column;
+  align-items: start;
+  justify-content: center;
   gap: 2px;
+  padding-block: 8px;
 }
 
 .side > header .muted,

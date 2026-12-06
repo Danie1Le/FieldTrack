@@ -36,6 +36,13 @@ button { cursor: pointer; }
 .btn-solid { background: var(--accent); border-color: var(--accent); color: var(--on-solid); }
 .btn:disabled { opacity: .6; cursor: default; }
 
+/* The page header bar, and the bordered panels with their header row, on every page. */
+.bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bar h1 { font-size: 20px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 0; min-height: 0; }
+.panel > header { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.panel > header .btn { margin-left: auto; }
+
 /* Map markers (fleet-map.ts): Leaflet adds them outside Angular's view, so they are styled here. */
 .leaflet-container { background: var(--map-bg); font: inherit; }
 /* On a narrow map a long attribution wraps beside the zoom control (bottom left) instead of over it. */
