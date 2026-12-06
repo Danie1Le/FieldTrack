@@ -8,12 +8,6 @@
   overflow: auto;
 }
 
-.links {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-}
-
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
@@ -91,16 +85,6 @@ fieldset {
 .hint {
   font-size: 13px;
   margin: 0;
-}
-
-.problems {
-  margin: 0;
-  padding: 8px 12px 8px 28px;
-  border-radius: 8px;
-  color: var(--alert);
-  background: color-mix(in srgb, var(--alert) 10%, transparent);
-  font-size: 13px;
-  overflow-wrap: anywhere;
 }
 
 .done {

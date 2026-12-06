@@ -100,13 +100,3 @@ select {
   display: flex;
   gap: 8px;
 }
-
-.problems {
-  margin: 0;
-  padding: 8px 12px 8px 28px;
-  border-radius: 8px;
-  color: var(--alert);
-  background: color-mix(in srgb, var(--alert) 10%, transparent);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
