@@ -7,17 +7,6 @@
   min-height: 0;
 }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.bar h1 {
-  font-size: 20px;
-}
-
 .summary {
   display: flex;
   align-items: center;
@@ -91,25 +80,9 @@
   min-height: 0;
 }
 
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  min-width: 0;
-  min-height: 0;
-}
-
 .column {
   display: flex;
   flex-direction: column;
-}
-
-.column > header {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
 }
 
 .column > header .muted {

@@ -7,17 +7,6 @@
   min-height: 0;
 }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.bar h1 {
-  font-size: 20px;
-}
-
 .tag {
   font-size: 12px;
   font-weight: 600;
@@ -55,13 +44,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 10px;
-}
-
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  min-height: 0;
 }
 
 .replay {

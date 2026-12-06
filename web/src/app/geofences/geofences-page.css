@@ -7,23 +7,6 @@
   min-height: 0;
 }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.bar h1 {
-  font-size: 20px;
-}
-
-.links {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-}
-
 .columns {
   display: grid;
   grid-template-columns: minmax(280px, 1fr) minmax(0, 2.4fr);
@@ -33,9 +16,6 @@
 }
 
 .side {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
   display: flex;
   flex-direction: column;
   overflow: auto;
@@ -43,11 +23,11 @@
 }
 
 .side > header {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
   flex-direction: column;
+  align-items: start;
+  justify-content: center;
   gap: 2px;
+  padding-block: 8px;
 }
 
 .side > header .muted,
@@ -99,12 +79,6 @@
 
 .problems {
   margin: 10px 12px 0;
-  padding: 8px 12px 8px 28px;
-  border-radius: 8px;
-  color: var(--alert);
-  background: color-mix(in srgb, var(--alert) 10%, transparent);
-  font-size: 13px;
-  overflow-wrap: anywhere;
 }
 
 form {
@@ -142,7 +116,7 @@ app-confirm-action {
 }
 
 .map {
-  border-radius: 10px;
+  border-radius: 12px;
   min-height: 360px;
   background: var(--map-bg);
 }
