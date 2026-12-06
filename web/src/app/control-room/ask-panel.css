@@ -154,12 +154,8 @@ label {
 
 /* 16px, so focusing it does not zoom the page on iOS. */
 textarea {
-  font: inherit;
   font-size: 16px;
-  color: inherit;
   background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 5px 7px;
   resize: vertical;
 }

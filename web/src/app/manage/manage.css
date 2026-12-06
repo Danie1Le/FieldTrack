@@ -106,11 +106,7 @@ label.inline {
 
 input:not([type='checkbox'], [type='radio']),
 select {
-  font: inherit;
   font-weight: 400;
-  color: inherit;
-  border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 5px 8px;
   background: var(--panel);
 }
