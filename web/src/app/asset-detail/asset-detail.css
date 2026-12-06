@@ -21,8 +21,6 @@
 .controls select {
   min-height: 32px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--panel);
 }
 
