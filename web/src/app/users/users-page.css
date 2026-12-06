@@ -75,8 +75,6 @@ h2 {
 }
 
 input:not([type='radio']) {
-  border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 5px 8px;
   background: var(--panel-2);
 }
