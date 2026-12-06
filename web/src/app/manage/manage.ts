@@ -29,7 +29,6 @@ import { DevicesPage } from './devices-page';
   styles: `
     :host { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; min-height: 100%; }
     nav { display: flex; gap: 8px; flex-wrap: wrap; }
-    .links { margin-left: auto; }
     a.current { border-color: var(--accent); color: var(--accent); }
   `,
 })
