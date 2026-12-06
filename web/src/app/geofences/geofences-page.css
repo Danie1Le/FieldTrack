@@ -7,12 +7,6 @@
   min-height: 0;
 }
 
-.links {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-}
-
 .columns {
   display: grid;
   grid-template-columns: minmax(280px, 1fr) minmax(0, 2.4fr);
@@ -85,12 +79,6 @@
 
 .problems {
   margin: 10px 12px 0;
-  padding: 8px 12px 8px 28px;
-  border-radius: 8px;
-  color: var(--alert);
-  background: color-mix(in srgb, var(--alert) 10%, transparent);
-  font-size: 13px;
-  overflow-wrap: anywhere;
 }
 
 form {
@@ -105,8 +93,6 @@ h2 {
 }
 
 input:not([type]) {
-  border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 5px 8px;
   background: var(--panel-2);
 }
@@ -130,7 +116,7 @@ app-confirm-action {
 }
 
 .map {
-  border-radius: 10px;
+  border-radius: 12px;
   min-height: 360px;
   background: var(--map-bg);
 }
