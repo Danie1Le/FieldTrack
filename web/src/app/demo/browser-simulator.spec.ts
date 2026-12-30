@@ -76,12 +76,30 @@ describe('BrowserSimulator', () => {
       [13, 'Left'],
       [19, 'No'],
     ]);
-    // Haul truck 1 cools down; the other two are still Active.
-    expect(simulator.alerts().map((a) => a.resolvedAt && secondsAfterStart(a.resolvedAt))).toEqual([23, null, null]);
+    // All three are still Active, for a visitor who reads the banner first.
+    expect(simulator.alerts().map((a) => a.resolvedAt)).toEqual([null, null, null]);
+  });
+
+  it('keeps the Overheat Alert of Haul truck 1 Active for 75 s, over well before the next round', () => {
+    const [overheat] = raisedFor(run(179).simulator, 'Haul truck 1');
+
+    expect(overheat).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared' });
+    expect([overheat.raisedAt, overheat.resolvedAt!].map(secondsAfterStart)).toEqual([6, 81]);
+  });
+
+  it('raises 18 Alerts in 15 minutes, never more than 3 Active at once', () => {
+    const simulator = new BrowserSimulator(start);
+    const active = Array.from({ length: 900 }, (_, s) => {
+      simulator.advanceTo(at(s));
+      return simulator.alerts().filter((a) => a.status !== 'Resolved').length;
+    });
+
+    expect(simulator.alerts()).toHaveLength(18);
+    expect(Math.max(...active)).toBe(3);
   });
 
   it('resolves Alerts as their conditions clear, and the Coverage gap backlog raises and clears an Overheat From backlog', () => {
-    const { simulator } = run(70);
+    const { simulator } = run(90);
 
     const [offline, overheat] = raisedFor(simulator, 'Generator 1');
     expect(offline).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared', fromBacklog: false });
@@ -232,9 +250,9 @@ describe('BrowserSimulator', () => {
       expect(simulator.acknowledge(overheat.id, at(9))).toBe(409);
       expect(simulator.acknowledge('no-such-alert', at(9))).toBe(404);
       // An Acknowledged Alert is still Active: it clears by itself and keeps who acknowledged it.
-      run(30, simulator);
+      run(90, simulator);
       expect(simulator.alerts()[0]).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared', acknowledgedBy: 'Demo Operator' });
-      expect(simulator.acknowledge(overheat.id, at(30))).toBe(409);
+      expect(simulator.acknowledge(overheat.id, at(90))).toBe(409);
     });
 
     it('Resolves with a note and latches while the condition holds: no new Alert until it clears and breaches again', () => {

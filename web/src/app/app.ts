@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
 
@@ -8,12 +8,21 @@ import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
   imports: [RouterOutlet],
   template: `
     @if (browserDemo) {
-      <p class="demo-banner" role="note">
-        <strong>Browser demo:</strong> simulated data running in your browser. The real FieldTrack ingests MQTT into
-        PostgreSQL behind an ASP.NET Core API: see the <a [href]="links.video" target="_blank" rel="noopener noreferrer">video</a>,
-        <a [href]="links.results" target="_blank" rel="noopener noreferrer">results</a> and
-        <a [href]="links.source" target="_blank" rel="noopener noreferrer">source</a>.
-      </p>
+      <div #banner class="demo-banner" role="note" tabindex="-1">
+        <p>
+          <strong>Browser demo:</strong> simulated data running in your browser. The real FieldTrack ingests MQTT into
+          PostgreSQL behind an ASP.NET Core API: see the <a [href]="links.video" target="_blank" rel="noopener noreferrer">video</a>,
+          <a [href]="links.results" target="_blank" rel="noopener noreferrer">results</a> and
+          <a [href]="links.source" target="_blank" rel="noopener noreferrer">source</a>.
+        </p>
+        @if (tipShown()) {
+          <p>
+            The first 30 seconds bring three simulated Alerts: Acknowledge or Resolve one, or open an Asset.
+            <!-- The button leaves with the line, so the banner takes the focus first. -->
+            <button type="button" (click)="banner.focus(); tipShown.set(false)">Hide tip</button>
+          </p>
+        }
+      </div>
     }
     <router-outlet />
   `,
@@ -22,12 +31,19 @@ import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
        that height and the document scrolls, as without the banner: a stretched one would be squeezed into the row. */
     :host(.with-banner) { display: grid; grid-template-rows: auto minmax(0, 1fr); align-items: start; }
     :host(.with-banner) router-outlet { display: none; }
-    .demo-banner { margin: 0; padding: 6px 16px; font-size: 13px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+    .demo-banner { padding: 6px 16px; font-size: 13px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+    .demo-banner:focus-visible { outline-offset: -2px; }
+    .demo-banner p { margin: 0; }
     .demo-banner a { color: var(--accent); }
+    /* Right after the sentence and not at the edge, where the Ask button moves to once the line is gone. 24 px to click;
+       the margin keeps it from making its text line taller. */
+    .demo-banner button { margin: -4px 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 12px; white-space: nowrap; }
   `,
   host: { '[class.with-banner]': 'browserDemo' },
 })
 export class App {
   protected readonly browserDemo = inject(BROWSER_DEMO) !== null;
   protected readonly links = browserDemoLinks;
+  /** The line on what to try, until the visitor hides it. Kept here only, so it is back after a reload. */
+  protected readonly tipShown = signal(true);
 }

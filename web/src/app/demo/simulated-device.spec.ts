@@ -20,7 +20,7 @@ describe('the Browser demo fleet', () => {
 
   it('has the demo Scenario Injections, retimed for a 3-minute loop', () => {
     expect(injections).toEqual([
-      { device: 'TRK-001', kind: 'overheat', at: 0, seconds: 25, amount: 120 },
+      { device: 'TRK-001', kind: 'overheat', at: 0, seconds: 83, peakSeconds: 65.5, amount: 120 },
       { device: 'EXC-001', kind: 'powerOff', at: 40, seconds: 100, amount: undefined },
       { device: 'GEN-001', kind: 'coverageGap', at: 5, seconds: 60, amount: undefined },
       { device: 'GEN-001', kind: 'overheat', at: 20, seconds: 30, amount: 120 },
@@ -89,11 +89,20 @@ describe('readingAt', () => {
   });
 
   it('ramps the engine to the Overheat peak and back, as the C# simulator does', () => {
+    const temp = (second: number) => readingAt(device('GEN-001'), start, second, 1, second).engineTempC!;
+
+    expect(temp(20)).toBeLessThan(90);
+    expect(temp(33)).toBeGreaterThan(115);
+    expect(temp(40)).toBeGreaterThan(115);
+    expect(temp(50)).toBeLessThan(90);
+  });
+
+  it('holds the Overheat of Haul truck 1 at its peak for longer, with the ramp and the cooling as quick as before', () => {
     const temp = (second: number) => readingAt(device('TRK-001'), start, second, 1, second).engineTempC!;
 
     expect(temp(0)).toBeLessThan(90);
-    expect(temp(12)).toBeGreaterThan(115);
-    expect(temp(30)).toBeLessThan(90);
+    expect(Math.min(...Array.from({ length: 66 }, (_, i) => temp(10 + i)))).toBeGreaterThan(110);
+    expect(temp(83)).toBeLessThan(90);
   });
 
   it('keeps calm history free of the Scenario', () => {
