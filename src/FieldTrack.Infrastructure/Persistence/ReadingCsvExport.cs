@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Data;
 using System.Globalization;
 using System.Text;
@@ -28,14 +29,23 @@ public static class ReadingCsvExport
     // Every time is UTC in ISO 8601 with a Z (spec #21).
     private const string IsoUtc = "YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"";
 
+    /// <summary>
+    /// The advisory lock key of one of a user's slots: the last 64 bits of the id, with the slot folded into the lowest.
+    /// A user's id is a version 7 Guid: it starts with its creation time and ends in 62 random bits, after two fixed ones (10).
+    /// The partition maintenance lock is in the same key space, but is a widened 32-bit hash, so its top two bits are equal
+    /// and it never meets a slot.
+    /// </summary>
+    private static long SlotKey(Guid userId, int slot) =>
+        BinaryPrimitives.ReadInt64BigEndian(userId.ToByteArray(bigEndian: true).AsSpan(8)) ^ slot;
+
     /// <summary>How many exports <paramref name="userId"/> is running now, on any host.</summary>
     public static Task<int> RunningAsync(FieldTrackDbContext db, Guid userId, CancellationToken cancellationToken) =>
-        // A two-key advisory lock shows its keys as classid (unsigned) and objid, with objsubid 2.
+        // A bigint advisory lock shows its key's halves as classid and objid, with objsubid 1.
         db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM pg_locks
-            WHERE locktype = 'advisory' AND granted AND objsubid = 2
+            WHERE locktype = 'advisory' AND granted AND objsubid = 1
               AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-              AND classid::bigint = (hashtext({userId.ToString()})::bigint & 4294967295) AND objid::bigint < {MaxRunningPerUser}
+              AND ((classid::bigint << 32) | objid::bigint) = ANY({Enumerable.Range(0, MaxRunningPerUser).Select(slot => SlotKey(userId, slot)).ToArray()})
             """).SingleAsync(cancellationToken);
 
     /// <summary>
@@ -46,13 +56,14 @@ public static class ReadingCsvExport
     {
         for (var slot = 0; slot < MaxRunningPerUser; slot++)
         {
-            await using var command = new NpgsqlCommand("SELECT pg_try_advisory_lock(hashtext($1), $2)", connection)
+            var key = SlotKey(userId, slot);
+            await using var command = new NpgsqlCommand("SELECT pg_try_advisory_lock($1)", connection)
             {
-                Parameters = { new() { Value = userId.ToString() }, new() { Value = slot } },
+                Parameters = { new() { Value = key } },
             };
             if ((bool)(await command.ExecuteScalarAsync(cancellationToken))!)
             {
-                return new Slot(connection, userId, slot);
+                return new Slot(connection, key);
             }
         }
 
@@ -111,7 +122,7 @@ public static class ReadingCsvExport
             ) TO STDOUT WITH (FORMAT csv{(header ? ", HEADER" : "")})
             """);
 
-    private sealed class Slot(NpgsqlConnection connection, Guid userId, int slot) : IAsyncDisposable
+    private sealed class Slot(NpgsqlConnection connection, long key) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
@@ -121,9 +132,9 @@ public static class ReadingCsvExport
                 return;
             }
 
-            await using var command = new NpgsqlCommand("SELECT pg_advisory_unlock(hashtext($1), $2)", connection)
+            await using var command = new NpgsqlCommand("SELECT pg_advisory_unlock($1)", connection)
             {
-                Parameters = { new() { Value = userId.ToString() }, new() { Value = slot } },
+                Parameters = { new() { Value = key } },
             };
             await command.ExecuteScalarAsync(CancellationToken.None);
         }

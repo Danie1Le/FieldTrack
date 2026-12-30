@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FieldTrack.Api.Assets;
+using FieldTrack.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -233,6 +234,58 @@ public sealed class ExportTests(FieldTrackFixture fixture) : IntegrationTest(fix
         using var retried = await anonymous.GetAsync(tickets[2], CancellationToken);
         retried.StatusCode.ShouldBe(HttpStatusCode.OK);
         await PostExportAsync(admin, asset, Yesterday, Yesterday.AddDays(1));
+    }
+
+    [Fact]
+    public async Task Users_whose_ids_share_a_32_bit_hash_each_run_two_exports_of_their_own()
+    {
+        var first = Guid.Parse("01a2c4eb-09a4-706d-926a-6e84fe3f969b");
+        var second = Guid.Parse("01a2c4eb-202c-7073-a096-b7cf5c50bf6c");
+        await using var database = await OpenDatabaseAsync();
+        (await SqlAsync(database, "SELECT hashtext(@p0) = hashtext(@p1)", first.ToString(), second.ToString())).ShouldBe(true);
+
+        await using var one = await OpenDatabaseAsync();
+        await using var two = await OpenDatabaseAsync();
+        await using var firstsSlot = await ReadingCsvExport.TryStartAsync(one, first, CancellationToken);
+        await using var firstsOtherSlot = await ReadingCsvExport.TryStartAsync(two, first, CancellationToken);
+        (await RunningExportsAsync(first)).ShouldBe(2);
+        (await RunningExportsAsync(second)).ShouldBe(0);
+
+        // On sessions of their own: a session may take a lock it already holds again.
+        await using var three = await OpenDatabaseAsync();
+        await using var four = await OpenDatabaseAsync();
+        await using var secondsSlot = await ReadingCsvExport.TryStartAsync(three, second, CancellationToken);
+        await using var secondsOtherSlot = await ReadingCsvExport.TryStartAsync(four, second, CancellationToken);
+        secondsSlot.ShouldNotBeNull();
+        secondsOtherSlot.ShouldNotBeNull();
+        (await RunningExportsAsync(first)).ShouldBe(2);
+        (await RunningExportsAsync(second)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Of_three_exports_a_user_starts_at_the_same_moment_two_run()
+    {
+        var user = Guid.CreateVersion7();
+        await using var one = await OpenDatabaseAsync();
+        await using var two = await OpenDatabaseAsync();
+        await using var three = await OpenDatabaseAsync();
+
+        var slots = await Task.WhenAll(new[] { one, two, three }.Select(connection => ReadingCsvExport.TryStartAsync(connection, user, CancellationToken)));
+
+        slots.Count(slot => slot is not null).ShouldBe(2);
+        (await RunningExportsAsync(user)).ShouldBe(2);
+        foreach (var slot in slots.OfType<IAsyncDisposable>())
+        {
+            await slot.DisposeAsync();
+        }
+
+        (await RunningExportsAsync(user)).ShouldBe(0);
+    }
+
+    private async Task<int> RunningExportsAsync(Guid user)
+    {
+        await using var scope = Fixture.Api.Services.CreateAsyncScope();
+        return await ReadingCsvExport.RunningAsync(scope.ServiceProvider.GetRequiredService<FieldTrackDbContext>(), user, CancellationToken);
     }
 
     private static async Task<string> PostExportAsync(HttpClient client, string asset, DateTimeOffset from, DateTimeOffset to)
