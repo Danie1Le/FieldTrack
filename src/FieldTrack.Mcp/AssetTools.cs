@@ -44,7 +44,7 @@ internal sealed class AssetTools(FieldTrackApi api)
 
     /// <summary>Reads an Asset's Readings over a time range, thinned to <see cref="MaxReadings"/>.</summary>
     [McpServerTool(Name = "get_readings", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Gets an Asset's Readings with a Device time from from (inclusive) to to (exclusive), oldest first: deviceTime (ISO 8601 UTC), latitude and longitude (WGS 84 degrees), and the sensors its Device has: speedKph (km/h), engineTempC (°C), fuelPct (%), vibrationMmS (mm/s), batteryV (volts). Gives {readings} and, when 100 came back, thinned: true: the range held 100 or more Readings (at 5 Readings a second, 20 seconds) and these are a sample spread over it, so a minimum or maximum is approximate: say so, or ask for a shorter range to see every Reading. Archived Assets keep their Readings.")]
+    [Description("Gets an Asset's Readings with a Device time from from (inclusive) to to (exclusive), oldest first: deviceTime (ISO 8601 UTC), latitude and longitude (WGS 84 degrees), and the sensors its Device has: speedKph (km/h), engineTempC (°C), fuelPct (%), vibrationMmS (mm/s), batteryV (volts). Gives {readings} and, when the range held more than 100 Readings (at 5 Readings a second, 20 seconds), thinned: true: these are a sample of at most 100 spread over it, so a minimum or maximum is approximate: say so, or ask for a shorter range to see every Reading. Archived Assets keep their Readings.")]
     public async Task<string> GetReadingsAsync(
         [Description("The Asset's id, from list_assets.")] Guid assetId,
         [Description("Start of the range, inclusive, ISO 8601 UTC such as 2026-11-29T08:00:00Z.")] DateTimeOffset from,
@@ -52,14 +52,16 @@ internal sealed class AssetTools(FieldTrackApi api)
         CancellationToken cancellationToken)
     {
         TimeRange.Check(from, to);
-        var readings = await api.GetAsync<List<Reading>>(
+        var (readings, headers) = await api.GetWithHeadersAsync<List<Reading>>(
             $"assets/{assetId}/readings?from={TimeRange.Query(from)}&to={TimeRange.Query(to)}&thinTo={MaxReadings}", cancellationToken);
         if (readings is null)
         {
             throw new McpException($"No Asset has id {assetId}.");
         }
 
-        return ToolJson.Serialize(new ReadingList(readings.Count >= MaxReadings, readings));
+        // The API's ReadingsController.ThinnedHeader: sent only when it thinned, so without it every Reading is here.
+        var thinned = headers.TryGetValues("X-Thinned", out var values) && values.Contains("true");
+        return ToolJson.Serialize(new ReadingList(thinned, readings));
     }
 
     private sealed record Asset(Guid Id, string Name, string Type, Guid? AssetGroupId, bool Archived);

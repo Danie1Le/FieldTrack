@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using FieldTrack.Api.Ingest;
 using FieldTrack.Api.Live;
@@ -39,6 +40,45 @@ public sealed class OfflineAlertTests(FieldTrackFixture fixture) : AlertTest(fix
         var closed = resolved.Single();
         closed.GetProperty("resolveReason").GetString().ShouldBe("Cleared");
         closed.GetProperty("resolvedAt").GetDateTimeOffset().ShouldBeGreaterThanOrEqualTo(open.GetProperty("raisedAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task Deleting_a_Device_that_never_reported_resolves_its_Offline_Alert_and_a_silent_replacement_raises_a_new_one()
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        await using var api = await StartIngestAsync(time);
+        using var admin = await AdminClientAsync(api);
+        var (device, asset) = await AttachedDeviceAsync(admin);
+        var replacement = await CreateAsync(admin, "/devices", new { serialNumber = "TRK-008" });
+        await CreateAsync(admin, "/alert-rules", Silent(asset));
+        await ConnectedAsync();
+        var first = (await StepUntilAsync(api, time, () => ListAsync(admin, "/alerts"), alerts => alerts.Length > 0))
+            .ShouldHaveSingleItem().GetProperty("id").GetString();
+        await using var live = await LiveClient.ConnectAsync(api, admin.DefaultRequestHeaders.Authorization!.Parameter);
+
+        using var deleted = await admin.DeleteAsync($"/devices/{device}", CancellationToken);
+
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var pushed = await live.NextAsync(LiveHub.AlertUpdated, alert => alert.GetProperty("id").GetString() == first);
+        pushed.GetProperty("status").GetString().ShouldBe("Resolved");
+        // The Alert stays in the Asset's history without its Device.
+        var resolved = (await ListAsync(admin, $"/alerts?assetId={asset}")).ShouldHaveSingleItem();
+        resolved.GetProperty("id").GetString().ShouldBe(first);
+        resolved.GetProperty("status").GetString().ShouldBe("Resolved");
+        resolved.GetProperty("resolveReason").GetString().ShouldBe("DeviceDetached");
+        resolved.GetProperty("resolvedBy").ValueKind.ShouldBe(JsonValueKind.Null);
+        resolved.GetProperty("reading").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await ListAsync(admin, "/devices?includeArchived=true")).ShouldHaveSingleItem().GetProperty("id").GetString().ShouldBe(replacement);
+        (await ListAsync(admin, "/attachments")).ShouldBeEmpty();
+
+        // The worker still runs, so a breached rule state left in its memory would keep the replacement quiet.
+        var fittedAt = time.GetUtcNow();
+        await CreateAsync(admin, "/attachments", new { deviceId = replacement, assetId = asset });
+        var active = await StepUntilAsync(api, time, () => ListAsync(admin, "/alerts?active=true"), alerts => alerts.Length > 0);
+
+        var second = active.ShouldHaveSingleItem();
+        second.GetProperty("id").GetString().ShouldNotBe(first);
+        second.GetProperty("raisedAt").GetDateTimeOffset().ShouldBeInRange(fittedAt.AddSeconds(60), fittedAt.AddSeconds(61));
     }
 
     [Fact]
