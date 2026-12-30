@@ -16,9 +16,16 @@ public sealed class AuthOptions
     [Required]
     public string SigningKey { get; set; } = string.Empty;
 
-    /// <summary>Sign-in and password-change attempts allowed per client address per minute.</summary>
+    /// <summary>
+    /// Password attempts allowed per minute: sign-ins and password changes together per client address and email, and
+    /// password changes alone per client address.
+    /// </summary>
     [Range(1, int.MaxValue)]
     public int SignInPermitsPerMinute { get; set; } = 10;
+
+    /// <summary>Sign-in attempts allowed per client address per minute, whatever the email.</summary>
+    [Range(1, int.MaxValue)]
+    public int SignInPermitsPerMinutePerAddress { get; set; } = 300;
 
     /// <summary>The key that signs and validates access tokens.</summary>
     public SymmetricSecurityKey CreateSigningKey() => new(Convert.FromBase64String(SigningKey));

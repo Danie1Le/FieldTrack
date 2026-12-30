@@ -18,6 +18,7 @@ public sealed class AuthController(
     UserManager<FieldTrackUser> users,
     SignInManager<FieldTrackUser> signInManager,
     TokenService tokens,
+    SignInLimiter limiter,
     IOptions<DemoOperatorOptions> demoOperator) : ControllerBase
 {
     private static readonly FieldTrackUser DummyUser = new() { DisplayName = "unused" };
@@ -33,6 +34,11 @@ public sealed class AuthController(
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<TokenResponse>> SignIn(SignInRequest request, CancellationToken cancellationToken)
     {
+        if (!TryAcquireAttempt(request.Email))
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
         if (await CheckPasswordAsync(request.Email, request.Password) is not { } user)
         {
             return Unauthorized();
@@ -62,13 +68,18 @@ public sealed class AuthController(
     /// <response code="401">Wrong email or current password, or the account is locked out.</response>
     /// <response code="403">The Demo Operator's password cannot be changed.</response>
     [HttpPost("change-password")]
-    [EnableRateLimiting(AuthServiceCollectionExtensions.SignInRateLimit)]
+    [EnableRateLimiting(AuthServiceCollectionExtensions.ChangePasswordRateLimit)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<TokenResponse>> ChangePassword(ChangePasswordRequest request, CancellationToken cancellationToken)
     {
+        if (!TryAcquireAttempt(request.Email))
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
         if (await CheckPasswordAsync(request.Email, request.CurrentPassword) is not { } user)
         {
             return Unauthorized();
@@ -108,6 +119,13 @@ public sealed class AuthController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<DemoOperatorResponse> DemoOperator() =>
         demoOperator.Value is { Enabled: true } demo ? new DemoOperatorResponse(demo.Email!, demo.Password!) : NotFound();
+
+    /// <summary>
+    /// Counts a password attempt on this email from the client's address; false when none are left. Trimmed and normalized
+    /// as Identity looks users up, so spaces or another case open no fresh allowance.
+    /// </summary>
+    private bool TryAcquireAttempt(string email) =>
+        limiter.TryAcquire(HttpContext.Connection.RemoteIpAddress, users.NormalizeEmail(email.Trim()));
 
     /// <summary>
     /// The user with this email and password, or null. Failures count towards lockout, and an

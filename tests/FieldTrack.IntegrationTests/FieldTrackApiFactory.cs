@@ -40,8 +40,9 @@ public sealed class FieldTrackApiFactory(string databaseConnectionString, string
         builder.UseSetting(BrokerHostKey, brokerHost);
         builder.UseSetting(BrokerPortKey, brokerPort.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SigningKey)}", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
-        // Every test signs in from the same address; the rate limit gets its own test with a lower limit.
+        // Every test signs in from the same address; the rate limits get their own tests with lower limits.
         builder.UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", "10000");
+        builder.UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinutePerAddress)}", "10000");
         builder.UseSetting(UserSeeder.AdminEmailKey, AdminEmail);
         builder.UseSetting(UserSeeder.AdminPasswordKey, AdminPassword);
         // Every test hashes the Admin's password, so hash cheaply here; production keeps Identity's default iteration count.

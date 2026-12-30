@@ -12,6 +12,9 @@ public sealed class FieldTrackUser : IdentityUser<Guid>
     /// <summary>The longest <see cref="DisplayName"/>.</summary>
     public const int MaxDisplayNameLength = 100;
 
+    /// <summary>The longest email a user can have: the length Identity gives the email columns of the <c>users</c> table.</summary>
+    public const int MaxEmailLength = 256;
+
     /// <summary>
     /// The name other users see on what this user did, such as who Acknowledged or Resolved an Alert. Only Admins
     /// see emails: an email is half of a sign-in, so it is never shown to every signed-in user (#31).
