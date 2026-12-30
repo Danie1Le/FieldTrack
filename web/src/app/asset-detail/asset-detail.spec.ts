@@ -92,10 +92,10 @@ describe('AssetDetail', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  async function load(history: Reading[] = readings) {
+  async function load(history: Reading[] = readings, alerts: object[] = [alert]) {
     api.expectOne('/api/assets/truck-7').flush({ id: 'truck-7', name: 'Haul truck 7', type: 'Truck', assetGroupId: null, archived: false });
     api.expectOne('/api/alert-rules').flush([overheat]);
-    api.expectOne('/api/alerts?assetId=truck-7').flush([alert]);
+    api.expectOne('/api/alerts?assetId=truck-7').flush(alerts);
     api.expectOne((r) => r.url === '/api/assets/truck-7/readings').flush(history);
     await settled();
   }
@@ -118,6 +118,21 @@ describe('AssetDetail', () => {
     expect(page.querySelector('h1')!.textContent).toContain('Haul truck 7');
     expect(page.textContent).toContain('Engine temp 108 °C, above 105 <b>(clears below 100)</b>');
     expect(page.querySelector('b')).toBeNull();
+  });
+
+  it('dates each Alert and says who Acknowledged it and when', async () => {
+    // Without an offset these are local times, so what is shown does not depend on the machine's time zone.
+    const done = { ...alert, status: 'Resolved', raisedAt: '2026-11-16T23:50:00', resolvedAt: '2026-11-17T09:10:05', resolveReason: 'Cleared' };
+    await load(readings, [
+      { ...done, id: 'seen', acknowledgedBy: 'Sam', acknowledgedAt: '2026-11-17T00:05:00' },
+      { ...done, id: 'unseen', acknowledgedBy: null, acknowledgedAt: null },
+    ]);
+
+    const times = [...page.querySelectorAll('.alerts .mono')].map((line) => line.textContent!.replace(/\s+/g, ' ').trim());
+    expect(times).toEqual([
+      'raised 16 Nov 23:50:00 · acknowledged 17 Nov 00:05:00 by Sam · resolved 17 Nov 09:10:05',
+      'raised 16 Nov 23:50:00 · resolved 17 Nov 09:10:05',
+    ]);
   });
 
   it('asks the history endpoint for [now - 24 h, now) by Device time, thinned to what the map draws', async () => {

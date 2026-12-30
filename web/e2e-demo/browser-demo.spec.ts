@@ -47,3 +47,26 @@ test('the Browser demo runs with no outside network: banner, Ask notice, tile-le
 
   expect(outside).toEqual([]);
 });
+
+test('an Alert row opens its Asset by keyboard, and History says who Acknowledged it and when, at 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  const alerts = page.getByRole('navigation', { name: 'Control room view' }).getByRole('button', { name: 'Alerts' });
+  const overheat = page.locator('li.alert').filter({ hasText: 'Haul truck 1' }).filter({ hasText: 'Critical' });
+  await alerts.click();
+  await expect(overheat).toBeVisible({ timeout: 10_000 });
+
+  await overheat.getByRole('link', { name: 'Haul truck 1' }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Haul truck 1');
+
+  await page.getByRole('link', { name: '← Control room' }).click();
+  await alerts.click();
+  await overheat.getByRole('button', { name: 'Acknowledge' }).click();
+  await overheat.getByRole('button', { name: 'Resolve' }).click();
+  await overheat.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('button', { name: 'History' }).click();
+
+  const time = String.raw`\d{1,2} \w{3} \d\d:\d\d:\d\d`;
+  await expect(overheat).toContainText(new RegExp(`raised ${time}.*acknowledged ${time} by Demo Operator.*resolved ${time}`));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

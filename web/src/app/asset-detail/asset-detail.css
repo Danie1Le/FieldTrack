@@ -7,6 +7,12 @@
   min-height: 0;
 }
 
+/* A long name with no spaces wraps instead of widening the page on a phone. */
+h1,
+.alerts {
+  overflow-wrap: anywhere;
+}
+
 .range {
   display: flex;
   align-items: center;

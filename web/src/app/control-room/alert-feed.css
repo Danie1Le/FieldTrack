@@ -74,6 +74,12 @@ ol {
   font-size: 14px;
 }
 
+/* As in the Asset list: the name opens the Asset's page. */
+.line a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
 .status {
   margin-left: auto;
   font-size: 12px;
