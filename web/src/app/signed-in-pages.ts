@@ -13,7 +13,7 @@ import { PageTitle } from './page-title';
   imports: [RouterOutlet],
   providers: [LiveFleet],
   template: '<router-outlet />',
-  // No box of its own: each page is laid out in app-root, as if this route were not there.
+  // No box of its own: each page is laid out in app-root.
   styles: ':host { display: contents; } router-outlet { display: none; }',
 })
 export class SignedInPages {

@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth';
 import { Alert, AlertRule, AlertStatus, AssetGroup, Geofence, LiveAsset, readAlerts } from './live';
 
-/** The part of SignalR's HubConnection the Control room uses; tests fake it at this boundary. */
+/** The part of SignalR's HubConnection LiveFleet uses; tests fake it at this boundary. */
 export interface LiveHubConnection {
   on(event: 'AssetsUpdated', handler: (assets: LiveAsset[]) => void): void;
   on(event: 'AssetsRemoved', handler: (assetIds: string[]) => void): void;
