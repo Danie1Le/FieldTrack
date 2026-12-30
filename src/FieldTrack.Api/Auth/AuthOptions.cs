@@ -23,7 +23,7 @@ public sealed class AuthOptions
     [Range(1, int.MaxValue)]
     public int SignInPermitsPerMinute { get; set; } = 10;
 
-    /// <summary>Sign-in attempts allowed per client address per minute, whatever the email, so one address cannot try many accounts.</summary>
+    /// <summary>Sign-in attempts allowed per client address per minute, whatever the email.</summary>
     [Range(1, int.MaxValue)]
     public int SignInPermitsPerMinutePerAddress { get; set; } = 300;
 

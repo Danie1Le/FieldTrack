@@ -121,8 +121,8 @@ public sealed class AuthController(
         demoOperator.Value is { Enabled: true } demo ? new DemoOperatorResponse(demo.Email!, demo.Password!) : NotFound();
 
     /// <summary>
-    /// Counts a password attempt on this email from the client's address; false when the limit is reached. The email is
-    /// normalized the way Identity looks users up, so its case opens no fresh allowance, and neither do surrounding spaces.
+    /// Counts a password attempt on this email from the client's address; false when none are left. Trimmed and normalized
+    /// as Identity looks users up, so spaces or another case open no fresh allowance.
     /// </summary>
     private bool TryAcquireAttempt(string email) =>
         limiter.TryAcquire(HttpContext.Connection.RemoteIpAddress, users.NormalizeEmail(email.Trim()));

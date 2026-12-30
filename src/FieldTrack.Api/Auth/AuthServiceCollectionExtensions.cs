@@ -13,10 +13,10 @@ namespace FieldTrack.Api.Auth;
 /// <summary>Registers sign-in, JWT authentication, role policies and the sign-in rate limits (ADR 0002).</summary>
 public static class AuthServiceCollectionExtensions
 {
-    /// <summary>The rate limiter policy on sign-in, per client address. <see cref="SignInLimiter"/> also limits each email.</summary>
+    /// <summary>The rate limiter policy on sign-in, per client address; <see cref="SignInLimiter"/> adds the limit per email.</summary>
     public const string SignInRateLimit = "SignIn";
 
-    /// <summary>The rate limiter policy on password changes, per client address. <see cref="SignInLimiter"/> also limits each email.</summary>
+    /// <summary>The rate limiter policy on password changes, per client address.</summary>
     public const string ChangePasswordRateLimit = "ChangePassword";
 
     /// <summary>

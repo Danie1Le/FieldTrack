@@ -148,18 +148,17 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
     [InlineData("""{"email":42,"password":"Wrong-pass-1"}""")]
     [InlineData("""{"email":"admin@""")]
     [InlineData("")]
-    public async Task Three_hundred_requests_with_no_readable_email_use_up_the_ceiling(string body)
+    public async Task Requests_with_no_readable_email_use_up_the_ceiling(string body)
+    {
+        await using var api = WithLimits(perEmail: 10, perAddress: 2);
+        await ShouldReachTheCeilingAfterAsync(api, requests: 2, body);
+    }
+
+    [Fact]
+    public async Task The_ceiling_is_300_requests_a_minute_by_default()
     {
         await using var api = WithDefaultLimits();
-        using var client = api.CreateClient();
-        for (var attempt = 0; attempt < 300; attempt++)
-        {
-            using var content = new StringContent(body, Encoding.UTF8, "application/json");
-            using var response = await client.PostAsync(new Uri("/auth/sign-in", UriKind.Relative), content, TestContext.Current.CancellationToken);
-            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        }
-
-        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+        await ShouldReachTheCeilingAfterAsync(api, requests: 300, body: "");
     }
 
     [Fact]
@@ -220,6 +219,19 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
         Fixture.Api.WithWebHostBuilder(builder => builder
             .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", perEmail.ToString(CultureInfo.InvariantCulture))
             .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinutePerAddress)}", perAddress.ToString(CultureInfo.InvariantCulture)));
+
+    private static async Task ShouldReachTheCeilingAfterAsync(WebApplicationFactory<Program> api, int requests, string body)
+    {
+        using var client = api.CreateClient();
+        for (var request = 0; request < requests; request++)
+        {
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await client.PostAsync(new Uri("/auth/sign-in", UriKind.Relative), content, TestContext.Current.CancellationToken);
+            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
 
     private static async Task<HttpStatusCode> SignInStatusAsync(HttpClient client, string email, string password)
     {

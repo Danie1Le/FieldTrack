@@ -7,10 +7,8 @@ using Microsoft.Extensions.Options;
 namespace FieldTrack.Api.Auth;
 
 /// <summary>
-/// The limit on password attempts per client address and email, so people behind one address do not spend each other's
-/// allowance (ADR 0002). The email is in the body, which the rate limiter middleware runs too early to read, so the
-/// endpoints ask here before they check a password. The middleware's limit per address caps how many emails one address
-/// can add here, and an allowance is dropped soon after its minute ends.
+/// The limit on password attempts per client address and email (ADR 0002). The rate limiter middleware runs too early to
+/// read the email from the body, so the endpoints ask here. Its limits per address cap how many emails are kept here.
 /// </summary>
 public sealed class SignInLimiter(IOptions<AuthOptions> options) : IDisposable
 {
