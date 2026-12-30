@@ -33,8 +33,8 @@ replaced.
 The whole stack ran once on Azure: Container Apps for the API, broker, dashboard and simulator, PostgreSQL Flexible
 Server, Key Vault and Application Insights. Terraform built it from empty from a GitHub Actions button and destroyed it
 afterwards. `terraform apply` took 12 min 19 s for 31 resources, and the dashboard was healthy 11 s later. From a laptop
-publishing over MQTT on `wss`, 200 of 200 Alerts reached the browser's SignalR connection with p95 165 ms, against 97 ms
-on the local stack.
+publishing over MQTT on `wss`, 200 of 200 Alerts reached the benchmark's own SignalR client on that laptop with p95
+165 ms, against 97 ms on the local stack.
 
 [![The control room on Azure during the demo Scenario, with three Alerting Assets and their Alerts in the feed](docs/media/azure-control-room.png)](docs/DEPLOY-AZURE.md#what-it-looked-like)
 
@@ -148,14 +148,20 @@ dotnet run --project src/FieldTrack.Simulator -- run --fleet src/FieldTrack.Simu
 ```
 
 Until the simulator runs, Assets read Offline: nothing else sends Readings, and an Asset is Offline after 120 seconds
-without one. An Asset with an Active Alert reads Alerting instead.
+without one. An Asset with an Active Alert reads Alerting instead, with an Offline mark beside its name.
 
 `run` needs no password, and the Geofence and Alert Rules that `demo` created are still in the database. Without
 `--duration` it publishes until you press Ctrl+C. The Scenario plays once; the two rates then keep adding random Faults
 and Coverage gaps, counted per Device per hour. Sign in with the password you chose, not the one in `.env`.
 
 Always start the simulator from the same folder. It counts each Device's Boots in `simulator-state.json` there, and
-without that file it starts again at Boot 1, so Readings already stored under those Boots make the new ones duplicates.
+without that file it starts again at Boot 1. For 8 days, Readings already stored under those Boots make the new ones
+duplicates. After that the new ones are stored and the Asset looks healthy, but Threshold and Geofence rules skip them
+until the Boot number passes the last one they evaluated, so those rules raise no Alerts.
+
+If you lost the file, add `--first-boot clock` to the next start: a Device that the file does not know then starts above
+every earlier Boot. If the simulator has already run without the old file, delete the new `simulator-state.json` first,
+because the option changes nothing for a Device that the file knows.
 
 ### Seed and run by hand
 

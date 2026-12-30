@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { AlertRule, Reading } from '../control-room/live';
+import { Alert, AlertRule, Reading } from '../control-room/live';
+import { LiveFleet } from '../control-room/live-fleet';
 import { AssetDetail } from './asset-detail';
 import { ReplayMap } from './replay-map';
 import { RuleLine } from './replay';
@@ -72,13 +73,18 @@ const alert = {
 };
 
 describe('AssetDetail', () => {
+  /** Every Alert the live push has brought, of any Asset. */
+  const pushed = signal<Alert[]>([]);
   let api: HttpTestingController;
   let page: HTMLElement;
   let fixture: ReturnType<typeof TestBed.createComponent<AssetDetail>>;
 
   beforeEach(async () => {
     vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] });
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    pushed.set([]);
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: LiveFleet, useValue: { alerts: pushed } }],
+    });
     TestBed.overrideComponent(AssetDetail, {
       remove: { imports: [ReplayMap, SensorChart] },
       add: { imports: [FakeMap, FakeChart] },
@@ -118,6 +124,11 @@ describe('AssetDetail', () => {
   const captions = () => [...page.querySelectorAll('figcaption')].map((c) => c.textContent!.trim());
   const button = (name: string) => [...page.querySelectorAll('button')].find((b) => b.textContent!.trim() === name)!;
   const slider = () => page.querySelector<HTMLInputElement>('input[type=range]')!;
+  const texts = (selector: string) => [...page.querySelectorAll(selector)].map((e) => e.textContent!.trim());
+  const errors = () => texts(':not(.side) > [role=alert]');
+  const alertErrors = () => texts('.side [role=alert]');
+  const unread = 'The Alerts could not be read. Reload the page.';
+  const serverError = { status: 500, statusText: 'Server Error' };
 
   it('reads the last hour of Readings by Device time and lists the Asset and its Alerts as text', async () => {
     await load();
@@ -159,6 +170,124 @@ describe('AssetDetail', () => {
 
     expect(page.querySelectorAll('.alerts li')).toHaveLength(1);
     expect(note()).toBeNull();
+  });
+
+  describe('when an Alert is pushed', () => {
+    const push = async (...alerts: object[]) => {
+      pushed.set(alerts as Alert[]);
+      await settled();
+    };
+    const read = () => api.expectOne('/api/alerts?assetId=truck-7');
+    const listed = () => [...page.querySelectorAll('.alerts li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim().split(' raised')[0]);
+    const old = { ...alert, id: 'alert-0', message: 'Fuel low', status: 'Resolved' };
+    const seen = { ...alert, message: 'Too hot', status: 'Acknowledged' };
+
+    it('shows a new or changed one of this Asset, and leaves the replay, the typed range and the focus alone', async () => {
+      await load(readings, [old]);
+      slider().value = String(Date.parse('2026-11-17T11:01:00Z'));
+      slider().dispatchEvent(new Event('input'));
+      const from = page.querySelector<HTMLInputElement>('#from')!;
+      document.body.append(page);
+      from.value = '2026-11-16T08:00';
+      from.focus();
+
+      await push(old, { ...seen, status: 'Open' });
+      // The list stays while it is read again, so what is below or scrolled to does not jump.
+      expect(listed()).toEqual(['Fuel low Resolved']);
+      read().flush([{ ...seen, status: 'Open' }, old]);
+      await settled();
+      expect(listed()).toEqual(['Too hot Open', 'Fuel low Resolved']);
+
+      await push(old, seen);
+      read().flush([seen, old]);
+      await settled();
+      expect(listed()).toEqual(['Too hot Acknowledged', 'Fuel low Resolved']);
+
+      // Nothing else was read again.
+      api.verify();
+      expect(map().position()).toBe(1);
+      expect(from.value).toBe('2026-11-16T08:00');
+      expect(document.activeElement).toBe(from);
+    });
+
+    it('reads nothing for another Asset, or for a push that changes none of its Alerts', async () => {
+      await load(readings, [seen, old]);
+      await push(old, seen);
+      read().flush([seen, old]);
+
+      await push({ ...alert, id: 'other', assetId: 'truck-8' }, seen, old);
+
+      api.verify();
+    });
+
+    it('drops the slower answer of an earlier read', async () => {
+      await load(readings, []);
+      await push({ ...seen, status: 'Open' });
+      const slow = read();
+      await push(seen);
+      read().flush([seen]);
+      slow.flush([{ ...seen, status: 'Open' }]);
+      await settled();
+
+      expect(listed()).toEqual(['Too hot Acknowledged']);
+    });
+
+    it('keeps the list and says so beside it when it cannot be read again, until a read succeeds', async () => {
+      await load(readings, [old]);
+      await push(old, { ...seen, status: 'Open' });
+      read().flush(null, serverError);
+      await settled();
+      expect(listed()).toEqual(['Fuel low Resolved']);
+      expect(errors()).toEqual([]);
+      expect(alertErrors()).toEqual([unread]);
+
+      // Another range reads no Alerts, so the list is still old.
+      await show(readings);
+      expect(alertErrors()).toEqual([unread]);
+
+      await push(old, seen);
+      read().flush([seen, old]);
+      await settled();
+      expect(listed()).toEqual(['Too hot Acknowledged', 'Fuel low Resolved']);
+      expect(alertErrors()).toEqual([]);
+    });
+  });
+
+  describe('when the first read of the Alerts fails', () => {
+    const asset = () => api.expectOne('/api/assets/truck-7');
+    const alerts = () => api.expectOne('/api/alerts?assetId=truck-7');
+    const history = () => api.expectOne((r) => r.url === '/api/assets/truck-7/readings');
+
+    it('says so beside a history error, not that there are none, and forgets it for another Asset', async () => {
+      asset().flush({ id: 'truck-7', name: 'Haul truck 7', type: 'Truck', assetGroupId: null, archived: false });
+      api.expectOne('/api/alert-rules').flush([]);
+      history().flush(null, serverError);
+      alerts().flush(null, serverError);
+      await settled();
+
+      expect(errors()).toEqual(['The history could not be read. Try again.']);
+      expect(alertErrors()).toEqual([unread]);
+      expect(page.textContent).not.toContain('No Alerts.');
+
+      fixture.componentRef.setInput('id', 'truck-8');
+      await settled();
+      api.expectOne('/api/assets/truck-8').flush({ id: 'truck-8', name: 'Loader 8', type: 'Loader', assetGroupId: null, archived: false });
+      api.expectOne('/api/alert-rules').flush([]);
+      await settled();
+      expect(alertErrors()).toEqual([]);
+    });
+
+    it('says only that no Asset has this id when it is not a GUID, whichever answer comes first', async () => {
+      const notFound = { status: 404, statusText: 'Not Found' };
+      alerts().flush(null, { status: 400, statusText: 'Bad Request' });
+      await settled();
+      expect([...errors(), ...alertErrors()]).toEqual([]);
+
+      asset().flush(null, notFound);
+      history().flush(null, notFound);
+      await settled();
+      expect([...errors(), ...alertErrors()]).toEqual(['No Asset has this id.']);
+    });
   });
 
   it('asks the history endpoint for [now - 1 h, now) by Device time, thinned to what the map draws', async () => {

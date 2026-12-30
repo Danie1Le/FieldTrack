@@ -17,6 +17,7 @@ import {
   sensorValue,
   timeFormat,
 } from '../control-room/live';
+import { LiveFleet } from '../control-room/live-fleet';
 import { problemsOf } from '../problems';
 import { maxDrawn, positionAt, ruleLines } from './replay';
 import { ReplayMap } from './replay-map';
@@ -68,14 +69,27 @@ export class AssetDetail {
   readonly id = input.required<string>();
 
   private readonly http = inject(HttpClient);
+  private readonly fleet = inject(LiveFleet);
   private player?: ReturnType<typeof setInterval>;
   /** Count reads, so only the latest one's answer is shown. */
   private reads = 0;
   private assetReads = 0;
+  private alertReads = 0;
 
   protected readonly asset = signal<Asset | null>(null);
+  /** Whether the API has no Asset with this id; null until it answers. */
+  protected readonly missing = signal<boolean | null>(null);
   protected readonly rules = signal<AlertRule[]>([]);
   protected readonly alerts = signal<Alert[]>([]);
+  /** Why the last read of the Alerts failed: the list is old then, or was never read. */
+  protected readonly alertsProblem = signal<string | null>(null);
+  /**
+   * This Asset's Alerts as the live push has them: it changes with one of them, and not with another Asset's. A change to
+   * an Alert beyond the limit of the live list is not pushed, so the page shows it only with its next read.
+   */
+  private readonly pushedAlerts = computed(() =>
+    this.fleet.alerts().filter((a) => a.assetId === this.id()).map((a) => `${a.id} ${a.status}`).sort().join(),
+  );
   /** The note over the Alerts when the API cut the list off. */
   protected readonly cutOff = signal<string | null>(null);
   protected readonly readings = signal<Reading[]>([]);
@@ -125,6 +139,12 @@ export class AssetDetail {
         void this.loadAsset(id);
         void this.loadHistory();
       });
+    });
+    // And again when one is raised or changes. Only the Alerts: the replay and its range stay as they are.
+    effect(() => {
+      const id = this.id();
+      this.pushedAlerts();
+      untracked(() => void this.loadAlerts(id));
     });
   }
 
@@ -215,24 +235,42 @@ export class AssetDetail {
   private async loadAsset(id: string): Promise<void> {
     const read = ++this.assetReads;
     this.asset.set(null);
+    this.missing.set(null);
     this.rules.set([]);
     this.alerts.set([]);
+    this.alertsProblem.set(null);
     this.cutOff.set(null);
     try {
-      const [asset, rules, { alerts, cutOff }] = await Promise.all([
+      const [asset, rules] = await Promise.all([
         firstValueFrom(this.http.get<Asset>(`/api/assets/${encodeURIComponent(id)}`)),
         firstValueFrom(this.http.get<AlertRule[]>('/api/alert-rules')),
-        readAlerts(this.http, { assetId: id }),
       ]);
       if (read === this.assetReads) {
         this.asset.set(asset);
+        this.missing.set(false);
         this.rules.set(rules);
-        this.alerts.set(alerts);
-        this.cutOff.set(cutOffNote(alerts.length, cutOff));
       }
     } catch (error) {
       if (read === this.assetReads) {
+        this.missing.set(error instanceof HttpErrorResponse && error.status === 404);
         this.problem.set(refusal(error));
+      }
+    }
+  }
+
+  /** Reads the Asset's Alerts; the ones shown stay until the answer. */
+  private async loadAlerts(id: string): Promise<void> {
+    const read = ++this.alertReads;
+    try {
+      const { alerts, cutOff } = await readAlerts(this.http, { assetId: id });
+      if (read === this.alertReads) {
+        this.alerts.set(alerts);
+        this.cutOff.set(cutOffNote(alerts.length, cutOff));
+        this.alertsProblem.set(null);
+      }
+    } catch (error) {
+      if (read === this.alertReads) {
+        this.alertsProblem.set(refusal(error, 'The Alerts could not be read. Reload the page.'));
       }
     }
   }

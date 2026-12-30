@@ -1,9 +1,10 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth';
 import { BROWSER_DEMO } from '../browser-demo';
 import { usedByInputMethod } from '../input-method';
+import { focusFirst, placesNear } from '../keep-focus';
 import { AlertFeed } from './alert-feed';
 import { AskPanel } from './ask-panel';
 import { alsoOffline, breachedSensors, groupByStatus, kindLetter, lastSeen, onMap } from './asset-status';
@@ -64,6 +65,23 @@ export class ControlRoom {
     afterRenderEffect(() => {
       this.searched();
       this.list().nativeElement.scrollTop = 0;
+    });
+    // An Asset that changes status gets a new row in another group, which drops the focus of its row or the link in it.
+    // As in the Alert feed: what has focus before the list is redrawn, and after it the same on the new row.
+    let held: { control: Element; id: string; places: ReturnType<typeof placesNear> } | null = null;
+    effect(() => {
+      this.listed();
+      const control = document.activeElement;
+      const row = control?.closest<HTMLElement>('tr.asset');
+      held = control && row ? { control, id: row.dataset['asset']!, places: placesNear(control) } : null;
+    });
+    afterRenderEffect(() => {
+      this.listed();
+      if (held) {
+        const { control, id, places } = held;
+        const row = this.list().nativeElement.querySelector(`[data-asset="${CSS.escape(id)}"]`);
+        focusFirst([control.matches('a') ? row?.querySelector('a') : row, ...places], control);
+      }
     });
   }
 
