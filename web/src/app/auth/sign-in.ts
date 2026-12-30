@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService, DemoOperator } from './auth';
 
@@ -16,6 +16,9 @@ const tooManyAttempts = 'Too many attempts. Wait a minute and try again.';
 export class SignIn {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+
+  /** Where to go once signed in, from the address bar: untrusted, and an array when the parameter is repeated. */
+  readonly returnUrl = input<string | string[]>();
 
   /** The Demo Operator's credentials in demo mode, else null. Public by design: reset on every deploy (ADR 0002). */
   protected readonly demo = signal<DemoOperator | null>(null);
@@ -35,7 +38,7 @@ export class SignIn {
       const outcome = await this.auth.signIn(email, password);
       switch (outcome) {
         case 'signedIn':
-          await this.router.navigateByUrl('/');
+          await this.openReturnUrl();
           break;
         case 'passwordChangeRequired':
           this.email = email;
@@ -63,7 +66,9 @@ export class SignIn {
       switch (outcome) {
         case 'changed':
           this.password = '';
-          await this.router.navigateByUrl('/');
+          await this.openReturnUrl();
+          // Still shown only when the page did not load; the temporary password is gone by now.
+          this.step.set('signIn');
           break;
         case 'refused':
           // Locked meanwhile, or the temporary password was changed elsewhere: only a new sign-in can continue.
@@ -81,13 +86,32 @@ export class SignIn {
     });
   }
 
-  private async attempt(action: () => Promise<void>): Promise<void> {
+  /**
+   * Opens the return address if it is a path inside the app other than sign-in, else the Control room. The guards
+   * write it as the router does, so only text the router would write itself is followed: that always starts with one
+   * slash and a path, and never holds a host, a scheme, a raw backslash or a control character. A raw parenthesis in
+   * the path names a router outlet, which this app has none of; the router writes any other one there as `%28`.
+   */
+  private async openReturnUrl(): Promise<void> {
+    const url = this.returnUrl();
+    const inApp =
+      typeof url === 'string' &&
+      this.router.serializeUrl(this.router.parseUrl(url)) === url &&
+      !url.startsWith('/sign-in') &&
+      !/^[^?#]*\(/.test(url);
+    await this.attempt(
+      () => this.router.navigateByUrl(inApp ? url : '/'),
+      'Sign-in worked, but the page did not load. Reload this page, then sign in again.',
+    );
+  }
+
+  private async attempt(action: () => Promise<unknown>, failed = 'Something went wrong. Try again.'): Promise<void> {
     this.errors.set([]);
     this.busy.set(true);
     try {
       await action();
     } catch {
-      this.errors.set(['Something went wrong. Try again.']);
+      this.errors.set([failed]);
     } finally {
       this.busy.set(false);
     }
