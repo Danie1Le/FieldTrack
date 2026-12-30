@@ -54,6 +54,29 @@ describe('FleetMap', () => {
     expect(centredOnAsset()).toBe(2);
   });
 
+  it('frames the whole fleet when the Assets are there on its first render, then leaves the view to the user', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const size = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(0);
+    const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
+    const at = (id: string, latitude: number, longitude: number): LiveAsset =>
+      ({ ...asset('Normal'), id, latest: { latitude, longitude } as LiveAsset['latest'] });
+    const fixture = TestBed.createComponent(FleetMap);
+    // The page lays the map out only now, after Leaflet has measured it.
+    size.mockReturnValue(800);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+
+    fixture.componentRef.setInput('assets', [at('a', 51.9, -1.9), at('b', 52.7, -0.4)]);
+    await fixture.whenStable();
+
+    const map = fitBounds.mock.contexts[0] as L.Map;
+    expect(map.getBounds().contains([[51.9, -1.9], [52.7, -0.4]])).toBe(true);
+
+    map.setView([50, 0], 12, { animate: false });
+    fixture.componentRef.setInput('assets', [at('a', 51.9, -1.9), at('b', 52.7, -0.4)]);
+    await fixture.whenStable();
+    expect([map.getZoom(), fitBounds.mock.calls.length]).toEqual([12, 1]);
+  });
+
   describe('on a push', () => {
     const at = (id: string, latitude: number, change: Partial<LiveAsset> = {}): LiveAsset => ({
       ...asset('Normal'),

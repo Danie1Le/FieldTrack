@@ -123,6 +123,8 @@ export class FleetMap {
       return;
     }
 
+    // Leaflet keeps the size it measured first (none: the map is made before the page lays it out).
+    this.map.invalidateSize();
     const positions = [...this.markers.values()].map(({ marker }) => marker.getLatLng());
     this.map.fitBounds(L.latLngBounds(positions), { padding: [24, 24], maxZoom: 14 });
     this.fitted = true;
