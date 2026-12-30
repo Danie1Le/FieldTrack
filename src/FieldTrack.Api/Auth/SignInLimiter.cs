@@ -10,8 +10,8 @@ namespace FieldTrack.Api.Auth;
 /// </summary>
 public sealed class SignInLimiter(IOptions<AuthOptions> options) : IDisposable
 {
-    private readonly PartitionedRateLimiter<(IPAddress?, string)> _attempts =
-        PartitionedRateLimiter.Create<(IPAddress?, string), (IPAddress?, string)>(attempt => RateLimitPartition.GetFixedWindowLimiter(
+    private readonly PartitionedRateLimiter<(string, string)> _attempts =
+        PartitionedRateLimiter.Create<(string, string), (string, string)>(attempt => RateLimitPartition.GetFixedWindowLimiter(
             attempt,
             _ => new FixedWindowRateLimiterOptions
             {
@@ -24,7 +24,7 @@ public sealed class SignInLimiter(IOptions<AuthOptions> options) : IDisposable
     /// <param name="normalizedEmail">The email as Identity looks it up, without surrounding spaces.</param>
     public bool TryAcquire(IPAddress? address, string normalizedEmail)
     {
-        using var lease = _attempts.AttemptAcquire((address, normalizedEmail));
+        using var lease = _attempts.AttemptAcquire((ClientAddress.Of(address), normalizedEmail));
         return lease.IsAcquired;
     }
 

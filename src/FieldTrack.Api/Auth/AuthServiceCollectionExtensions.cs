@@ -106,7 +106,7 @@ public static class AuthServiceCollectionExtensions
 
     private static RateLimitPartition<string> PerAddress(HttpContext context, Func<AuthOptions, int> permitsPerMinute) =>
         RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            ClientAddress.Of(context.Connection.RemoteIpAddress),
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = permitsPerMinute(context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value),
