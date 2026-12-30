@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService, DemoOperator } from './auth';
 
@@ -16,6 +16,9 @@ const tooManyAttempts = 'Too many attempts. Wait a minute and try again.';
 export class SignIn {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+
+  /** Where to go once signed in, from the address bar: untrusted, and an array when the parameter is repeated. */
+  readonly returnUrl = input<string | string[]>();
 
   /** The Demo Operator's credentials in demo mode, else null. Public by design: reset on every deploy (ADR 0002). */
   protected readonly demo = signal<DemoOperator | null>(null);
@@ -35,7 +38,7 @@ export class SignIn {
       const outcome = await this.auth.signIn(email, password);
       switch (outcome) {
         case 'signedIn':
-          await this.router.navigateByUrl('/');
+          await this.openReturnUrl();
           break;
         case 'passwordChangeRequired':
           this.email = email;
@@ -63,7 +66,7 @@ export class SignIn {
       switch (outcome) {
         case 'changed':
           this.password = '';
-          await this.router.navigateByUrl('/');
+          await this.openReturnUrl();
           break;
         case 'refused':
           // Locked meanwhile, or the temporary password was changed elsewhere: only a new sign-in can continue.
@@ -79,6 +82,21 @@ export class SignIn {
           this.errors.set(outcome.invalid);
       }
     });
+  }
+
+  /**
+   * Opens the return address if it is a path inside the app other than sign-in, else the Control room. The guards
+   * write it as the router does, so only text the router would write itself is followed: that always starts with one
+   * slash and a path, and never holds a host, a scheme, a raw backslash or a control character.
+   */
+  private async openReturnUrl(): Promise<void> {
+    const url = this.returnUrl();
+    const inApp =
+      typeof url === 'string' &&
+      this.router.serializeUrl(this.router.parseUrl(url)) === url &&
+      !url.startsWith('/sign-in');
+    // Navigation throws on a path that names an outlet the app does not have.
+    await this.router.navigateByUrl(inApp ? url : '/').catch(() => this.router.navigateByUrl('/'));
   }
 
   private async attempt(action: () => Promise<void>): Promise<void> {
