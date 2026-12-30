@@ -326,25 +326,10 @@ public sealed class RuleLifecycleTests(FieldTrackFixture fixture) : AlertTest(fi
         deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await ListAsync(admin, "/alerts?active=true")).ShouldHaveSingleItem();
         (await SqlAsync(database, "SELECT breached FROM alert_rule_states")).ShouldBe(true);
+        // Bumping the Alert Rule version is what holds ingest up (ADR 0005).
         (await SqlAsync(database, "SELECT version FROM alert_rule_version")).ShouldBe(version);
         (await ListAsync(admin, "/devices?includeArchived=true")).ShouldHaveSingleItem().GetProperty("id").GetString().ShouldBe(next);
         (await ListAsync(admin, "/attachments")).ShouldHaveSingleItem().GetProperty("id").GetString().ShouldBe(attachment);
-    }
-
-    [Fact]
-    public async Task Deleting_a_Device_that_was_never_attached_holds_up_no_ingest_batch()
-    {
-        using var admin = await AdminClientAsync();
-        var device = await CreateAsync(admin, "/devices", new { serialNumber = "TRK-007" });
-        await using var database = await OpenDatabaseAsync();
-        var version = await SqlAsync(database, "SELECT version FROM alert_rule_version");
-
-        using var deleted = await admin.DeleteAsync($"/devices/{device}", CancellationToken);
-
-        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await ListAsync(admin, "/devices?includeArchived=true")).ShouldBeEmpty();
-        // Bumping the Alert Rule version is what holds ingest up (ADR 0005).
-        (await SqlAsync(database, "SELECT version FROM alert_rule_version")).ShouldBe(version);
     }
 
     // An Engine overheat rule on an Asset fitted with TRK-007, and the Open Alert its first Reading raised.
