@@ -154,6 +154,39 @@ public sealed class ThresholdAlertTests(FieldTrackFixture fixture) : AlertTest(f
     }
 
     [Fact]
+    public async Task A_batch_saves_the_rule_state_of_all_its_rules_and_Assets_in_one_statement()
+    {
+        using var admin = await AdminClientAsync();
+        var group = await CreateAsync(admin, "/asset-groups", new { name = "North quarry" });
+        var (_, first) = await AttachedDeviceAsync(admin, "TRK-007", group);
+        await AttachedDeviceAsync(admin, "TRK-008", group);
+        await CreateAsync(admin, "/alert-rules", Overheat(assetGroupId: group));
+        await CreateAsync(admin, "/alert-rules", Overheat(assetGroupId: group) with { name = "Engine warm", threshold = 85 });
+        // Already breached with no Reading evaluated, as a sweep leaves it: an update with nulls among the inserts.
+        var silent = await CreateAsync(admin, "/alert-rules", Silent(first));
+        await using var database = await OpenDatabaseAsync();
+        await SqlAsync(database, "INSERT INTO alert_rule_states (alert_rule_id, asset_id, breached) VALUES (@p0, @p1, true)", Guid.Parse(silent), Guid.Parse(first));
+        var t = DateTimeOffset.UtcNow;
+
+        await WriteAsync([Received(1, t, 110), Received(2, t, 90, "TRK-008")]);
+
+        (await SqlAsync(database, """
+            SELECT string_agg(concat_ws(' ', r.name, a.name, s.breached, d.serial_number, s.last_boot, s.last_sequence_number), E'\n' ORDER BY r.name, a.name)
+            FROM alert_rule_states s
+            JOIN alert_rules r ON r.id = s.alert_rule_id
+            JOIN assets a ON a.id = s.asset_id
+            LEFT JOIN devices d ON d.id = s.last_device_id
+            """)).ShouldBe(string.Join('\n',
+            "Engine overheat Asset of TRK-007 t TRK-007 1 1",
+            "Engine overheat Asset of TRK-008 f TRK-008 1 2",
+            "Engine warm Asset of TRK-007 t TRK-007 1 1",
+            "Engine warm Asset of TRK-008 t TRK-008 1 2",
+            "Generator silent Asset of TRK-007 f"));
+        // Postgres stamps each row with the transaction (xmin) and the statement within it (cmin) that wrote it.
+        (await SqlAsync(database, "SELECT count(DISTINCT (xmin::text, cmin::text)) FROM alert_rule_states")).ShouldBe(1L);
+    }
+
+    [Fact]
     public async Task A_batch_redelivered_after_commit_from_the_Device_swapped_out_raises_no_second_Alert_and_keeps_the_rule_state()
     {
         using var admin = await AdminClientAsync();
