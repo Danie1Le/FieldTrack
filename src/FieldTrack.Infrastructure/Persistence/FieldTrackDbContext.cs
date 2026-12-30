@@ -82,11 +82,11 @@ public sealed class FieldTrackDbContext(DbContextOptions<FieldTrackDbContext> op
         ResolveActiveAlertsAsync([], assetIds, reason, at, cancellationToken);
 
     /// <summary>
-    /// Ends the open Attachments matching <paramref name="which"/> at <paramref name="at"/>. Detach and both Archives end
-    /// Attachments only through here, so each also resolves the Active Alerts of the Assets that lost their Device as
-    /// Device detached and forgets those Assets' rule state, so the next Device starts each rule afresh (#34). Call
-    /// <see cref="BumpAlertRuleVersionAsync"/> first. Returns the resolved Alerts' ids for the live push once the caller
-    /// commits.
+    /// Ends the open Attachments matching <paramref name="which"/> at <paramref name="at"/>. Detach, both Archives and
+    /// Device delete end Attachments only through here, so each also resolves the Active Alerts of the Assets that lost
+    /// their Device as Device detached and forgets those Assets' rule state, so the next Device starts each rule afresh
+    /// (#34). Call <see cref="BumpAlertRuleVersionAsync"/> first. Returns the resolved Alerts' ids for the live push once
+    /// the caller commits.
     /// </summary>
     public async Task<List<Guid>> EndOpenAttachmentsAsync(Expression<Func<Attachment, bool>> which, DateTimeOffset at, CancellationToken cancellationToken)
     {

@@ -285,6 +285,68 @@ public sealed class RuleLifecycleTests(FieldTrackFixture fixture) : AlertTest(fi
         detached.StatusCode.ShouldBe(expected);
     }
 
+    [Fact]
+    public async Task Deleting_a_Device_waits_for_a_sweep_that_is_raising_and_resolves_the_Offline_Alert_it_raised()
+    {
+        using var admin = await AdminClientAsync();
+        var (device, asset) = await AttachedDeviceAsync(admin);
+        var rule = await CreateAsync(admin, "/alert-rules", Silent(asset));
+        await using var sweeper = await OpenDatabaseAsync();
+        await using var sweep = await sweeper.BeginTransactionAsync(CancellationToken);
+        // What a raising sweep does: hold the Alert Rule version while it writes its Alert.
+        await SqlAsync(sweeper, "SELECT version FROM alert_rule_version FOR SHARE");
+
+        var delete = admin.DeleteAsync($"/devices/{device}", CancellationToken);
+        await LockWaitsAsync(1);
+        // A delete that resolved Alerts before it bumped the version would already have missed this one.
+        await InsertAlertAsync(rule, asset, offline: true);
+        await sweep.CommitAsync(CancellationToken);
+
+        using var deleted = await delete;
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ListAsync(admin, "/alerts")).ShouldHaveSingleItem().GetProperty("resolveReason").GetString().ShouldBe("DeviceDetached");
+    }
+
+    [Fact]
+    public async Task Deleting_a_Device_whose_Attachment_had_already_ended_leaves_the_Asset_to_its_next_Device()
+    {
+        using var admin = await AdminClientAsync();
+        var (device, asset) = await AttachedDeviceAsync(admin);
+        var rule = await CreateAsync(admin, "/alert-rules", Silent(asset));
+        await ChangeAsync(admin, "detach Device", device, asset, rule);
+        var next = await CreateAsync(admin, "/devices", new { serialNumber = "TRK-008" });
+        var attachment = await CreateAsync(admin, "/attachments", new { deviceId = next, assetId = asset });
+        await InsertAlertAsync(rule, asset, offline: true);
+        await using var database = await OpenDatabaseAsync();
+        await SqlAsync(database, "INSERT INTO alert_rule_states (alert_rule_id, asset_id, breached) VALUES (@p0, @p1, true)", Guid.Parse(rule), Guid.Parse(asset));
+        var version = await SqlAsync(database, "SELECT version FROM alert_rule_version");
+
+        using var deleted = await admin.DeleteAsync($"/devices/{device}", CancellationToken);
+
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ListAsync(admin, "/alerts?active=true")).ShouldHaveSingleItem();
+        (await SqlAsync(database, "SELECT breached FROM alert_rule_states")).ShouldBe(true);
+        (await SqlAsync(database, "SELECT version FROM alert_rule_version")).ShouldBe(version);
+        (await ListAsync(admin, "/devices?includeArchived=true")).ShouldHaveSingleItem().GetProperty("id").GetString().ShouldBe(next);
+        (await ListAsync(admin, "/attachments")).ShouldHaveSingleItem().GetProperty("id").GetString().ShouldBe(attachment);
+    }
+
+    [Fact]
+    public async Task Deleting_a_Device_that_was_never_attached_holds_up_no_ingest_batch()
+    {
+        using var admin = await AdminClientAsync();
+        var device = await CreateAsync(admin, "/devices", new { serialNumber = "TRK-007" });
+        await using var database = await OpenDatabaseAsync();
+        var version = await SqlAsync(database, "SELECT version FROM alert_rule_version");
+
+        using var deleted = await admin.DeleteAsync($"/devices/{device}", CancellationToken);
+
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ListAsync(admin, "/devices?includeArchived=true")).ShouldBeEmpty();
+        // Bumping the Alert Rule version is what holds ingest up (ADR 0005).
+        (await SqlAsync(database, "SELECT version FROM alert_rule_version")).ShouldBe(version);
+    }
+
     // An Engine overheat rule on an Asset fitted with TRK-007, and the Open Alert its first Reading raised.
     private async Task<(string Device, string Asset, string Rule, string Alert)> OpenAlertAsync(HttpClient admin)
     {
