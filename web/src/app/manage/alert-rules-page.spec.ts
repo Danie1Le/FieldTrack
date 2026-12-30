@@ -103,6 +103,95 @@ describe('AlertRulesPage', () => {
     expect(view.root.querySelector('form')).toBeNull();
   });
 
+  describe('the Hysteresis a Threshold rule starts with', () => {
+    const hysteresis = () => view.root.querySelector<HTMLInputElement>('[name="hysteresis"]')!.value;
+    const sensor = () => view.root.querySelector<HTMLSelectElement>('[name="sensor"]')!.value;
+
+    async function pick(field: 'kind' | 'sensor', value: string) {
+      view.fill(field, value);
+      await view.settle();
+    }
+
+    it('follows the sensor: 2 for engine temperature and fuel, 0 for the others', async () => {
+      await open(view.button('New Alert Rule'));
+
+      const starts = [[sensor(), hysteresis()]];
+      for (const next of ['EngineTempC', 'VibrationMmS', 'FuelPct', 'BatteryV']) {
+        await pick('sensor', next);
+        starts.push([sensor(), hysteresis()]);
+      }
+
+      expect(starts).toEqual([['SpeedKph', '0'], ['EngineTempC', '2'], ['VibrationMmS', '0'], ['FuelPct', '2'], ['BatteryV', '0']]);
+    });
+
+    it.each([
+      ['another number', '7'],
+      ['the same number', '2'],
+      ['0', '0'],
+      ['nothing', ''],
+    ])('stays as the Admin left it, with %s in it, whatever sensor they pick next', async (_, typed) => {
+      await open(view.button('New Alert Rule'));
+      await pick('sensor', 'EngineTempC');
+      view.fill('hysteresis', typed);
+
+      await pick('sensor', 'SpeedKph');
+      expect(hysteresis()).toBe(typed);
+      await pick('sensor', 'FuelPct');
+      expect(hysteresis()).toBe(typed);
+    });
+
+    it('can be saved as filled in or as 0, and the next new rule starts afresh', async () => {
+      await open(view.button('New Alert Rule'));
+      view.fill('name', 'Hot');
+      await pick('sensor', 'EngineTempC');
+      view.fill('threshold', '105');
+      save();
+      const filledIn = api.expectOne({ method: 'POST', url: '/api/alert-rules' });
+      expect(filledIn.request.body).toMatchObject({ sensor: 'EngineTempC', hysteresis: 2 });
+      filledIn.flush(overheat);
+      await serve([overheat]);
+
+      await open(view.button('New Alert Rule'));
+      expect([sensor(), hysteresis()]).toEqual(['SpeedKph', '0']);
+      view.fill('name', 'Hot');
+      await pick('sensor', 'EngineTempC');
+      view.fill('threshold', '105');
+      view.fill('hysteresis', '0');
+      save();
+      const zero = api.expectOne({ method: 'POST', url: '/api/alert-rules' });
+      expect(zero.request.body).toMatchObject({ sensor: 'EngineTempC', hysteresis: 0 });
+      zero.flush(overheat);
+      await serve([overheat]);
+
+      await open(view.button('New Alert Rule'));
+      await pick('sensor', 'FuelPct');
+      view.fill('hysteresis', '9');
+      await open(view.button('Cancel'));
+      await open(view.button('New Alert Rule'));
+      expect([sensor(), hysteresis()]).toEqual(['SpeedKph', '0']);
+      await pick('sensor', 'FuelPct');
+      expect(hysteresis()).toBe('2');
+    });
+
+    it('is filled in again for the chosen sensor after a visit to another kind', async () => {
+      await open(view.button('New Alert Rule'));
+      await pick('sensor', 'EngineTempC');
+      view.fill('hysteresis', '7');
+      await pick('kind', 'Offline');
+      await pick('kind', 'Threshold');
+
+      expect([sensor(), hysteresis()]).toEqual(['EngineTempC', '2']);
+    });
+
+    it("is an existing rule's own, also once its sensor is changed", async () => {
+      await open(view.button('Edit', 'Engine overheat'));
+      expect([sensor(), hysteresis()]).toEqual(['EngineTempC', '5']);
+
+      await pick('sensor', 'FuelPct');
+      expect(hysteresis()).toBe('5');
+    });
+  });
+
   it('offers only Assets in use as targets', async () => {
     await open(view.button('New Alert Rule'));
 

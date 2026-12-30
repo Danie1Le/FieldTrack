@@ -54,9 +54,9 @@
         @case ('Threshold') {
           <label>
             Sensor
-            <select name="sensor">
-              @for (sensor of sensors; track sensor) {
-                <option [value]="sensor" [selected]="sensor === rule?.sensor">{{ sensorLabels[sensor] }}</option>
+            <select name="sensor" (change)="sensor.set($any($event.target).value)">
+              @for (s of sensors; track s) {
+                <option [value]="s" [selected]="s === sensor()">{{ sensorLabels[s] }}</option>
               }
             </select>
           </label>
@@ -70,7 +70,15 @@
           <label>Threshold <input name="threshold" type="number" step="any" required [value]="rule?.threshold ?? ''" /></label>
           <label>
             Hysteresis
-            <input name="hysteresis" type="number" step="any" min="0" required [value]="rule?.hysteresis ?? 0" />
+            <!-- The attribute, not the property: the browser stops showing it once the Admin has edited the field. -->
+            <input
+              name="hysteresis"
+              type="number"
+              step="any"
+              min="0"
+              required
+              [attr.value]="rule?.hysteresis ?? startingHysteresis[sensor()] ?? 0"
+            />
           </label>
           <span class="muted">The Alert resolves itself once the value is back past the threshold by the Hysteresis.</span>
         }
