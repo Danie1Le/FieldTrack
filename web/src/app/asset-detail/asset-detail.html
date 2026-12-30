@@ -51,27 +51,27 @@
           </span>
         }
       </div>
-    } @else {
+    } @else if (!failed()) {
       <p class="muted empty">{{ loading() ? 'Loading…' : 'No Readings in this range.' }}</p>
     }
   </section>
 
   <section class="panel side" aria-label="Sensors and Alerts">
-    @if (readings().length > 0) {
+    @for (chart of charts(); track chart.sensor) {
       <figure>
         <figcaption>
-          Engine temp °C
-          @for (line of temperatureLines(); track $index) {
+          {{ sensorNames[chart.sensor] }} {{ sensorUnits[chart.sensor] }}
+          @for (line of chart.lines; track $index) {
             <span class="muted">· {{ line.name }}: {{ line.operator === 'GreaterThan' ? 'above' : 'below' }} {{ line.threshold }}, clears
               {{ line.operator === 'GreaterThan' ? 'below' : 'above' }} {{ line.clear }}</span>
           }
         </figcaption>
-        <app-sensor-chart sensor="EngineTempC" [readings]="readings()" [lines]="temperatureLines()" [cursor]="time()" />
+        <app-sensor-chart [sensor]="chart.sensor" [readings]="readings()" [lines]="chart.lines" [cursor]="time()" />
       </figure>
-      <figure>
-        <figcaption>Fuel %</figcaption>
-        <app-sensor-chart sensor="FuelPct" [readings]="readings()" [cursor]="time()" />
-      </figure>
+    } @empty {
+      @if (readings().length > 0) {
+        <p class="muted none">No sensor values to chart in this range.</p>
+      }
     }
 
     <h2>Alerts on this Asset</h2>
