@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../auth/auth';
 import { usedByInputMethod } from '../input-method';
 import { focusFirst, placesNear } from '../keep-focus';
 import { Alert, cutOffNote, reasonLabels, timeFormat } from './live';
@@ -33,11 +34,14 @@ export function resolvedAlerts(alerts: readonly Alert[]): Alert[] {
   styleUrl: './alert-feed.css',
 })
 export class AlertFeed {
+  protected readonly auth = inject(AuthService);
   protected readonly fleet = inject(LiveFleet);
 
   protected readonly view = signal<'active' | 'history'>('active');
   protected readonly active = computed(() => activeAlerts(this.fleet.alerts()));
   protected readonly history = computed(() => resolvedAlerts(this.fleet.alerts()));
+  /** Whether anything can raise an Alert. Only meaningful once live, when the rules have been read. */
+  protected readonly ruleEnabled = computed(() => this.fleet.rules().some((rule) => rule.enabled));
   /** The note over the list in view when it is cut off. */
   protected readonly cutOff = computed(() =>
     this.view() === 'active'

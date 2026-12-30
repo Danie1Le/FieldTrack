@@ -177,6 +177,10 @@ td.name {
   overflow-wrap: anywhere;
 }
 
+td.empty {
+  white-space: normal;
+}
+
 td.name .muted {
   margin-left: 6px;
 }

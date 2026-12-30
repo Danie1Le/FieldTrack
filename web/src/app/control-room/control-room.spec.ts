@@ -14,13 +14,15 @@ describe('ControlRoom', () => {
   const assets = signal<LiveAsset[]>([]);
   const groups = signal<AssetGroup[]>([]);
   const admin = signal(false);
+  const connection = signal('live');
 
   beforeEach(() => {
     admin.set(false);
+    connection.set('live');
     assets.set([]);
     groups.set([]);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    const fleet = { refresh: () => {}, assets, groups, rules: signal([]), geofences: signal([]), alerts: signal([]), activeCount, activeCutOff: signal(0), resolvedCutOff: signal(0), connection: signal('live') };
+    const fleet = { refresh: () => {}, assets, groups, rules: signal([]), geofences: signal([]), alerts: signal([]), activeCount, activeCutOff: signal(0), resolvedCutOff: signal(0), connection };
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: AuthService, useValue: { isAdmin: admin } }, { provide: LiveFleet, useValue: fleet }] });
   });
 
@@ -158,6 +160,32 @@ describe('ControlRoom', () => {
       assets.set([]);
       await fixture.whenStable();
       expect(box()).toBeNull();
+    });
+  });
+
+  describe('without Assets', () => {
+    async function open() {
+      const fixture = TestBed.createComponent(ControlRoom);
+      await fixture.whenStable();
+      const list = (fixture.nativeElement as HTMLElement).querySelector('.assets tbody')!;
+      return { text: list.textContent!.trim().replace(/\s+/g, ' '), links: [...list.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]) };
+    }
+
+    it('tells an Admin what to add first, and where', async () => {
+      admin.set(true);
+      expect(await open()).toEqual({
+        text: 'No Assets yet. Add one on the Assets page, then register and attach its Device on the Devices page.',
+        links: [['Assets page', '/manage/assets'], ['Devices page', '/manage/devices']],
+      });
+    });
+
+    it('tells an Operator that an Admin adds them, with no link', async () => {
+      expect(await open()).toEqual({ text: 'No Assets yet. An Admin adds them.', links: [] });
+    });
+
+    it('says neither while the fleet is loading', async () => {
+      connection.set('connecting');
+      expect(await open()).toEqual({ text: 'Loading…', links: [] });
     });
   });
 

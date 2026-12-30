@@ -103,7 +103,16 @@
             }
           } @empty {
             <tr>
-              <td colspan="4" class="muted">{{ fleet.connection() === 'live' ? 'No Assets yet.' : 'Loading…' }}</td>
+              <td colspan="4" class="muted empty">
+                @if (fleet.connection() !== 'live') {
+                  Loading…
+                } @else if (auth.isAdmin()) {
+                  No Assets yet. Add one on the <a routerLink="/manage/assets">Assets page</a>, then register and attach its Device on the
+                  <a routerLink="/manage/devices">Devices page</a>.
+                } @else {
+                  No Assets yet. An Admin adds them.
+                }
+              </td>
             </tr>
           }
         </tbody>

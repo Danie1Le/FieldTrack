@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { AuthService } from '../auth/auth';
 import { AlertFeed } from './alert-feed';
 import { Alert, AlertRule, LiveAsset } from './live';
 import { LiveFleet } from './live-fleet';
@@ -44,10 +45,12 @@ describe('AlertFeed', () => {
     acknowledge: ReturnType<typeof vi.fn>;
     resolve: ReturnType<typeof vi.fn>;
   };
+  const admin = signal(false);
   let page: HTMLElement;
   let fixture: ReturnType<typeof TestBed.createComponent<AlertFeed>>;
 
   beforeEach(async () => {
+    admin.set(false);
     fleet = {
       alerts: signal<Alert[]>([]),
       activeCount: signal(0),
@@ -67,7 +70,7 @@ describe('AlertFeed', () => {
       resolve: vi.fn(async () => {}),
     };
     TestBed.configureTestingModule({
-      providers: [{ provide: LiveFleet, useValue: fleet }, provideRouter([{ path: 'assets/:id', component: AssetPage }])],
+      providers: [{ provide: LiveFleet, useValue: fleet }, { provide: AuthService, useValue: { isAdmin: admin } }, provideRouter([{ path: 'assets/:id', component: AssetPage }])],
     });
     fixture = TestBed.createComponent(AlertFeed);
     page = fixture.nativeElement;
@@ -148,6 +151,53 @@ describe('AlertFeed', () => {
 
       expect(note()).toBe('Showing the newest 0 of 740 Alerts.');
       expect(page.querySelector('.empty')!.textContent!.trim()).toBe('Reload the page to list the rest.');
+    });
+  });
+
+  describe('when no Alert Rule is enabled', () => {
+    const noRule = 'No Alert Rule is enabled, so nothing can raise an Alert.';
+    const empty = () => page.querySelector('.empty')?.textContent!.trim().replace(/\s+/g, ' ') ?? null;
+    const disabled = () => fleet.rules().map((rule) => ({ ...rule, enabled: false }));
+    async function setRules(rules: AlertRule[]) {
+      fleet.rules.set(rules);
+      await fixture.whenStable();
+    }
+
+    it('says that nothing can raise an Alert, until a rule is enabled', async () => {
+      const [rule] = fleet.rules();
+      expect(empty()).toBe('No Active Alerts.');
+
+      await setRules(disabled());
+      expect(empty()).toBe(noRule);
+      await setRules([]);
+      expect(empty()).toBe(noRule);
+      expect(page.querySelector('.empty a')).toBeNull();
+
+      await setRules([{ ...rule, id: 'rule-2', enabled: false }, rule]);
+      expect(empty()).toBe('No Active Alerts.');
+    });
+
+    it('sends an Admin to the Alert Rules page', async () => {
+      admin.set(true);
+      await setRules([]);
+      expect(empty()).toBe(`${noRule} Add or enable one on the Alert Rules page.`);
+      expect(page.querySelector('.empty a')!.getAttribute('href')).toBe('/manage/alert-rules');
+    });
+
+    it.each(['connecting', 'reconnecting'])('does not say so while %s: the rules may not be read yet', async (connection) => {
+      fleet.connection.set(connection);
+      await setRules([]);
+      expect(empty()).toBe('Loading…');
+    });
+
+    it('still lists the Active Alerts, and leaves History as it is', async () => {
+      await setRules([]);
+      await show([alert('a', '2026-11-17T10:00:00Z')]);
+      expect(items()).toHaveLength(1);
+      expect(empty()).toBeNull();
+
+      await click([...page.querySelectorAll<HTMLElement>('.views button')].find((b) => b.textContent!.includes('History')));
+      expect(empty()).toBe('No Resolved Alerts yet.');
     });
   });
 

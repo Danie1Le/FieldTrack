@@ -28,6 +28,8 @@ button { cursor: pointer; }
 /* Rows and sections that keep-focus.ts gives focus to: inside their edge, as the list around them would cut the ring off. */
 :is(tr, li, section, [role='region'])[tabindex='-1']:focus-visible { outline-offset: -2px; }
 .muted { color: var(--muted); }
+/* A link in a hint, readable in the dark theme too. */
+.muted a { color: var(--accent); }
 .mono { font-family: var(--font-data); font-variant-numeric: tabular-nums; font-size: .86em; }
 
 /* Buttons and button-styled links, on every page. */
