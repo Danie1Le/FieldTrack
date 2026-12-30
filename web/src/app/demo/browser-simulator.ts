@@ -30,7 +30,7 @@ interface DeviceState {
 }
 
 /**
- * The Browser demo's stand-in for the API, ingest and the Devices (ADR 0008): the demo fleet and Scenario on a 3-minute
+ * The Browser demo's stand-in for the API, ingest and the Devices (ADR 0008): the demo fleet, its Scenario on a 3-minute
  * loop, one Reading per Device a second, evaluated by the TypeScript rules. Deterministic: the same start time gives the
  * same Readings and Alerts. Times are real, counted from `startedAt` (the page load); nothing it produces is a measurement.
  */

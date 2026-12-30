@@ -68,10 +68,16 @@ describe('BrowserSimulator', () => {
     expect(offline.status).toBe('Open');
   });
 
-  it('shows all three in the first 30 s and nothing else', () => {
-    const names = raised(run(30).pushes).map((a) => a.message.split(' ')[0]);
+  it('shows all three in the first 30 s and nothing else, each at its second', () => {
+    const { simulator, pushes } = run(30);
 
-    expect(names).toEqual(['Engine', 'Left', 'No']);
+    expect(raised(pushes).map((a) => [secondsAfterStart(a.raisedAt), a.message.split(' ')[0]])).toEqual([
+      [6, 'Engine'],
+      [13, 'Left'],
+      [19, 'No'],
+    ]);
+    // Haul truck 1 cools down; the other two are still Active.
+    expect(simulator.alerts().map((a) => a.resolvedAt && secondsAfterStart(a.resolvedAt))).toEqual([23, null, null]);
   });
 
   it('resolves Alerts as their conditions clear, and the Coverage gap backlog raises and clears an Overheat From backlog', () => {
@@ -104,10 +110,15 @@ describe('BrowserSimulator', () => {
     expect(truck1).toHaveLength(2);
     // Noise differs from loop to loop, so the crossing may move by a Reading.
     expect(Math.abs(secondsAfterStart(truck1[1].raisedAt) - secondsAfterStart(truck1[0].raisedAt) - 180)).toBeLessThanOrEqual(1);
-    // Haul truck 2 is back in North yard when the loop starts, which clears its exit; it leaves again.
-    const truck2 = raisedFor(simulator, 'Haul truck 2');
-    expect(secondsAfterStart(truck2[0].resolvedAt!)).toBe(180);
-    expect(truck2).toHaveLength(2);
+  });
+
+  it('clears the Geofence exit when Haul truck 2 drives back into North yard, and raises it again a lap after the first', () => {
+    const [first, second] = raisedFor(run(340).simulator, 'Haul truck 2');
+
+    expect(first).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared' });
+    expect(secondsAfterStart(first.resolvedAt!)).toBe(294);
+    // Its 2,498 m road takes 321 s at 28 km/h.
+    expect(secondsAfterStart(second.raisedAt) - secondsAfterStart(first.raisedAt)).toBe(321);
   });
 
   it('catches up on every second it missed, as if it had run them', () => {
