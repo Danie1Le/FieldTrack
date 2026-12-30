@@ -85,6 +85,10 @@
     }
 
     <h2>Alerts on this Asset</h2>
+    <!-- Not for an Asset that does not exist: the page says that already. -->
+    @if (missing() === false && alertsProblem(); as problem) {
+      <p class="problem" role="alert">{{ problem }}</p>
+    }
     @if (cutOff(); as note) {
       <p class="muted cut-off">{{ note }}</p>
     }
@@ -108,7 +112,9 @@
           </div>
         </li>
       } @empty {
-        <li class="muted">No Alerts.</li>
+        @if (!alertsProblem()) {
+          <li class="muted">No Alerts.</li>
+        }
       }
     </ul>
   </section>

@@ -124,6 +124,11 @@ describe('AssetDetail', () => {
   const captions = () => [...page.querySelectorAll('figcaption')].map((c) => c.textContent!.trim());
   const button = (name: string) => [...page.querySelectorAll('button')].find((b) => b.textContent!.trim() === name)!;
   const slider = () => page.querySelector<HTMLInputElement>('input[type=range]')!;
+  const texts = (selector: string) => [...page.querySelectorAll(selector)].map((e) => e.textContent!.trim());
+  const errors = () => texts(':not(.side) > [role=alert]');
+  const alertErrors = () => texts('.side [role=alert]');
+  const unread = 'The Alerts could not be read. Reload the page.';
+  const serverError = { status: 500, statusText: 'Server Error' };
 
   it('reads the last hour of Readings by Device time and lists the Asset and its Alerts as text', async () => {
     await load();
@@ -227,14 +232,61 @@ describe('AssetDetail', () => {
       expect(listed()).toEqual(['Too hot Acknowledged']);
     });
 
-    it('keeps the list and says so when it cannot be read again', async () => {
+    it('keeps the list and says so beside it when it cannot be read again, until a read succeeds', async () => {
       await load(readings, [old]);
+      await push(old, { ...seen, status: 'Open' });
+      read().flush(null, serverError);
+      await settled();
+      expect(listed()).toEqual(['Fuel low Resolved']);
+      expect(errors()).toEqual([]);
+      expect(alertErrors()).toEqual([unread]);
+
+      // Another range reads no Alerts, so the list is still old.
+      await show(readings);
+      expect(alertErrors()).toEqual([unread]);
+
       await push(old, seen);
-      read().flush(null, { status: 500, statusText: 'Server Error' });
+      read().flush([seen, old]);
+      await settled();
+      expect(listed()).toEqual(['Too hot Acknowledged', 'Fuel low Resolved']);
+      expect(alertErrors()).toEqual([]);
+    });
+  });
+
+  describe('when the first read of the Alerts fails', () => {
+    const asset = () => api.expectOne('/api/assets/truck-7');
+    const alerts = () => api.expectOne('/api/alerts?assetId=truck-7');
+    const history = () => api.expectOne((r) => r.url === '/api/assets/truck-7/readings');
+
+    it('says so beside a history error, not that there are none, and forgets it for another Asset', async () => {
+      asset().flush({ id: 'truck-7', name: 'Haul truck 7', type: 'Truck', assetGroupId: null, archived: false });
+      api.expectOne('/api/alert-rules').flush([]);
+      history().flush(null, serverError);
+      alerts().flush(null, serverError);
       await settled();
 
-      expect(listed()).toEqual(['Fuel low Resolved']);
-      expect(page.querySelector('[role=alert]')!.textContent).toContain('The Alerts could not be read. Reload the page.');
+      expect(errors()).toEqual(['The history could not be read. Try again.']);
+      expect(alertErrors()).toEqual([unread]);
+      expect(page.textContent).not.toContain('No Alerts.');
+
+      fixture.componentRef.setInput('id', 'truck-8');
+      await settled();
+      api.expectOne('/api/assets/truck-8').flush({ id: 'truck-8', name: 'Loader 8', type: 'Loader', assetGroupId: null, archived: false });
+      api.expectOne('/api/alert-rules').flush([]);
+      await settled();
+      expect(alertErrors()).toEqual([]);
+    });
+
+    it('says only that no Asset has this id when it is not a GUID, whichever answer comes first', async () => {
+      const notFound = { status: 404, statusText: 'Not Found' };
+      alerts().flush(null, { status: 400, statusText: 'Bad Request' });
+      await settled();
+      expect([...errors(), ...alertErrors()]).toEqual([]);
+
+      asset().flush(null, notFound);
+      history().flush(null, notFound);
+      await settled();
+      expect([...errors(), ...alertErrors()]).toEqual(['No Asset has this id.']);
     });
   });
 

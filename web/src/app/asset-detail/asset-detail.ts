@@ -77,9 +77,16 @@ export class AssetDetail {
   private alertReads = 0;
 
   protected readonly asset = signal<Asset | null>(null);
+  /** Whether the API has no Asset with this id; null until it answers. */
+  protected readonly missing = signal<boolean | null>(null);
   protected readonly rules = signal<AlertRule[]>([]);
   protected readonly alerts = signal<Alert[]>([]);
-  /** This Asset's Alerts as the live push has them: it changes with one of them, and not with another Asset's. */
+  /** Why the last read of the Alerts failed: the list is old then, or was never read. */
+  protected readonly alertsProblem = signal<string | null>(null);
+  /**
+   * This Asset's Alerts as the live push has them: it changes with one of them, and not with another Asset's. A change to
+   * an Alert beyond the limit of the live list is not pushed, so the page shows it only with its next read.
+   */
   private readonly pushedAlerts = computed(() =>
     this.fleet.alerts().filter((a) => a.assetId === this.id()).map((a) => `${a.id} ${a.status}`).sort().join(),
   );
@@ -228,8 +235,10 @@ export class AssetDetail {
   private async loadAsset(id: string): Promise<void> {
     const read = ++this.assetReads;
     this.asset.set(null);
+    this.missing.set(null);
     this.rules.set([]);
     this.alerts.set([]);
+    this.alertsProblem.set(null);
     this.cutOff.set(null);
     try {
       const [asset, rules] = await Promise.all([
@@ -238,10 +247,12 @@ export class AssetDetail {
       ]);
       if (read === this.assetReads) {
         this.asset.set(asset);
+        this.missing.set(false);
         this.rules.set(rules);
       }
     } catch (error) {
       if (read === this.assetReads) {
+        this.missing.set(error instanceof HttpErrorResponse && error.status === 404);
         this.problem.set(refusal(error));
       }
     }
@@ -255,10 +266,11 @@ export class AssetDetail {
       if (read === this.alertReads) {
         this.alerts.set(alerts);
         this.cutOff.set(cutOffNote(alerts.length, cutOff));
+        this.alertsProblem.set(null);
       }
     } catch (error) {
       if (read === this.alertReads) {
-        this.problem.set(refusal(error, 'The Alerts could not be read. Reload the page.'));
+        this.alertsProblem.set(refusal(error, 'The Alerts could not be read. Reload the page.'));
       }
     }
   }

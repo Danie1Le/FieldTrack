@@ -113,6 +113,8 @@ describe('ControlRoom', () => {
     it('is not taken from anything else, nor given to the list when nothing has it', async () => {
       const box = page.querySelector<HTMLInputElement>('input[type=search]')!;
       row('Haul truck 1').focus();
+      // A push while the row has the focus: later ones must not give it back.
+      await push(asset('Haul truck 1', 'Normal'), asset('Haul truck 2', 'Alerting'), asset('Loader', 'Alerting'));
       box.focus();
       await push(asset('Haul truck 1', 'Alerting'), asset('Haul truck 2', 'Normal'), asset('Loader', 'Alerting'));
       expect(document.activeElement).toBe(box);
