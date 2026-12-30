@@ -136,6 +136,67 @@ public sealed class DatabaseMaintenanceTests(FieldTrackFixture fixture) : Integr
         kept.ShouldBe(["recent"]);
     }
 
+    [Fact]
+    public async Task Reading_keys_older_than_8_days_by_Device_time_are_purged_and_newer_ones_are_kept()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var database = await OpenAsync();
+        await InsertKeysAsync(database, seq: 1, now.AddDays(-8).AddMinutes(-1));
+        await InsertKeysAsync(database, seq: 2, now.AddDays(-8).AddHours(1));
+        await InsertKeysAsync(database, seq: 3, now);
+
+        // A new host runs the maintenance job on startup.
+        await using var api = Fixture.Api.WithWebHostBuilder(_ => { });
+        api.StartServer();
+
+        (await EventuallyAsync(() => KeySequenceNumbersAsync(database), kept => kept.Length == 2)).ShouldBe([2L, 3L]);
+    }
+
+    [Fact]
+    public async Task One_maintenance_run_purges_more_old_Reading_keys_than_one_transaction_deletes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var database = await OpenAsync();
+        await InsertKeysAsync(database, seq: 1, now.AddDays(-30), count: (2 * DatabaseMaintenanceJob.ReadingKeyPurgeSize) + 1);
+        await InsertKeysAsync(database, seq: 1_000_000, now);
+
+        await using var api = Fixture.Api.WithWebHostBuilder(_ => { });
+        api.StartServer();
+
+        (await EventuallyAsync(() => KeySequenceNumbersAsync(database), kept => kept.Length == 1)).ShouldBe([1_000_000L]);
+    }
+
+    [Fact]
+    public async Task A_Reading_key_delete_takes_the_oldest_up_to_its_limit_and_keeps_a_key_exactly_at_the_cutoff()
+    {
+        var cutoff = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
+        await using var database = await OpenAsync();
+        await using var scope = Fixture.Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FieldTrackDbContext>();
+        (await db.DeleteReadingKeysAsync(cutoff, 2, CancellationToken)).ShouldBe(0);
+        // Newest first, so the order they are deleted in is not the order they were stored in.
+        await InsertKeysAsync(database, seq: 4, cutoff);
+        await InsertKeysAsync(database, seq: 3, cutoff.AddMilliseconds(-1));
+        await InsertKeysAsync(database, seq: 2, cutoff.AddDays(-1));
+        await InsertKeysAsync(database, seq: 1, cutoff.AddDays(-2));
+
+        (await db.DeleteReadingKeysAsync(cutoff, 2, CancellationToken)).ShouldBe(2);
+        (await KeySequenceNumbersAsync(database)).ShouldBe([3L, 4L]);
+        (await db.DeleteReadingKeysAsync(cutoff, 2, CancellationToken)).ShouldBe(1);
+        (await db.DeleteReadingKeysAsync(cutoff, 2, CancellationToken)).ShouldBe(0);
+        (await KeySequenceNumbersAsync(database)).ShouldBe([4L]);
+    }
+
+    // Keys with consecutive Sequence numbers from seq, all at one Device time.
+    private static async Task InsertKeysAsync(NpgsqlConnection database, long seq, DateTimeOffset deviceTime, int count = 1) =>
+        await SqlAsync(database, """
+            INSERT INTO reading_keys (device_id, boot, seq, device_time, content_hash)
+            SELECT '00000000-0000-0000-0000-000000000001'::uuid, 1, g, @p1, '\x00'::bytea FROM generate_series(@p0, @p0 + @p2 - 1) g
+            """, seq, deviceTime, (long)count);
+
+    private static async Task<long[]> KeySequenceNumbersAsync(NpgsqlConnection database) =>
+        (long[])(await SqlAsync(database, "SELECT coalesce(array_agg(seq ORDER BY seq), '{}') FROM reading_keys"))!;
+
     private static RejectedMessage Rejected(string topic, DateTimeOffset receivedTime) =>
         new() { Topic = topic, Payload = [], Reason = RejectReason.BadJson, ReceivedTime = receivedTime };
 

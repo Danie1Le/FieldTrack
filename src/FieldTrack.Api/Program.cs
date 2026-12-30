@@ -84,7 +84,10 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>(Program.
 {
     // Development, integration tests and the Azure demo migrate on startup; other deployments migrate as a release step.
     await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<FieldTrackDbContext>().Database.MigrateAsync();
+    var database = scope.ServiceProvider.GetRequiredService<FieldTrackDbContext>().Database;
+    // An index build on a table that has grown for weeks outlasts the 30 s default, and the host would never start.
+    database.SetCommandTimeout(TimeSpan.FromHours(1));
+    await database.MigrateAsync();
 }
 
 await UserSeeder.SeedAsync(app.Services);

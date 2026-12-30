@@ -116,6 +116,39 @@ public sealed class IngestTests(FieldTrackFixture fixture) : IntegrationTest(fix
     }
 
     [Fact]
+    public async Task After_old_Reading_keys_are_purged_a_late_duplicate_is_still_refused_and_a_too_late_one_still_rejected()
+    {
+        await using var api = await StartIngestAsync();
+        using var admin = await AdminClientAsync(api);
+        var (device, _) = await AttachedDeviceAsync(admin, "TRK-007");
+        using var identical = new InstrumentRecorder(api.Services, IngestMetrics.MeterName, IngestMetrics.IdenticalDuplicatesInstrument);
+        var now = DateTimeOffset.UtcNow;
+        // Nearly as late as ingest accepts (7 days).
+        var late = TelemetryPublisher.Payload(1, 1, now.AddDays(-7).AddMinutes(10));
+        var tooLate = now.AddDays(-8).AddMinutes(-1);
+        await using var database = await OpenDatabaseAsync();
+        await using var publisher = await TelemetryPublisher.ConnectAsync(Fixture);
+        await publisher.PublishAsync("TRK-007", late);
+        (await EventuallyAsync(StoredAsync, stored => stored == 1)).ShouldBe(1);
+        // The key of a Reading stored while it was still accepted.
+        await SqlAsync(database, "INSERT INTO reading_keys (device_id, boot, seq, device_time, content_hash) VALUES (@p0, 1, 0, @p1, '\\x00')", Guid.Parse(device), tooLate);
+
+        // A new host runs the maintenance job on startup.
+        await using var maintenance = Fixture.Api.WithWebHostBuilder(_ => { });
+        maintenance.StartServer();
+        (await EventuallyAsync(async () => (long)(await SqlAsync(database, "SELECT count(*) FROM reading_keys WHERE seq = 0"))!, old => old == 0)).ShouldBe(0);
+        await publisher.PublishAsync("TRK-007", late);
+        await publisher.PublishAsync("TRK-007", TelemetryPublisher.Payload(1, 0, tooLate));
+
+        var rejected = await EventuallyAsync(() => ListAsync(admin, "/rejected-messages"), messages => messages.Length > 0);
+        rejected.Single().GetProperty("reason").GetString().ShouldBe(nameof(RejectReason.TooLate));
+        (await EventuallyAsync(() => Task.FromResult(identical.Total), total => total >= 1)).ShouldBe(1);
+        (await StoredAsync()).ShouldBe(1);
+
+        async Task<long> StoredAsync() => (long)(await SqlAsync(database, "SELECT count(*) FROM readings"))!;
+    }
+
+    [Fact]
     public async Task Readings_are_stamped_with_the_Asset_whose_Attachment_covers_their_Device_time_across_a_Device_swap()
     {
         var time = new AdjustableTimeProvider();
