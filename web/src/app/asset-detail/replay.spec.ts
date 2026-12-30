@@ -1,5 +1,5 @@
 import { AlertRule } from '../control-room/live';
-import { positionAt, ruleLines } from './replay';
+import { positionAt, ruleLines, timeSpan } from './replay';
 
 const at = (...times: string[]) => times.map((deviceTime) => ({ deviceTime }));
 
@@ -15,6 +15,19 @@ describe('positionAt', () => {
   it('is the first Reading before the replay starts, and none without Readings', () => {
     expect(positionAt(readings, Date.parse('2026-11-17T09:00:00Z'))).toBe(0);
     expect(positionAt([], 0)).toBe(-1);
+  });
+});
+
+describe('timeSpan', () => {
+  it('runs from the first Reading to the last, whichever sensors they carry', () => {
+    expect(timeSpan(at('2026-11-17T10:00:00Z', '2026-11-17T10:00:10Z', '2026-11-17T10:00:20Z'))).toEqual([
+      Date.parse('2026-11-17T10:00:00Z'),
+      Date.parse('2026-11-17T10:00:20Z'),
+    ]);
+  });
+
+  it('puts a lone Reading in the middle of a minute, as an axis needs a width', () => {
+    expect(timeSpan(at('2026-11-17T10:00:30Z'))).toEqual([Date.parse('2026-11-17T10:00:00Z'), Date.parse('2026-11-17T10:01:00Z')]);
   });
 });
 

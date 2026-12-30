@@ -92,9 +92,9 @@ describe('AssetDetail', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  async function load(history: Reading[] = readings, alerts: object[] = [alert], total?: number) {
+  async function load(history: Reading[] = readings, alerts: object[] = [alert], total?: number, rules = [overheat]) {
     api.expectOne('/api/assets/truck-7').flush({ id: 'truck-7', name: 'Haul truck 7', type: 'Truck', assetGroupId: null, archived: false });
-    api.expectOne('/api/alert-rules').flush([overheat]);
+    api.expectOne('/api/alert-rules').flush(rules);
     api.expectOne('/api/alerts?assetId=truck-7').flush(alerts, total === undefined ? {} : { headers: { 'X-Total-Count': `${total}` } });
     api.expectOne((r) => r.url === '/api/assets/truck-7/readings').flush(history);
     await settled();
@@ -106,8 +106,16 @@ describe('AssetDetail', () => {
     await fixture.whenStable();
   }
 
+  /** Submits the range form and answers its read. */
+  async function show(history: Reading[]) {
+    page.querySelector('form')!.dispatchEvent(new Event('submit'));
+    api.expectOne((r) => r.url === '/api/assets/truck-7/readings').flush(history);
+    await settled();
+  }
+
   const map = () => fixture.debugElement.query(By.directive(FakeMap)).componentInstance as FakeMap;
   const charts = () => fixture.debugElement.queryAll(By.directive(FakeChart)).map((c) => c.componentInstance as FakeChart);
+  const captions = () => [...page.querySelectorAll('figcaption')].map((c) => c.textContent!.trim());
   const button = (name: string) => [...page.querySelectorAll('button')].find((b) => b.textContent!.trim() === name)!;
   const slider = () => page.querySelector<HTMLInputElement>('input[type=range]')!;
 
@@ -168,6 +176,47 @@ describe('AssetDetail', () => {
       ['EngineTempC', [{ name: 'Engine overheat', operator: 'GreaterThan', threshold: 105, clear: 100 }]],
       ['FuelPct', []],
     ]);
+  });
+
+  it('draws the lines of a rule on any other charted sensor on that chart', async () => {
+    const shaking: AlertRule = { ...overheat, id: 'rule-2', name: 'Shaking', sensor: 'VibrationMmS', threshold: 7, hysteresis: 2 };
+    await load(readings.map((r) => ({ ...r, engineTempC: null, fuelPct: null, vibrationMmS: 2 })), [], undefined, [overheat, shaking]);
+
+    expect(charts().map((c) => c.lines())).toEqual([[{ name: 'Shaking', operator: 'GreaterThan', threshold: 7, clear: 5 }]]);
+    expect(captions()[0].replace(/\s+/g, ' ')).toBe('Vibration mm/s · Shaking: above 7, clears below 5');
+  });
+
+  it('charts only the sensors that have values: vibration and battery on a Sensor', async () => {
+    const sensor = { engineTempC: null, fuelPct: null, vibrationMmS: 2.1, batteryV: 13.8 };
+    await load(readings.map((r) => ({ ...r, ...sensor })));
+
+    expect(captions()).toEqual(['Vibration mm/s', 'Battery V']);
+    expect(charts().map((c) => c.sensor())).toEqual(['VibrationMmS', 'BatteryV']);
+  });
+
+  it('charts a truck\'s engine temp and fuel first, then the battery it also reports', async () => {
+    await load(readings.map((r) => ({ ...r, speedKph: 30, batteryV: 13.8 })));
+
+    expect(captions().map((c) => c.split(' · ')[0])).toEqual(['Engine temp °C', 'Fuel %', 'Battery V']);
+  });
+
+  it('charts a sensor whose only value is 0, and drops the chart in a range where it has none', async () => {
+    await load(readings.map((r, i) => ({ ...r, vibrationMmS: i === 1 ? 0 : null })));
+    expect(charts().map((c) => c.sensor())).toEqual(['EngineTempC', 'FuelPct', 'VibrationMmS']);
+
+    await show(readings);
+    expect(charts().map((c) => c.sensor())).toEqual(['EngineTempC', 'FuelPct']);
+  });
+
+  it('says so, with no chart, when the Readings carry none of the charted sensors', async () => {
+    await load(readings.map((r) => ({ ...r, engineTempC: null, fuelPct: null })));
+
+    expect(page.textContent).toContain('No sensor values to chart in this range.');
+    expect(charts()).toEqual([]);
+    expect(map().readings()).toHaveLength(3);
+
+    await show(readings);
+    expect(page.textContent).not.toContain('No sensor values to chart in this range.');
   });
 
   it('plays from the start at the chosen speed, pauses, and scrubs, with the charts cursor following', async () => {
@@ -416,5 +465,16 @@ describe('AssetDetail', () => {
 
     expect(page.textContent).toContain('No Readings in this range.');
     expect(page.querySelector('app-replay-map')).toBeNull();
+    expect(charts()).toEqual([]);
+  });
+
+  it('does not say a range has no Readings while it loads or after its read failed', async () => {
+    expect(page.textContent).toContain('Loading…');
+    expect(page.textContent).not.toMatch(/No (Readings|sensor values)/);
+    api.expectOne((r) => r.url === '/api/assets/truck-7/readings').flush(null, { status: 500, statusText: 'Server Error' });
+    await settled();
+
+    expect(page.querySelector('[role=alert]')!.textContent).toContain('The history could not be read. Try again.');
+    expect(page.textContent).not.toMatch(/Loading…|No (Readings|sensor values)/);
   });
 });

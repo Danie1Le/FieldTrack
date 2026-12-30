@@ -26,6 +26,15 @@ export function positionAt(readings: readonly { deviceTime: string }[], time: nu
   return high;
 }
 
+/**
+ * The Device times a chart's axis runs between: every chart spans the whole replay, so the cursor stays on a chart whose
+ * sensor reports for only part of it. A lone Reading gets half a minute either side, as an axis needs a width.
+ */
+export function timeSpan(readings: readonly { deviceTime: string }[]): [number, number] {
+  const [first, last] = [Date.parse(readings[0].deviceTime), Date.parse(readings[readings.length - 1].deviceTime)];
+  return first === last ? [first - 30_000, last + 30_000] : [first, last];
+}
+
 /** One Threshold rule drawn across a sensor chart: where it breaches, and where an Alert clears again. */
 export interface RuleLine {
   name: string;

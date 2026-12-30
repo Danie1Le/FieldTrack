@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, afterRenderEffect, inject, input } from '@angular/core';
 import { Chart, Decimation, Filler, LineController, LineElement, LinearScale, PointElement, Plugin } from 'chart.js';
 import { Reading, Sensor, sensorNames, sensorValue } from '../control-room/live';
-import { RuleLine } from './replay';
+import { RuleLine, timeSpan } from './replay';
 
 // Chart.js used directly (#13); registering only what the charts draw keeps the lazy chunk small.
 Chart.register(Decimation, Filler, LineController, LineElement, LinearScale, PointElement);
@@ -102,11 +102,19 @@ export class SensorChart {
       const y = value(r);
       return y === null ? [] : [{ x: Date.parse(r.deviceTime), y }];
     });
-    const [first, last] = [points[0]?.x ?? 0, points.at(-1)?.x ?? 0];
+    const [first, last] = timeSpan(this.readings());
     const across = (y: number) => [{ x: first, y }, { x: last, y }];
     const [accent, alert, muted] = ['--accent', '--alert', '--muted'].map((name) => colour(this.host, name));
     chart.data.datasets = [
-      { data: points, borderColor: accent, backgroundColor: `${accent}22`, fill: true, borderWidth: 1.6, pointRadius: 0 },
+      // A lone value has no line, so it is drawn as a point.
+      {
+        data: points,
+        borderColor: accent,
+        backgroundColor: `${accent}22`,
+        fill: true,
+        borderWidth: 1.6,
+        pointRadius: points.length === 1 ? 3 : 0,
+      },
       ...this.lines().flatMap((line) => [
         { data: across(line.threshold), borderColor: alert, borderDash: [4, 3], borderWidth: 1.2, pointRadius: 0 },
         { data: across(line.clear), borderColor: muted, borderDash: [2, 3], borderWidth: 1.2, pointRadius: 0 },

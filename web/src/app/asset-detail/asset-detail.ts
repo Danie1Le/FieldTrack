@@ -3,7 +3,20 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { Alert, AlertRule, AssetType, Reading, cutOffNote, readAlerts, reasonLabels, timeFormat } from '../control-room/live';
+import {
+  Alert,
+  AlertRule,
+  AssetType,
+  Reading,
+  Sensor,
+  cutOffNote,
+  readAlerts,
+  reasonLabels,
+  sensorNames,
+  sensorUnits,
+  sensorValue,
+  timeFormat,
+} from '../control-room/live';
 import { problemsOf } from '../problems';
 import { maxDrawn, positionAt, ruleLines } from './replay';
 import { ReplayMap } from './replay-map';
@@ -21,6 +34,8 @@ interface Asset {
 const day = 86_400_000;
 /** How often a playing replay moves on, in real milliseconds. */
 const tick = 100;
+/** The sensors the page charts, in the order it draws them. */
+const charted: Sensor[] = ['EngineTempC', 'FuelPct', 'VibrationMmS', 'BatteryV'];
 
 /** A time as a `datetime-local` input shows it: local time to the minute. */
 function localInput(time: number): string {
@@ -35,7 +50,7 @@ function refusal(error: unknown, fallback = 'The history could not be read. Try 
 
 /**
  * One Asset's page (Dashboard UX, #20): a route replay over a chosen range of Device time (default the last 24 h) with
- * play, pause, scrub and speed, engine temp and fuel charts whose cursor follows the replay, and the Asset's Alerts.
+ * play, pause, scrub and speed, a chart for each sensor with values whose cursor follows the replay, and the Asset's Alerts.
  */
 @Component({
   selector: 'app-asset-detail',
@@ -60,6 +75,8 @@ export class AssetDetail {
   protected readonly cutOff = signal<string | null>(null);
   protected readonly readings = signal<Reading[]>([]);
   protected readonly loading = signal(true);
+  /** The last read of the range failed, so the page cannot say what the range holds. */
+  protected readonly failed = signal(false);
   protected readonly problem = signal<string | null>(null);
   /** An export is being issued: the button is off so one click makes one download. */
   protected readonly exporting = signal(false);
@@ -79,10 +96,15 @@ export class AssetDetail {
   protected readonly sliderStart = computed(() => this.end() - Math.ceil((this.end() - this.start()) / 1000) * 1000);
   protected readonly position = computed(() => positionAt(this.readings(), this.time()));
   protected readonly current = computed(() => this.readings()[this.position()] ?? null);
-  protected readonly temperatureLines = computed(() => {
+  /** The charted sensors that have a value in the range, each with its Threshold rules' lines. */
+  protected readonly charts = computed(() => {
     const asset = this.asset();
-    return asset ? ruleLines(this.rules(), asset, 'EngineTempC') : [];
+    return charted
+      .filter((sensor) => this.readings().some((reading) => sensorValue[sensor](reading) !== null))
+      .map((sensor) => ({ sensor, lines: asset ? ruleLines(this.rules(), asset, sensor) : [] }));
   });
+  protected readonly sensorNames = sensorNames;
+  protected readonly sensorUnits = sensorUnits;
   protected readonly reasonLabels = reasonLabels;
   protected readonly timeFormat = timeFormat;
   protected readonly localInput = localInput;
@@ -201,6 +223,7 @@ export class AssetDetail {
     const read = ++this.reads;
     this.pause();
     this.loading.set(true);
+    this.failed.set(false);
     this.problem.set(null);
     const params = { from: new Date(this.from()).toISOString(), to: new Date(this.to()).toISOString(), thinTo: maxDrawn };
     try {
@@ -214,6 +237,7 @@ export class AssetDetail {
     } catch (error) {
       if (read === this.reads) {
         this.readings.set([]);
+        this.failed.set(true);
         this.problem.set(refusal(error));
       }
     } finally {

@@ -84,7 +84,8 @@ h1,
   align-content: start;
 }
 
-figure {
+figure,
+.none {
   margin: 0;
 }
 

@@ -48,6 +48,9 @@ export const sensorNames: Record<Sensor, string> = {
   BatteryV: 'Battery',
 };
 
+/** The unit each Sensor's values are in. */
+export const sensorUnits: Record<Sensor, string> = { SpeedKph: 'km/h', EngineTempC: '°C', FuelPct: '%', VibrationMmS: 'mm/s', BatteryV: 'V' };
+
 /** An Asset as the dashboard shows it live (`LiveAssetResponse`). */
 export interface LiveAsset {
   id: string;

@@ -1,4 +1,4 @@
-import { Geofence, Reading, Sensor, sensorNames, sensorValue } from '../control-room/live';
+import { Geofence, Reading, Sensor, sensorNames, sensorUnits, sensorValue } from '../control-room/live';
 
 /**
  * What an Alert Rule watches, for the three kinds the Browser demo runs. A second copy of the API's rules engine
@@ -16,8 +16,6 @@ export interface RuleOutcome {
   raised: string | null;
   cleared: boolean;
 }
-
-const units: Record<Sensor, string> = { SpeedKph: 'km/h', EngineTempC: '°C', FuelPct: '%', VibrationMmS: 'mm/s', BatteryV: 'V' };
 
 /**
  * Formats as C#'s `0.##` does: the value rounded to `digits` significant digits (7 for a float, 15 for a double), then to two
@@ -60,7 +58,7 @@ export function evaluate(rule: RuleCondition, breached: boolean | null, reading:
       const [threshold, clearPoint] = [Math.fround(rule.threshold), Math.fround(clearsAt)];
       const now = greater ? (was ? value >= clearPoint : value > threshold) : was ? value <= clearPoint : value < threshold;
       const message =
-        `${sensorNames[rule.sensor]} ${format(value, 7)} ${units[rule.sensor]}, ${greater ? 'above' : 'below'} ` +
+        `${sensorNames[rule.sensor]} ${format(value, 7)} ${sensorUnits[rule.sensor]}, ${greater ? 'above' : 'below'} ` +
         `${format(rule.threshold, 15)} (clears ${greater ? 'below' : 'above'} ${format(clearsAt, 15)})`;
       return transition(was, now, message);
     }
