@@ -61,9 +61,11 @@ public sealed class AlertRuleRunner
                 @resolve_reason, @created_at, @from_backlog)
         """;
 
-    private const string SaveState = """
+    // One statement for all of a batch's rule states. Row order is free: only ingest upserts them, and every other change
+    // to them waits for the batch on the Alert Rule version (ADR 0005 lock order).
+    private const string SaveStates = """
         INSERT INTO alert_rule_states (alert_rule_id, asset_id, breached, last_device_id, last_boot, last_sequence_number)
-        VALUES (@rule, @asset, @breached, @device, @boot, @seq)
+        SELECT * FROM unnest(@rules, @assets, @breached, @devices, @boots, @seqs)
         ON CONFLICT (alert_rule_id, asset_id) DO UPDATE
         SET breached = excluded.breached, last_device_id = excluded.last_device_id,
             last_boot = excluded.last_boot, last_sequence_number = excluded.last_sequence_number
@@ -139,9 +141,13 @@ public sealed class AlertRuleRunner
                 if (evaluation.State is { } newState && newState != state)
                 {
                     changed[key] = newState;
-                    writes.BatchCommands.Add(Save(rule.Id, assetId, newState));
                 }
             }
+        }
+
+        if (changed.Count > 0)
+        {
+            writes.BatchCommands.Add(Save(changed));
         }
 
         if (writes.BatchCommands.Count > 0)
@@ -265,11 +271,11 @@ public sealed class AlertRuleRunner
             }
 
             changed[(rule.Id, assetId)] = evaluation.State!;
-            writes.BatchCommands.Add(Save(rule.Id, assetId, evaluation.State!));
         }
 
-        if (writes.BatchCommands.Count > 0)
+        if (changed.Count > 0)
         {
+            writes.BatchCommands.Add(Save(changed));
             await writes.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -327,11 +333,14 @@ public sealed class AlertRuleRunner
         return rules;
     }
 
-    private static NpgsqlBatchCommand Save(Guid ruleId, Guid assetId, RuleState state) =>
-        Command(SaveState,
-            ("rule", ruleId), ("asset", assetId), ("breached", state.Breached),
-            ("device", (object?)state.LastEvaluated?.DeviceId ?? DBNull.Value), ("boot", (object?)state.LastEvaluated?.Boot ?? DBNull.Value),
-            ("seq", (object?)state.LastEvaluated?.SequenceNumber ?? DBNull.Value));
+    // Keyed by the table's primary key, so the upsert never meets a row twice.
+    private static NpgsqlBatchCommand Save(Dictionary<(Guid Rule, Guid Asset), RuleState> states) =>
+        Command(SaveStates,
+            ("rules", states.Keys.Select(key => key.Rule).ToArray()), ("assets", states.Keys.Select(key => key.Asset).ToArray()),
+            ("breached", states.Values.Select(state => state.Breached).ToArray()),
+            ("devices", states.Values.Select(state => state.LastEvaluated?.DeviceId).ToArray()),
+            ("boots", states.Values.Select(state => state.LastEvaluated?.Boot).ToArray()),
+            ("seqs", states.Values.Select(state => state.LastEvaluated?.SequenceNumber).ToArray()));
 
     private static NpgsqlBatchCommand Insert(Alert alert) =>
         Command(InsertAlert,
