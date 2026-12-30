@@ -68,10 +68,16 @@ describe('BrowserSimulator', () => {
     expect(offline.status).toBe('Open');
   });
 
-  it('shows all three in the first 30 s and nothing else', () => {
-    const names = raised(run(30).pushes).map((a) => a.message.split(' ')[0]);
+  it('shows all three in the first 30 s and nothing else, each at its second', () => {
+    const { simulator, pushes } = run(30);
 
-    expect(names).toEqual(['Engine', 'Left', 'No']);
+    expect(raised(pushes).map((a) => [secondsAfterStart(a.raisedAt), a.message.split(' ')[0]])).toEqual([
+      [6, 'Engine'],
+      [13, 'Left'],
+      [19, 'No'],
+    ]);
+    // Haul truck 1 cools down; the other two are still Active.
+    expect(simulator.alerts().map((a) => a.resolvedAt && secondsAfterStart(a.resolvedAt))).toEqual([23, null, null]);
   });
 
   it('resolves Alerts as their conditions clear, and the Coverage gap backlog raises and clears an Overheat From backlog', () => {
@@ -104,10 +110,15 @@ describe('BrowserSimulator', () => {
     expect(truck1).toHaveLength(2);
     // Noise differs from loop to loop, so the crossing may move by a Reading.
     expect(Math.abs(secondsAfterStart(truck1[1].raisedAt) - secondsAfterStart(truck1[0].raisedAt) - 180)).toBeLessThanOrEqual(1);
-    // Haul truck 2 is back in North yard when the loop starts, which clears its exit; it leaves again.
-    const truck2 = raisedFor(simulator, 'Haul truck 2');
-    expect(secondsAfterStart(truck2[0].resolvedAt!)).toBe(180);
-    expect(truck2).toHaveLength(2);
+  });
+
+  it('clears the Geofence exit when Haul truck 2 drives back into North yard, and raises it again a lap after the first', () => {
+    const [first, second] = raisedFor(run(340).simulator, 'Haul truck 2');
+
+    expect(first).toMatchObject({ status: 'Resolved', resolveReason: 'Cleared' });
+    expect(secondsAfterStart(first.resolvedAt!)).toBe(294);
+    // Its 2,498 m road takes 321 s at 28 km/h.
+    expect(secondsAfterStart(second.raisedAt) - secondsAfterStart(first.raisedAt)).toBe(321);
   });
 
   it('catches up on every second it missed, as if it had run them', () => {
@@ -132,19 +143,23 @@ describe('BrowserSimulator', () => {
     expect(later.filter((p) => p.event === 'AlertUpdated' && (p.payload as Alert).id === backlogOverheat!.id)).toHaveLength(1);
   });
 
-  it('has 24 h of generated history before the page loaded, one calm Reading a minute in Boot 1, then the live Readings', () => {
+  it('has 24 h of generated history before the page loaded, calm and in Boot 1: one Reading a minute, in the last hour one every 5 s, then the live Readings', () => {
     const { simulator } = run(3);
     const iso = (time: number) => new Date(time).toISOString();
     const day = 86_400_000;
 
     const all = simulator.readings('trk-001', start - day, start + 4_000);
-    expect(all).toHaveLength(1440 + 4);
+    // 23 h of minutes, an hour of 5 s steps.
+    expect(all).toHaveLength(1380 + 720 + 4);
     expect(all[0]).toMatchObject({ boot: 1, sequenceNumber: 0, deviceTime: iso(start - day) });
-    expect(all[1439]).toMatchObject({ boot: 1, sequenceNumber: 1439, deviceTime: iso(start - 60_000) });
-    expect(all[1440]).toMatchObject({ boot: 2, sequenceNumber: 0, deviceTime: iso(start) });
-    expect(Math.max(...all.slice(0, 1440).map((r) => r.engineTempC!))).toBeLessThan(95);
+    expect(all[1379]).toMatchObject({ boot: 1, sequenceNumber: 1379, deviceTime: iso(start - 3_660_000) });
+    expect(all[1380]).toMatchObject({ boot: 1, sequenceNumber: 1380, deviceTime: iso(start - 3_600_000) });
+    expect(all[2099]).toMatchObject({ boot: 1, sequenceNumber: 2099, deviceTime: iso(start - 5_000) });
+    expect(all[2100]).toMatchObject({ boot: 2, sequenceNumber: 0, deviceTime: iso(start) });
+    expect(Math.max(...all.slice(0, 2100).map((r) => r.engineTempC!))).toBeLessThan(95);
     // Device time in [from, to), as the API reads history.
-    expect(simulator.readings('trk-001', start - 120_000, start - 60_000).map((r) => r.deviceTime)).toEqual([iso(start - 120_000)]);
+    expect(simulator.readings('trk-001', start - 7_260_000, start - 7_200_000).map((r) => r.deviceTime)).toEqual([iso(start - 7_260_000)]);
+    expect(simulator.readings('trk-001', start - 10_000, start - 5_000).map((r) => r.deviceTime)).toEqual([iso(start - 10_000)]);
     expect(simulator.readings('trk-001', start - 2 * day, start - day)).toEqual([]);
     expect(simulator.readings('trk-001', start + 1_000, start + 3_000).map((r) => r.sequenceNumber)).toEqual([1, 2]);
     expect(simulator.readings('no-such-asset', start - day, start)).toEqual([]);

@@ -7,7 +7,12 @@
       <span class="tag">Archived</span>
     }
   }
-  <form class="range" (submit)="$event.preventDefault(); show(from.value, to.value)">
+  <form class="range" (submit)="$event.preventDefault(); show(from.value, to.value)" (input)="lastMinutes.set(null)">
+    <div class="last" role="group" aria-label="Last">
+      <button type="button" class="btn" [attr.aria-pressed]="lastMinutes() === 15" (click)="showLast(15, from, to)">15 min</button>
+      <button type="button" class="btn" [attr.aria-pressed]="lastMinutes() === 60" (click)="showLast(60, from, to)">1 h</button>
+      <button #day type="button" class="btn" [attr.aria-pressed]="lastMinutes() === 1440" (click)="showLast(1440, from, to)">24 h</button>
+    </div>
     <label for="from">From</label>
     <input id="from" #from type="datetime-local" required [value]="localInput(this.from())" />
     <label for="to">To</label>
@@ -52,7 +57,12 @@
         }
       </div>
     } @else if (!failed()) {
-      <p class="muted empty">{{ loading() ? 'Loading…' : 'No Readings in this range.' }}</p>
+      <div class="empty">
+        <p class="muted">{{ loading() ? 'Loading…' : 'No Readings in this range.' }}</p>
+        @if (!loading() && (lastMinutes() ?? 1440) < 1440) {
+          <button type="button" class="btn" (click)="day.focus(); showLast(1440, from, to)">Show the last 24 hours</button>
+        }
+      </div>
     }
   </section>
 

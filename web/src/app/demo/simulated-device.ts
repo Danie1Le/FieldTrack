@@ -31,7 +31,7 @@ export function readingAt(device: FleetDevice, startedAt: number, second: number
     const noisy = base + (device.noise[sensor] ?? 0) * Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
     return Math.round((sensor === 'FuelPct' ? Math.min(Math.max(noisy, 0), 100) : Math.max(noisy, 0)) * 100) / 100;
   };
-  const [latitude, longitude] = positionOf(device, mod(second, loopSeconds));
+  const [latitude, longitude] = positionOf(device, second);
   const time = new Date(startedAt + second * 1000).toISOString();
   return {
     deviceSerialNumber: device.serial,
@@ -62,13 +62,13 @@ function engineTempC(serial: string, second: number): number {
   return normalEngineTempC + ((overheat.amount ?? 120) - normalEngineTempC) * level;
 }
 
-/** Where the Device is `phase` seconds into the loop: along its route, at its position, or circling a work area. */
-function positionOf(device: FleetDevice, phase: number): LatLon {
+/** Where the Device is `second` seconds after the page loaded: along its route, at its position, or circling a work area. A Scenario restart does not move it. */
+function positionOf(device: FleetDevice, second: number): LatLon {
   if (device.position) {
     return device.position;
   }
 
-  const meters = device.startMeters + (device.speedKph / 3.6) * phase;
+  const meters = device.startMeters + (device.speedKph / 3.6) * second;
   if (!device.route) {
     const [lat, lon] = workArea;
     const angle = meters / 150;
@@ -77,7 +77,7 @@ function positionOf(device: FleetDevice, phase: number): LatLon {
 
   const route = device.route;
   const legs = route.slice(1).map((to, i) => [route[i], to, distance(route[i], to)] as const);
-  let left = meters % legs.reduce((sum, [, , length]) => sum + length, 0);
+  let left = mod(meters, legs.reduce((sum, [, , length]) => sum + length, 0));
   for (const [from, to, length] of legs) {
     if (left <= length) {
       return [from[0] + ((to[0] - from[0]) * left) / length, from[1] + ((to[1] - from[1]) * left) / length];

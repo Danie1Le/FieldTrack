@@ -31,7 +31,7 @@ interface Asset {
   archived: boolean;
 }
 
-const day = 86_400_000;
+const minute = 60_000;
 /** How often a playing replay moves on, in real milliseconds. */
 const tick = 100;
 /** The sensors the page charts, in the order it draws them. */
@@ -39,8 +39,13 @@ const charted: Sensor[] = ['EngineTempC', 'FuelPct', 'VibrationMmS', 'BatteryV']
 
 /** A time as a `datetime-local` input shows it: local time to the minute. */
 function localInput(time: number): string {
-  const local = new Date(time - new Date(time).getTimezoneOffset() * 60_000);
+  const local = new Date(time - new Date(time).getTimezoneOffset() * minute);
   return local.toISOString().slice(0, 16);
+}
+
+/** The time a date field stands for: exactly the one `shown` while the field still shows it, else the typed minute. */
+function exact(typed: string, shown: number): number {
+  return typed === localInput(shown) ? shown : new Date(typed).getTime();
 }
 
 /** Why the API refused a request, for people, such as a range over 31 days (#26). */
@@ -49,7 +54,7 @@ function refusal(error: unknown, fallback = 'The history could not be read. Try 
 }
 
 /**
- * One Asset's page (Dashboard UX, #20): a route replay over a chosen range of Device time (default the last 24 h) with
+ * One Asset's page (Dashboard UX, #20): a route replay over a chosen range of Device time (it opens on the last hour) with
  * play, pause, scrub and speed, a chart for each sensor with values whose cursor follows the replay, and the Asset's Alerts.
  */
 @Component({
@@ -80,7 +85,9 @@ export class AssetDetail {
   protected readonly problem = signal<string | null>(null);
   /** An export is being issued: the button is off so one click makes one download. */
   protected readonly exporting = signal(false);
-  protected readonly from = signal(Date.now() - day);
+  /** The range button in use: the range is the last this many minutes, up to its press. None once a date is edited. */
+  protected readonly lastMinutes = signal<number | null>(60);
+  protected readonly from = signal(Date.now() - 60 * minute);
   protected readonly to = signal(Date.now());
 
   /** Replay time: a Device time inside the range's Readings. */
@@ -121,16 +128,28 @@ export class AssetDetail {
     });
   }
 
-  /** Reads the history of the range typed into the form. */
+  /** Reads the history of the last `minutes` up to now, and shows that range in the form's date fields. */
+  protected showLast(minutes: number, from: HTMLInputElement, to: HTMLInputElement): void {
+    const now = Date.now();
+    this.lastMinutes.set(minutes);
+    this.from.set(now - minutes * minute);
+    this.to.set(now);
+    // The template's bindings miss an edited field when the range is the same to the minute.
+    from.value = localInput(this.from());
+    to.value = localInput(this.to());
+    void this.loadHistory();
+  }
+
+  /** Reads the history of the range in the form. */
   protected show(from: string, to: string): void {
-    this.from.set(new Date(from).getTime());
-    this.to.set(new Date(to).getTime());
+    this.from.set(exact(from, this.from()));
+    this.to.set(exact(to, this.to()));
     void this.loadHistory();
   }
 
   /**
-   * Exports the range typed into the form as CSV (#42): the API issues a single-use URL, and the browser downloads it
-   * with its own download UI, so a month of Readings streams to disk instead of into the page.
+   * Exports the range in the form as CSV (#42). The API issues a single-use URL, and the browser downloads it with its
+   * own download UI, so a month of Readings streams to disk instead of into the page.
    */
   protected async export(from: string, to: string): Promise<void> {
     if (this.exporting()) return;
@@ -142,7 +161,10 @@ export class AssetDetail {
 
     this.problem.set(null);
     this.exporting.set(true);
-    const range = { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+    const range = {
+      from: new Date(exact(from, this.from())).toISOString(),
+      to: new Date(exact(to, this.to())).toISOString(),
+    };
     try {
       const { url } = await firstValueFrom(
         this.http.post<{ url: string }>(`/api/assets/${encodeURIComponent(this.id())}/exports`, range),

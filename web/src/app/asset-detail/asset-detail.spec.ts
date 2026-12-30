@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -119,7 +119,7 @@ describe('AssetDetail', () => {
   const button = (name: string) => [...page.querySelectorAll('button')].find((b) => b.textContent!.trim() === name)!;
   const slider = () => page.querySelector<HTMLInputElement>('input[type=range]')!;
 
-  it('reads the last 24 h of Readings by Device time and lists the Asset and its Alerts as text', async () => {
+  it('reads the last hour of Readings by Device time and lists the Asset and its Alerts as text', async () => {
     await load();
 
     api.verify();
@@ -161,12 +161,191 @@ describe('AssetDetail', () => {
     expect(note()).toBeNull();
   });
 
-  it('asks the history endpoint for [now - 24 h, now) by Device time, thinned to what the map draws', async () => {
+  it('asks the history endpoint for [now - 1 h, now) by Device time, thinned to what the map draws', async () => {
     const request = api.expectOne((r) => r.url === '/api/assets/truck-7/readings');
 
-    expect(request.request.params.get('from')).toBe('2026-11-16T12:00:00.000Z');
+    expect(request.request.params.get('from')).toBe('2026-11-17T11:00:00.000Z');
     expect(request.request.params.get('to')).toBe('2026-11-17T12:00:00.000Z');
     expect(request.request.params.get('thinTo')).toBe('1500');
+  });
+
+  describe('the range buttons', () => {
+    const history = () => api.expectOne((r) => r.url === '/api/assets/truck-7/readings');
+    const asked = ({ request }: TestRequest) => [request.params.get('from'), request.params.get('to')];
+    const inUse = () => [...page.querySelectorAll('button[aria-pressed=true]')].map((b) => b.textContent!.trim());
+    const field = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
+    const offer = () => button('Show the last 24 hours');
+    /** A date as a person edits it: the browser reports the change. */
+    function edit(id: string, value: string) {
+      field(id).value = value;
+      field(id).dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    it('read the range up to the moment of each press, and show which one is in use', async () => {
+      await load();
+      expect(inUse()).toEqual(['1 h']);
+
+      for (const [name, from, to] of [
+        ['15 min', '2026-11-17T11:45:20.000Z', '2026-11-17T12:00:20.000Z'],
+        ['24 h', '2026-11-16T12:00:40.000Z', '2026-11-17T12:00:40.000Z'],
+        ['1 h', '2026-11-17T11:01:00.000Z', '2026-11-17T12:01:00.000Z'],
+      ]) {
+        vi.setSystemTime(Date.parse(to));
+        button(name).click();
+        const request = history();
+        expect(asked(request)).toEqual([from, to]);
+        request.flush(readings);
+        await settled();
+        expect(inUse()).toEqual([name]);
+      }
+    });
+
+    it('are none in use once a date is edited, also after Show', async () => {
+      await load();
+
+      edit('from', '2026-11-17T08:00');
+      await fixture.whenStable();
+      expect(inUse()).toEqual([]);
+
+      await show(readings);
+      expect(inUse()).toEqual([]);
+    });
+
+    it('put the dates back after an edit, though the range is the same to the minute', async () => {
+      await load();
+      const shown = [field('from').value, field('to').value];
+      edit('from', '2026-11-01T08:00');
+      edit('to', '2026-11-02T08:00');
+
+      button('1 h').click();
+      history().flush(readings);
+      await settled();
+
+      expect([field('from').value, field('to').value]).toEqual(shown);
+    });
+
+    it('stay in use on Show without an edit, with the exact range and the offer of 24 hours', async () => {
+      await load();
+      vi.setSystemTime(Date.parse('2026-11-17T12:00:40Z'));
+      button('1 h').click();
+      history().flush([]);
+      await settled();
+
+      page.querySelector('form')!.dispatchEvent(new Event('submit'));
+      const request = history();
+      expect(asked(request)).toEqual(['2026-11-17T11:00:40.000Z', '2026-11-17T12:00:40.000Z']);
+      request.flush([]);
+      await settled();
+
+      expect(inUse()).toEqual(['1 h']);
+      expect(offer()).toBeDefined();
+    });
+
+    it('leave a date that still shows the same minute exact, and read an edited one to the minute', async () => {
+      await load();
+      vi.setSystemTime(Date.parse('2026-11-17T12:00:40Z'));
+      button('1 h').click();
+      history().flush(readings);
+      await settled();
+
+      const to = field('to').value;
+      edit('from', '2026-11-17T08:00');
+      edit('to', '2026-11-17T09:00');
+      edit('to', to);
+      const range = [new Date(2026, 10, 17, 8).toISOString(), '2026-11-17T12:00:40.000Z'];
+      // The second Show reads the same range as the first.
+      for (let press = 0; press < 2; press++) {
+        page.querySelector('form')!.dispatchEvent(new Event('submit'));
+        const request = history();
+        expect(asked(request)).toEqual(range);
+        request.flush(readings);
+        await settled();
+        expect(inUse()).toEqual([]);
+      }
+    });
+
+    it('keep their range on Show in the hour that repeats when daylight saving ends', async () => {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      vi.stubEnv('TZ', 'Europe/Berlin');
+      try {
+        await load();
+        vi.setSystemTime(Date.parse('2026-10-25T01:20:40Z'));
+        button('1 h').click();
+        history().flush(readings);
+        await settled();
+        // An hour apart, and the same local time.
+        expect([field('from').value, field('to').value]).toEqual(['2026-10-25T02:20', '2026-10-25T02:20']);
+
+        page.querySelector('form')!.dispatchEvent(new Event('submit'));
+
+        expect(asked(history())).toEqual(['2026-10-25T00:20:40.000Z', '2026-10-25T01:20:40.000Z']);
+      } finally {
+        // Removing TZ does not bring the machine's own zone back; naming it does.
+        vi.stubEnv('TZ', zone);
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('drop the slower answer of an earlier press', async () => {
+      await load();
+      button('24 h').click();
+      const slow = history();
+      button('15 min').click();
+      history().flush(readings.slice(2));
+      await settled();
+      slow.flush(readings);
+      await settled();
+
+      expect(map().readings()).toEqual(readings.slice(2));
+      expect(inUse()).toEqual(['15 min']);
+    });
+
+    it('export the range shown to the second, not cut to the minute of the date fields', async () => {
+      await load();
+      vi.setSystemTime(Date.parse('2026-11-17T12:00:40Z'));
+      button('15 min').click();
+      history().flush(readings);
+      await settled();
+
+      button('Export CSV').click();
+
+      expect(api.expectOne('/api/assets/truck-7/exports').request.body).toEqual({
+        from: '2026-11-17T11:45:40.000Z',
+        to: '2026-11-17T12:00:40.000Z',
+      });
+    });
+
+    it('offer 24 hours in one step when the last hour has no Readings, and not when 24 hours has none either', async () => {
+      document.body.append(page);
+      await load([]);
+      expect(page.textContent).toContain('No Readings in this range.');
+
+      offer().click();
+      const day = history();
+      expect(asked(day)).toEqual(['2026-11-16T12:00:00.000Z', '2026-11-17T12:00:00.000Z']);
+      await settled();
+      expect(offer()).toBeUndefined();
+      day.flush([]);
+      await settled();
+
+      expect(page.textContent).toContain('No Readings in this range.');
+      expect(offer()).toBeUndefined();
+      expect(inUse()).toEqual(['24 h']);
+      // The offer is gone, so the keyboard goes on from the button it stands for.
+      expect(document.activeElement).toBe(button('24 h'));
+    });
+
+    it('do not offer 24 hours while the range loads, after a failed read, or for typed dates', async () => {
+      expect(offer()).toBeUndefined();
+      history().flush(null, { status: 500, statusText: 'Server Error' });
+      await settled();
+      expect(offer()).toBeUndefined();
+
+      edit('from', '2026-11-17T08:00');
+      await show([]);
+      expect(page.textContent).toContain('No Readings in this range.');
+      expect(offer()).toBeUndefined();
+    });
   });
 
   it('draws the threshold and clear lines on the engine temp chart only', async () => {

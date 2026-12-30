@@ -15,8 +15,14 @@ const offlineAfter = 30_000;
 const backlogMargin = 10_000;
 /** How long a Device's Readings stay in memory, like the history's 24 h look-back. */
 const readingWindow = 24 * 3600 * 1000;
-/** Generated history: a day of one Reading a minute, so the Asset page's default 24 h has charts and a replay. */
-const historyMinutes = 1440;
+/**
+ * Generated history, so the Asset page has charts and a replay: a day of one Reading a minute up to the hour before the
+ * page loaded, then one every 5 s, close enough that a truck's route follows its road. In seconds from the page load.
+ */
+const history = [
+  ...Array.from({ length: 23 * 60 }, (_, i) => -86_400 + i * 60),
+  ...Array.from({ length: 720 }, (_, i) => -3_600 + i * 5),
+];
 
 interface DeviceState {
   device: FleetDevice;
@@ -30,7 +36,7 @@ interface DeviceState {
 }
 
 /**
- * The Browser demo's stand-in for the API, ingest and the Devices (ADR 0008): the demo fleet and Scenario on a 3-minute
+ * The Browser demo's stand-in for the API, ingest and the Devices (ADR 0008): the demo fleet, its Scenario on a 3-minute
  * loop, one Reading per Device a second, evaluated by the TypeScript rules. Deterministic: the same start time gives the
  * same Readings and Alerts. Times are real, counted from `startedAt` (the page load); nothing it produces is a measurement.
  */
@@ -90,7 +96,7 @@ export class BrowserSimulator {
 
   /**
    * The Asset's Readings with Device time in [`from`, `to`), as the API's history read: the day before the page loaded,
-   * generated at one Reading a minute in Boot 1 without the Scenario, then what its Device has delivered since.
+   * generated in Boot 1 without the Scenario, then what its Device has delivered since.
    */
   readings(assetId: string, from: number, to: number): Reading[] {
     const state = this.states.find((s) => s.device.assetId === assetId);
@@ -98,14 +104,12 @@ export class BrowserSimulator {
       return [];
     }
 
-    const history: Reading[] = [];
-    // Minute m is m minutes before the page loaded (m < 0); its sequence number counts from the first generated minute.
-    for (let m = Math.max(-historyMinutes, Math.ceil((from - this.startedAt) / 60_000)); m < 0 && this.startedAt + m * 60_000 < to; m++) {
-      history.push(readingAt(state.device, this.startedAt, m * 60, 1, m + historyMinutes, true));
-    }
-
+    const generated = history.flatMap((second, i) => {
+      const time = this.startedAt + second * 1000;
+      return time >= from && time < to ? [readingAt(state.device, this.startedAt, second, 1, i, true)] : [];
+    });
     const live = state.readings.filter((r) => Date.parse(r.deviceTime) >= from && Date.parse(r.deviceTime) < to);
-    return [...history, ...live];
+    return [...generated, ...live];
   }
 
   /** Acknowledges an Open Alert; answers 404 or 409 as the API would. */

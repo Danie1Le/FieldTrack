@@ -106,7 +106,19 @@ describe('readingAt', () => {
     expect(longitude(0)).toBeLessThan(-122.6805);
     expect(longitude(11)).toBeLessThan(-122.6805);
     expect(longitude(13)).toBeGreaterThan(-122.6805);
-    expect(longitude(180)).toBe(longitude(0));
+  });
+
+  it.each(['TRK-001', 'TRK-002', 'EXC-001'])('never moves %s faster than its speed, from before the page load through several Scenario restarts', (serial) => {
+    const metres = (second: number) => {
+      const [from, to] = [second - 1, second].map((s) => readingAt(device(serial), start, s, 1, 0));
+      return 111_320 * Math.hypot(to.latitude - from.latitude, (to.longitude - from.longitude) * Math.cos((from.latitude * Math.PI) / 180));
+    };
+    // Positions are rounded to 6 decimals, about 0.1 m.
+    const allowed = device(serial).speedKph / 3.6 + 0.2;
+
+    const jumps = Array.from({ length: 1440 }, (_, i) => i - 540).filter((second) => metres(second) > allowed);
+
+    expect(jumps).toEqual([]);
   });
 
   it('keeps every value a sensor can read: fuel 0 to 100, nothing negative', () => {
