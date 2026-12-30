@@ -75,6 +75,13 @@ describe('Return after sign-in', () => {
     expect(await signIn()).toBe('/assets/7');
   });
 
+  it('leaves the return address out for the Control room', async () => {
+    await harness.navigateByUrl('/');
+    expect(router.url).toBe('/sign-in');
+
+    expect(await signIn()).toBe('/');
+  });
+
   it('keeps the query string and fragment of the link', async () => {
     await harness.navigateByUrl('/assets/7?note=a%26b%20c%2Bd#replay%20it');
 

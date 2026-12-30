@@ -2,11 +2,11 @@ import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router, UrlTree } from '@angular/router';
 import { AuthService } from './auth';
 
-/** The sign-in page, told which page was asked for, so signing in leads back to it. */
+/** The sign-in page, told which page was asked for unless it was the Control room, where signing in leads anyway. */
 function signInPage(router: Router): UrlTree {
   // From the navigation, not the guard's arguments: `canMatch` gets no URL with the query string and fragment.
-  const returnUrl = router.currentNavigation()?.extractedUrl.toString();
-  return router.createUrlTree(['/sign-in'], { queryParams: { returnUrl } });
+  const asked = router.currentNavigation()?.extractedUrl.toString();
+  return router.createUrlTree(['/sign-in'], { queryParams: { returnUrl: asked === '/' ? null : asked } });
 }
 
 /** Lets signed-in users through; after a reload it first restores the session from this tab's refresh token. */
