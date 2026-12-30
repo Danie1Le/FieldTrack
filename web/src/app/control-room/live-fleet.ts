@@ -69,8 +69,9 @@ export class LiveFleet {
   /** The same for Resolved Alerts. */
   readonly resolvedCutOff = signal(0);
   /**
-   * Every Active Alert, listed or cut off: the one Active count the Control room shows. A cut-off Alert Resolved while
-   * a load runs may be counted wrongly until the next load.
+   * Every Active Alert, listed or cut off: the one Active count the Control room shows. It may be off until the next
+   * load when a cut-off Alert was Resolved before that load read it but its push came after, or when a push comes for a
+   * cut-off Alert that was created after every listed one.
    */
   readonly activeCount = computed(() => this.alerts().filter((a) => a.status !== 'Resolved').length + this.activeCutOff());
   readonly groups = signal<AssetGroup[]>([]);
