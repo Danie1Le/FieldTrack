@@ -5,8 +5,10 @@ using FieldTrack.Api.Ingest;
 using FieldTrack.Infrastructure.Messaging;
 using FieldTrack.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace FieldTrack.IntegrationTests;
@@ -42,6 +44,8 @@ public sealed class FieldTrackApiFactory(string databaseConnectionString, string
         builder.UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", "10000");
         builder.UseSetting(UserSeeder.AdminEmailKey, AdminEmail);
         builder.UseSetting(UserSeeder.AdminPasswordKey, AdminPassword);
+        // Every test hashes the Admin's password, so hash cheaply here; production keeps Identity's default iteration count.
+        builder.ConfigureTestServices(services => services.Configure<PasswordHasherOptions>(options => options.IterationCount = 1));
         // Ingest runs only where a test asks for it (IntegrationTest.StartIngestAsync): one worker per broker
         // session, and hosts derived from this one would otherwise all compete for the same ClientId.
         builder.ConfigureTestServices(services => services.Remove(

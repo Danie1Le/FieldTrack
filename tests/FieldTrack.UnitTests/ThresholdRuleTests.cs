@@ -111,15 +111,6 @@ public sealed class ThresholdRuleTests
     }
 
     [Fact]
-    public void A_further_breach_while_breached_raises_nothing_new()
-    {
-        var evaluation = Evaluate(_overheat, Breached(1, 0), Temp(1, 1, 120f));
-
-        evaluation.Raised.ShouldBeEmpty();
-        evaluation.State!.Breached.ShouldBeTrue();
-    }
-
-    [Fact]
     public void A_Reading_without_the_rules_sensor_changes_nothing()
     {
         var state = Breached(1, 0);

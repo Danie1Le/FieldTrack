@@ -44,11 +44,22 @@ jobs:
 
       # Runs every test project in the solution; integration tests start their containers on the runner's Docker engine.
       # Coverlet measures the Domain assembly in both test projects (spec #21: the gate is on Domain only).
+      # xUnit's own TRX report holds each test's time; without a file name each project writes its own.
       - name: Test
         run: >-
           dotnet test --configuration Release --no-build
           --coverlet --coverlet-output-format cobertura --coverlet-include "[FieldTrack.Domain]*"
+          --report-xunit-trx
           --results-directory "${{ github.workspace }}/TestResults"
+
+      # Per-test times, for balancing the test jobs; kept when a test fails too.
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dotnet-test-results
+          path: TestResults/*.trx
+          retention-days: 7
 
       # ReportGenerator merges both projects' reports; the gate reads the merged line coverage.
       - name: Domain coverage gate (80% lines)

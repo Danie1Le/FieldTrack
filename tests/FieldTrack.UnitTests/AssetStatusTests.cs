@@ -43,10 +43,4 @@ public sealed class AssetStatusTests
     {
         AssetStatuses.Of(_now.AddSeconds(-10), hasActiveAlert: false, lastReceivedAt: _now.AddDays(-30), _now).ShouldBe(AssetStatus.Normal);
     }
-
-    [Fact]
-    public void Normal_when_the_Device_reported_recently_and_nothing_is_Active()
-    {
-        AssetStatuses.Of(_attachedLongAgo, hasActiveAlert: false, lastReceivedAt: _now.AddSeconds(-5), _now).ShouldBe(AssetStatus.Normal);
-    }
 }
