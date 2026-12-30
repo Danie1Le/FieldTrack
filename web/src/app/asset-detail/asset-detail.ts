@@ -144,8 +144,9 @@ export class AssetDetail {
   }
 
   /**
-   * Exports the range in the form as CSV (#42), to the second where a date is still the one shown: the API issues a single-use URL, and the browser downloads it
-   * with its own download UI, so a month of Readings streams to disk instead of into the page.
+   * Exports the range in the form as CSV (#42), exact where a date is still the one shown and to the minute where it was
+   * typed. The API issues a single-use URL, and the browser downloads it with its own download UI, so a month of Readings
+   * streams to disk instead of into the page.
    */
   protected async export(from: string, to: string): Promise<void> {
     if (this.exporting()) return;
