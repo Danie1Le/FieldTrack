@@ -122,7 +122,7 @@ What we recorded, in the order we did it:
    001-010), their Threshold rules, 200 resolved Alerts and a bench Operator in the demo.
 3. Per-visitor sign-in rate limiting. Behind Container Apps ingress and nginx, the API must still see each visitor's
    own address, or every visitor shares one rate-limit partition. Send 12 sign-ins with an email no account has, so no
-   real account's lockout count moves. The limit is 10 a minute per address, so the last two get 429:
+   real account's lockout count moves. The limit is 10 a minute per address and email, so the last two get 429:
 
    ```sh
    U=<dashboard_url>/api/auth/sign-in

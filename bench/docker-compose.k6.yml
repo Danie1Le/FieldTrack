@@ -1,7 +1,7 @@
 # Layer over docker-compose.yml for the API load test (#47):
 #   docker compose -f docker-compose.yml -f bench/docker-compose.k6.yml up --build -d
-# Local load tests only. Fifty virtual users sign in from one address, so the per-address sign-in limit (10 a minute,
-# ADR 0002) is raised; the real sign-in endpoint is still used. The Demo Operator is the Operator they sign in as.
+# Local load tests only. Fifty virtual users sign in as one user from one address, so the sign-in limit per address and
+# email (10 a minute, ADR 0002) is raised; the real sign-in endpoint is still used. The Demo Operator is the Operator they sign in as.
 services:
   api:
     environment:

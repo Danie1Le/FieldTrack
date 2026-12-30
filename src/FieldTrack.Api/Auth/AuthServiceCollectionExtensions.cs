@@ -10,11 +10,14 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace FieldTrack.Api.Auth;
 
-/// <summary>Registers sign-in, JWT authentication, role policies and the sign-in rate limit (ADR 0002).</summary>
+/// <summary>Registers sign-in, JWT authentication, role policies and the sign-in rate limits (ADR 0002).</summary>
 public static class AuthServiceCollectionExtensions
 {
-    /// <summary>The rate limiter policy on endpoints that check a password.</summary>
+    /// <summary>The rate limiter policy on sign-in, per client address. <see cref="SignInLimiter"/> also limits each email.</summary>
     public const string SignInRateLimit = "SignIn";
+
+    /// <summary>The rate limiter policy on password changes, per client address. <see cref="SignInLimiter"/> also limits each email.</summary>
+    public const string ChangePasswordRateLimit = "ChangePassword";
 
     /// <summary>
     /// Path prefix of the SignalR hubs. Browsers cannot set headers on WebSocket and SSE requests,
@@ -50,6 +53,7 @@ public static class AuthServiceCollectionExtensions
             .AddEntityFrameworkStores<FieldTrackDbContext>()
             .AddSignInManager();
         services.AddScoped<TokenService>();
+        services.AddSingleton<SignInLimiter>();
         services.AddSingleton(TimeProvider.System);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
@@ -93,15 +97,19 @@ public static class AuthServiceCollectionExtensions
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy(SignInRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.SignInPermitsPerMinute,
-                    Window = TimeSpan.FromMinutes(1),
-                }));
+            options.AddPolicy(SignInRateLimit, context => PerAddress(context, auth => auth.SignInPermitsPerMinutePerAddress));
+            options.AddPolicy(ChangePasswordRateLimit, context => PerAddress(context, auth => auth.SignInPermitsPerMinute));
         });
 
         return services;
     }
+
+    private static RateLimitPartition<string> PerAddress(HttpContext context, Func<AuthOptions, int> permitsPerMinute) =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitsPerMinute(context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value),
+                Window = TimeSpan.FromMinutes(1),
+            });
 }
