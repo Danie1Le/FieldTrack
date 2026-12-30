@@ -121,14 +121,23 @@
     </div>
   </section>
 
-  <app-fleet-map
-    class="map"
-    [assets]="fleet.assets()"
-    [geofences]="fleet.geofences()"
-    [selected]="selected()"
-    [focus]="focus()"
-    (select)="select($event)"
-  />
+  <div class="map-column">
+    <app-fleet-map
+      class="map"
+      [assets]="fleet.assets()"
+      [geofences]="fleet.geofences()"
+      [loaded]="fleet.loaded()"
+      [selected]="selected()"
+      [focus]="focus()"
+      (select)="select($event)"
+    />
+    <!-- Under the map, not on it: there it would cover markers. The header's pills already explain the colours. -->
+    <ul class="key muted" aria-label="Marker letters">
+      @for (type of assetTypes; track type) {
+        <li><b>{{ kindLetter(type) }}</b> {{ type }}</li>
+      }
+    </ul>
+  </div>
 
   <app-alert-feed class="panel alerts" role="region" aria-label="Alert feed" />
 </div>

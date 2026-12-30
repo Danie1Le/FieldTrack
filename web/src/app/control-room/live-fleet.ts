@@ -81,6 +81,8 @@ export class LiveFleet {
   readonly groups = signal<AssetGroup[]>([]);
   readonly rules = signal<AlertRule[]>([]);
   readonly geofences = signal<Geofence[]>([]);
+  /** The Assets and the Geofences have been read at least once; before that, an empty list may only be on its way. */
+  readonly loaded = signal(false);
   readonly connection = signal<'connecting' | 'live' | 'reconnecting'>('connecting');
 
   private readonly loadGroups = this.newestRead('/api/asset-groups', this.groups);
@@ -179,6 +181,7 @@ export class LiveFleet {
       }
       this.appliedLoad = load;
       this.assets.set(assets);
+      this.loaded.set(true);
       this.alerts.set([...active.alerts, ...resolved.alerts]);
       this.activeCutOff.set(active.cutOff);
       this.resolvedCutOff.set(resolved.cutOff);

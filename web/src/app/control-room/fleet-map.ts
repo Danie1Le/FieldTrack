@@ -2,7 +2,8 @@ import { formatDate } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterRenderEffect, inject, input, output, untracked } from '@angular/core';
 import * as L from 'leaflet';
 import { baseMap } from '../base-map';
-import { geofenceLayer } from '../geofences/geofence-layer';
+import { BROWSER_DEMO } from '../browser-demo';
+import { geofenceLayer, geofenceName } from '../geofences/geofence-layer';
 import { alsoOffline, kindLetter, onMap, statusLabels } from './asset-status';
 import { Geofence, LiveAsset, timeFormat } from './live';
 
@@ -33,8 +34,8 @@ function markerTitle(asset: LiveAsset): string {
 }
 
 /**
- * The live map: one marker per Asset with a position, over the Geofences (read-only; Admins edit them on their own
- * page). Selecting an Asset highlights and centres its marker.
+ * The live map: one marker per Asset with a position, over the Geofences and their names (read-only; Admins edit them on
+ * their own page). Selecting an Asset highlights and centres its marker.
  */
 @Component({
   selector: 'app-fleet-map',
@@ -44,6 +45,8 @@ function markerTitle(asset: LiveAsset): string {
 export class FleetMap {
   readonly assets = input.required<LiveAsset[]>();
   readonly geofences = input<Geofence[]>([]);
+  /** Both lists have been read: until then the first view would frame a part of what is on its way. */
+  readonly loaded = input(true);
   readonly selected = input<string | null>(null);
   /** Centres on this Asset; a new object each time, so selecting the same Asset again centres it again. */
   readonly focus = input<{ id: string } | null>(null);
@@ -53,16 +56,31 @@ export class FleetMap {
   /** By Asset id: the marker and what it was last drawn from. */
   private readonly markers = new Map<string, { marker: L.Marker; asset: LiveAsset; selected: boolean }>();
   // On narrow screens the map sits behind a tab: baseMap re-measures whenever it is shown or resized.
-  private readonly map = baseMap(this.host, () => this.fitOnce());
+  private readonly map = baseMap(this.host, () => {
+    this.fitOnce();
+    this.arrangeNames();
+  });
   private readonly areas = L.layerGroup().addTo(this.map);
+  private readonly names = L.layerGroup().addTo(this.map);
+  private readonly browserDemo = inject(BROWSER_DEMO);
+  /** The first view was framed, or someone moved the map or selected an Asset before it could be. */
   private fitted = false;
 
   constructor() {
+    this.map.on('movestart', () => (this.fitted = true));
+    this.map.on('zoomend', () => this.arrangeNames());
     afterRenderEffect(() => this.draw(this.assets(), this.selected()));
     afterRenderEffect(() => {
       this.areas.clearLayers();
-      this.geofences().forEach((geofence) => this.areas.addLayer(geofenceLayer(geofence)));
+      this.names.clearLayers();
+      for (const geofence of this.geofences()) {
+        const shape = geofenceLayer(geofence);
+        this.areas.addLayer(shape);
+        this.names.addLayer(geofenceName(geofence, shape));
+      }
+      this.arrangeNames();
     });
+    afterRenderEffect(() => this.fitOnce());
     afterRenderEffect(() => {
       const id = this.focus()?.id;
       const marker = id && untracked(() => this.markers.get(id)?.marker);
@@ -121,20 +139,45 @@ export class FleetMap {
         this.markers.delete(id);
       }
     }
-
-    this.fitOnce();
   }
 
-  /** Frames the fleet the first time there is something to show on a visible map; then the user's view stays. */
+  /** Hides each name that would lie on one already shown, until zooming in parts them; hovering the shape still tells it. */
+  private arrangeNames(): void {
+    const taken: L.Bounds[] = [];
+    this.names.eachLayer((layer) => {
+      const name = layer as L.Tooltip;
+      // Leaflet centres a name by its width, which is none while the map is behind a tab.
+      name.update();
+      const { left, top, right, bottom } = name.getElement()!.getBoundingClientRect();
+      const box = L.bounds([left, top], [right, bottom]);
+      const free = !taken.some((other) => other.overlaps(box));
+      name.getElement()!.style.visibility = free ? '' : 'hidden';
+      if (free) {
+        taken.push(box);
+      }
+    });
+  }
+
+  /**
+   * Frames the Assets and the Geofences together the first time there is something to show on a visible map; then the
+   * user's view stays. In the Browser demo the whole site too, as its Assets drive all over it.
+   */
   private fitOnce(): void {
-    if (this.fitted || this.markers.size === 0 || this.host.clientWidth === 0) {
+    if (this.fitted || !this.loaded()) {
+      return;
+    }
+
+    const bounds = L.latLngBounds([
+      ...this.assets().filter(onMap).map(({ latest }) => L.latLng(latest!.latitude, latest!.longitude)),
+      ...this.geofences().flatMap(({ area }) => L.GeoJSON.coordsToLatLngs(area.coordinates[0]) as L.LatLng[]),
+    ]).extend(L.geoJSON(this.browserDemo?.site).getBounds());
+    if (!bounds.isValid() || this.host.clientWidth === 0) {
       return;
     }
 
     // Leaflet keeps the size it measured first (none: the map is made before the page lays it out).
     this.map.invalidateSize();
-    const positions = [...this.markers.values()].map(({ marker }) => marker.getLatLng());
-    this.map.fitBounds(L.latLngBounds(positions), { padding: [24, 24], maxZoom: 14 });
+    this.map.fitBounds(bounds, { padding: [24, 24], maxZoom: 16 });
     this.fitted = true;
   }
 }
