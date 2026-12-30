@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth';
 import { BROWSER_DEMO } from '../browser-demo';
@@ -43,19 +43,26 @@ export class ControlRoom {
   protected readonly searched = computed(() => this.search().trim());
   /** The groups with only the Assets that match; a group without one stays, so the list shows what the search hides. */
   protected readonly listed = computed(() => {
-    const name = this.searched().toLowerCase();
+    // Upper case, not lower: only that makes "Σ" and "ς", or "SS" and "ß", the same letters.
+    const name = this.searched().toUpperCase();
     return this.groups().map((group) => ({
       ...group,
-      matches: name ? group.assets.filter((a) => a.name.toLowerCase().includes(name)) : group.assets,
+      matches: name ? group.assets.filter((a) => a.name.toUpperCase().includes(name)) : group.assets,
     }));
   });
   protected readonly matchCount = computed(() => this.listed().reduce((sum, group) => sum + group.matches.length, 0));
+  private readonly list = viewChild.required<ElementRef<HTMLElement>>('list');
   private readonly groupNames = computed(() => new Map(this.fleet.groups().map((g) => [g.id, g.name])));
 
   constructor() {
     this.fleet.refresh();
     const clock = setInterval(() => this.now.set(Date.now()), 5_000);
     inject(DestroyRef).onDestroy(() => clearInterval(clock));
+    // Another search is another list: show it from its first match.
+    afterRenderEffect(() => {
+      this.searched();
+      this.list().nativeElement.scrollTop = 0;
+    });
   }
 
   protected groupName(asset: LiveAsset): string {
