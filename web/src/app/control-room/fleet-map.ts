@@ -37,7 +37,8 @@ export class FleetMap {
   readonly select = output<string>();
 
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
-  private readonly markers = new Map<string, L.Marker>();
+  /** By Asset id: the marker and what it was last drawn from. */
+  private readonly markers = new Map<string, { marker: L.Marker; asset: LiveAsset; selected: boolean }>();
   // On narrow screens the map sits behind a tab: baseMap re-measures whenever it is shown or resized.
   private readonly map = baseMap(this.host, () => this.fitOnce());
   private readonly areas = L.layerGroup().addTo(this.map);
@@ -51,7 +52,7 @@ export class FleetMap {
     });
     afterRenderEffect(() => {
       const id = this.focus()?.id;
-      const marker = id && untracked(() => this.markers.get(id));
+      const marker = id && untracked(() => this.markers.get(id)?.marker);
       if (marker) {
         this.map.setView(marker.getLatLng(), Math.max(this.map.getZoom(), 14));
       }
@@ -61,28 +62,39 @@ export class FleetMap {
   private draw(assets: LiveAsset[], selected: string | null): void {
     const shown = assets.filter(onMap);
     for (const asset of shown) {
+      const isSelected = asset.id === selected;
+      const held = this.markers.get(asset.id);
+      // A push replaces the objects of changed Assets only (LiveFleet.merge), so the same object looks the same.
+      if (held?.asset === asset && held.selected === isSelected) {
+        continue;
+      }
+
       const position = L.latLng(asset.latest!.latitude, asset.latest!.longitude);
-      const html = markerElement(asset, asset.id === selected);
+      const html = markerElement(asset, isSelected);
       const icon = L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html });
       // Leaflet sets title as the marker's title attribute, so the Asset's name stays text.
       const title = `${asset.name} · ${statusLabels[asset.status]}`;
-      const marker = this.markers.get(asset.id);
-      if (marker) {
+      if (held) {
+        const { marker } = held;
         marker.setLatLng(position);
         // Replace the icon only when its face or title changed, so a moving marker keeps keyboard focus.
         const face = (marker.getIcon() as L.DivIcon).options.html as HTMLElement;
         if (marker.options.title !== title || face.outerHTML !== html.outerHTML) {
           marker.options.title = title;
           marker.setIcon(icon);
+          // Leaflet reuses the marker's element and sets the title only on a new one.
+          marker.getElement()!.title = title;
         }
+        held.asset = asset;
+        held.selected = isSelected;
       } else {
         const created = L.marker(position, { icon, title, keyboard: true }).on('click', () => this.select.emit(asset.id));
-        this.markers.set(asset.id, created.addTo(this.map));
+        this.markers.set(asset.id, { marker: created.addTo(this.map), asset, selected: isSelected });
       }
     }
 
     const ids = new Set(shown.map((a) => a.id));
-    for (const [id, marker] of this.markers) {
+    for (const [id, { marker }] of this.markers) {
       if (!ids.has(id)) {
         marker.remove();
         this.markers.delete(id);
@@ -98,7 +110,7 @@ export class FleetMap {
       return;
     }
 
-    const positions = [...this.markers.values()].map((m) => m.getLatLng());
+    const positions = [...this.markers.values()].map(({ marker }) => marker.getLatLng());
     this.map.fitBounds(L.latLngBounds(positions), { padding: [24, 24], maxZoom: 14 });
     this.fitted = true;
   }
