@@ -70,7 +70,7 @@ public sealed class FieldTrackDbContext(DbContextOptions<FieldTrackDbContext> op
     /// <see cref="BumpAlertRuleVersionAsync"/> first.
     /// </summary>
     public Task<List<Guid>> ResolveActiveAlertsOfRuleAsync(Guid ruleId, ResolveReason reason, DateTimeOffset at, CancellationToken cancellationToken) =>
-        ResolveActiveAlertsAsync([ruleId], [], reason, at, cancellationToken);
+        ResolveActiveAlertsAsync([ruleId], null, reason, at, cancellationToken);
 
     /// <summary>
     /// Resolves the Active Alerts of the Assets <paramref name="assetIds"/> as the platform, with
@@ -79,7 +79,7 @@ public sealed class FieldTrackDbContext(DbContextOptions<FieldTrackDbContext> op
     /// <see cref="BumpAlertRuleVersionAsync"/> first.
     /// </summary>
     public Task<List<Guid>> ResolveActiveAlertsOfAssetsAsync(Guid[] assetIds, ResolveReason reason, DateTimeOffset at, CancellationToken cancellationToken) =>
-        ResolveActiveAlertsAsync([], assetIds, reason, at, cancellationToken);
+        ResolveActiveAlertsAsync(null, assetIds, reason, at, cancellationToken);
 
     /// <summary>
     /// Ends the open Attachments matching <paramref name="which"/> at <paramref name="at"/>. Detach and both Archives end
@@ -97,13 +97,28 @@ public sealed class FieldTrackDbContext(DbContextOptions<FieldTrackDbContext> op
         return await ResolveActiveAlertsOfAssetsAsync(assetIds, ResolveReason.DeviceDetached, at, cancellationToken);
     }
 
+    /// <summary>
+    /// Ends what the Alert Rules of the Asset Group <paramref name="assetGroupId"/>, disabled ones too, hold for the Asset
+    /// <paramref name="assetId"/> as it leaves the group: resolves their Active Alerts for it as Rule changed at
+    /// <paramref name="at"/> and forgets their rule state for it (#229). Call <see cref="BumpAlertRuleVersionAsync"/>
+    /// first. Returns the resolved Alerts' ids for the live push once the caller commits.
+    /// </summary>
+    public async Task<List<Guid>> EndGroupRulesAsync(Guid assetId, Guid assetGroupId, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        Guid[] ruleIds = [.. await AlertRules.Where(rule => rule.AssetGroupId == assetGroupId).Select(rule => rule.Id).ToListAsync(cancellationToken)];
+        await AlertRuleStates.Where(state => state.AssetId == assetId && ruleIds.Contains(state.AlertRuleId)).ExecuteDeleteAsync(cancellationToken);
+        return await ResolveActiveAlertsAsync(ruleIds, [assetId], ResolveReason.RuleChanged, at, cancellationToken);
+    }
+
     // One UPDATE ... RETURNING, so the ids are exactly the Alerts it resolved; conditional like every resolve, and
-    // resolved_by stays null (a platform resolve).
+    // resolved_by stays null (a platform resolve). Null ruleIds means any rule and null assetIds any Asset; an empty array
+    // means none.
     private Task<List<Guid>> ResolveActiveAlertsAsync(
-        Guid[] ruleIds, Guid[] assetIds, ResolveReason reason, DateTimeOffset at, CancellationToken cancellationToken) =>
+        Guid[]? ruleIds, Guid[]? assetIds, ResolveReason reason, DateTimeOffset at, CancellationToken cancellationToken) =>
         Database.SqlQuery<Guid>($"""
             UPDATE alerts SET status = {nameof(AlertStatus.Resolved)}, resolved_at = {at}, resolve_reason = {reason.ToString()}
-            WHERE (alert_rule_id = ANY({ruleIds}) OR asset_id = ANY({assetIds})) AND status <> {nameof(AlertStatus.Resolved)}
+            WHERE ({ruleIds is null} OR alert_rule_id = ANY({ruleIds ?? []})) AND ({assetIds is null} OR asset_id = ANY({assetIds ?? []}))
+              AND status <> {nameof(AlertStatus.Resolved)}
             RETURNING id AS "Value"
             """).ToListAsync(cancellationToken);
 

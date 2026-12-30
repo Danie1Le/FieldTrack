@@ -109,7 +109,7 @@ What holds an Alert Rule quiet after a user Resolves its Alert while the conditi
 _Avoid_: Snooze, mute, suppression
 
 **Rule state**:
-What an Alert Rule remembers about one Asset between Readings: whether its condition holds and which Reading it evaluated last. It starts afresh when the rule's condition is edited or the Asset's Device is detached.
+What an Alert Rule remembers about one Asset between Readings: whether its condition holds and which Reading it evaluated last. It starts afresh when the rule's condition is edited, the Asset leaves the Asset Group the rule is for, or the Asset's Device is detached.
 _Avoid_: Rule status, alert state
 
 **Hysteresis**:
