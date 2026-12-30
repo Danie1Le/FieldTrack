@@ -224,6 +224,68 @@ describe('AssetDetail', () => {
       expect([field('from').value, field('to').value]).toEqual(shown);
     });
 
+    it('stay in use on Show without an edit, with the exact range and the offer of 24 hours', async () => {
+      await load();
+      vi.setSystemTime(Date.parse('2026-11-17T12:00:40Z'));
+      button('1 h').click();
+      history().flush([]);
+      await settled();
+
+      page.querySelector('form')!.dispatchEvent(new Event('submit'));
+      const request = history();
+      expect(asked(request)).toEqual(['2026-11-17T11:00:40.000Z', '2026-11-17T12:00:40.000Z']);
+      request.flush([]);
+      await settled();
+
+      expect(inUse()).toEqual(['1 h']);
+      expect(offer()).toBeDefined();
+    });
+
+    it('leave a date that still shows the same minute exact, and read an edited one to the minute', async () => {
+      await load();
+      vi.setSystemTime(Date.parse('2026-11-17T12:00:40Z'));
+      button('1 h').click();
+      history().flush(readings);
+      await settled();
+
+      const to = field('to').value;
+      edit('from', '2026-11-17T08:00');
+      edit('to', '2026-11-17T09:00');
+      edit('to', to);
+      const range = [new Date(2026, 10, 17, 8).toISOString(), '2026-11-17T12:00:40.000Z'];
+      // The second Show reads the same range as the first.
+      for (let press = 0; press < 2; press++) {
+        page.querySelector('form')!.dispatchEvent(new Event('submit'));
+        const request = history();
+        expect(asked(request)).toEqual(range);
+        request.flush(readings);
+        await settled();
+        expect(inUse()).toEqual([]);
+      }
+    });
+
+    it('keep their range on Show in the hour that repeats when daylight saving ends', async () => {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      vi.stubEnv('TZ', 'Europe/Berlin');
+      try {
+        await load();
+        vi.setSystemTime(Date.parse('2026-10-25T01:20:40Z'));
+        button('1 h').click();
+        history().flush(readings);
+        await settled();
+        // An hour apart, and the same local time.
+        expect([field('from').value, field('to').value]).toEqual(['2026-10-25T02:20', '2026-10-25T02:20']);
+
+        page.querySelector('form')!.dispatchEvent(new Event('submit'));
+
+        expect(asked(history())).toEqual(['2026-10-25T00:20:40.000Z', '2026-10-25T01:20:40.000Z']);
+      } finally {
+        // Removing TZ does not bring the machine's own zone back; naming it does.
+        vi.stubEnv('TZ', zone);
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('drop the slower answer of an earlier press', async () => {
       await load();
       button('24 h').click();

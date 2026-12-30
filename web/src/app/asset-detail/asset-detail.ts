@@ -43,6 +43,11 @@ function localInput(time: number): string {
   return local.toISOString().slice(0, 16);
 }
 
+/** The time a date field stands for: exactly the one `shown` while the field still shows it, else the typed minute. */
+function exact(typed: string, shown: number): number {
+  return typed === localInput(shown) ? shown : new Date(typed).getTime();
+}
+
 /** Why the API refused a request, for people, such as a range over 31 days (#26). */
 function refusal(error: unknown, fallback = 'The history could not be read. Try again.'): string {
   return error instanceof HttpErrorResponse && error.status === 404 ? 'No Asset has this id.' : problemsOf(error, fallback).join(' ');
@@ -135,18 +140,16 @@ export class AssetDetail {
     void this.loadHistory();
   }
 
-  /** Reads the history of the range typed into the form. */
+  /** Reads the history of the range in the form. */
   protected show(from: string, to: string): void {
-    this.lastMinutes.set(null);
-    this.from.set(new Date(from).getTime());
-    this.to.set(new Date(to).getTime());
+    this.from.set(exact(from, this.from()));
+    this.to.set(exact(to, this.to()));
     void this.loadHistory();
   }
 
   /**
-   * Exports the range in the form as CSV (#42), exact where a date is still the one shown and to the minute where it was
-   * typed. The API issues a single-use URL, and the browser downloads it with its own download UI, so a month of Readings
-   * streams to disk instead of into the page.
+   * Exports the range in the form as CSV (#42). The API issues a single-use URL, and the browser downloads it with its
+   * own download UI, so a month of Readings streams to disk instead of into the page.
    */
   protected async export(from: string, to: string): Promise<void> {
     if (this.exporting()) return;
@@ -158,8 +161,10 @@ export class AssetDetail {
 
     this.problem.set(null);
     this.exporting.set(true);
-    const exact = (typed: string, shown: number) => new Date(typed === localInput(shown) ? shown : typed).toISOString();
-    const range = { from: exact(from, this.from()), to: exact(to, this.to()) };
+    const range = {
+      from: new Date(exact(from, this.from())).toISOString(),
+      to: new Date(exact(to, this.to())).toISOString(),
+    };
     try {
       const { url } = await firstValueFrom(
         this.http.post<{ url: string }>(`/api/assets/${encodeURIComponent(this.id())}/exports`, range),
