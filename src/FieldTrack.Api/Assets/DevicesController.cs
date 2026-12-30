@@ -55,8 +55,8 @@ public sealed class DevicesController(FieldTrackDbContext db, IReadingHistory re
     /// <summary>
     /// Deletes a Device with no Readings outright, with its Attachments, so mistakes are easy to clean
     /// up. A Device with Readings is Archived instead and its open Attachment ended, which keeps its
-    /// history, hides it from lists and makes ingest reject its telemetry; its Asset's Active Alerts resolve as Device
-    /// detached.
+    /// history, hides it from lists and makes ingest reject its telemetry. Either way its Asset's Active Alerts resolve as
+    /// Device detached: an Offline Alert needs no Reading.
     /// </summary>
     /// <response code="404">No Device has this id.</response>
     [HttpDelete("{id:guid}")]
@@ -78,12 +78,18 @@ public sealed class DevicesController(FieldTrackDbContext db, IReadingHistory re
             .Where(attachment => attachment.DeviceId == id && attachment.DetachedAt == null)
             .Select(attachment => attachment.AssetId)
             .ToListAsync(cancellationToken);
+        // Before the bump, which holds up every ingest batch: this check can be slow (ADR 0005).
+        var hasReadings = await readingHistory.DeviceHasReadingsAsync(id, cancellationToken);
         List<Guid> resolved = [];
-        if (await readingHistory.DeviceHasReadingsAsync(id, cancellationToken))
+        if (assetIds.Count > 0)
         {
-            device.Archived = true;
             await db.BumpAlertRuleVersionAsync(cancellationToken);
             resolved = await db.EndOpenAttachmentsAsync(attachment => attachment.DeviceId == id, time.GetUtcNow(), cancellationToken);
+        }
+
+        if (hasReadings)
+        {
+            device.Archived = true;
         }
         else
         {

@@ -126,7 +126,7 @@ describe('DevicesPage', () => {
     api.expectNone({ method: 'DELETE' });
     const question = view.text(view.root.querySelector('[role="group"]'));
     expect(question).toContain('Archived instead');
-    expect(question).toContain("its Asset's Active Alerts resolve as Device detached");
+    expect(question).toContain("Either way its Asset's Active Alerts resolve as Device detached");
 
     view.button('Yes, delete').click();
     api.expectOne({ method: 'DELETE', url: '/api/devices/trk9' }).flush(null, { status: 204, statusText: 'No Content' });
