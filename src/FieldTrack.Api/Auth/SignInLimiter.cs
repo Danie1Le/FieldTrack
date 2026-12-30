@@ -1,6 +1,4 @@
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.Extensions.Options;
 
@@ -26,9 +24,7 @@ public sealed class SignInLimiter(IOptions<AuthOptions> options) : IDisposable
     /// <param name="normalizedEmail">The email as Identity looks it up, without surrounding spaces.</param>
     public bool TryAcquire(IPAddress? address, string normalizedEmail)
     {
-        // Hashed because the email is whatever the client sent: a huge one must not stay in memory for a minute.
-        var email = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedEmail)));
-        using var lease = _attempts.AttemptAcquire((address, email));
+        using var lease = _attempts.AttemptAcquire((address, normalizedEmail));
         return lease.IsAcquired;
     }
 

@@ -155,6 +155,19 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
     }
 
     [Fact]
+    public async Task An_email_longer_than_any_account_can_have_is_a_bad_request_that_counts_towards_the_ceiling()
+    {
+        await using var api = WithLimits(perEmail: 10, perAddress: 2);
+        using var client = api.CreateClient();
+        var longest = "nobody@fieldtrack.test".PadLeft(256, 'a');
+
+        (await SignInStatusAsync(client, longest, "Wrong-pass-1")).ShouldBe(HttpStatusCode.Unauthorized);
+        (await SignInStatusAsync(client, "a" + longest, "Wrong-pass-1")).ShouldBe(HttpStatusCode.BadRequest);
+
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
     public async Task The_ceiling_is_300_requests_a_minute_by_default()
     {
         await using var api = WithDefaultLimits();

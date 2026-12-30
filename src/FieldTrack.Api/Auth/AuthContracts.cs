@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using FieldTrack.Infrastructure.Identity;
 
 // MVC logs action arguments at Trace through ToString, so these contracts leave their secrets out
 // of it (#23: no passwords or tokens in logs).
@@ -8,7 +9,7 @@ namespace FieldTrack.Api.Auth;
 /// <summary>A sign-in with email and password.</summary>
 /// <param name="Email">The user's email address.</param>
 /// <param name="Password">The user's password.</param>
-public sealed record SignInRequest([Required] string Email, [Required] string Password)
+public sealed record SignInRequest([Required, MaxLength(FieldTrackUser.MaxEmailLength)] string Email, [Required] string Password)
 {
     /// <inheritdoc />
     public override string ToString() => $"{nameof(SignInRequest)} {{ {nameof(Email)} = {Email} }}";
@@ -26,7 +27,10 @@ public sealed record RefreshRequest([Required] string RefreshToken)
 /// <param name="Email">The user's email address.</param>
 /// <param name="CurrentPassword">The password the user has now, temporary or not.</param>
 /// <param name="NewPassword">The password to replace it with.</param>
-public sealed record ChangePasswordRequest([Required] string Email, [Required] string CurrentPassword, [Required] string NewPassword)
+public sealed record ChangePasswordRequest(
+    [Required, MaxLength(FieldTrackUser.MaxEmailLength)] string Email,
+    [Required] string CurrentPassword,
+    [Required] string NewPassword)
 {
     /// <inheritdoc />
     public override string ToString() => $"{nameof(ChangePasswordRequest)} {{ {nameof(Email)} = {Email} }}";
