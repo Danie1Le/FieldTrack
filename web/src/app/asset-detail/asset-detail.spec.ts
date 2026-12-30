@@ -208,12 +208,19 @@ describe('AssetDetail', () => {
       await fixture.whenStable();
     }
 
-    it('reads out the Device time it is at', async () => {
+    it('reads out the Device time shown next to it, that of the Reading on the map', async () => {
       await load(sparse);
-      expect(slider().getAttribute('aria-valuetext')).toBe('17 Nov 09:00:03');
+      const readOut = async (value: string) => {
+        await slideTo(value);
+        const text = slider().getAttribute('aria-valuetext');
+        expect(page.querySelector('.now')!.textContent!.trim().startsWith(`${text} `)).toBe(true);
+        return text;
+      };
 
-      await slideTo(String(+slider().max - 1000));
-      expect(slider().getAttribute('aria-valuetext')).toBe('17 Nov 09:00:02');
+      expect(await readOut(slider().max)).toBe('17 Nov 09:00:03');
+      // 09:00:02.100, between two Readings.
+      expect(await readOut(String(+slider().max - 1000))).toBe('17 Nov 09:00:01');
+      expect(await readOut(slider().min)).toBe('17 Nov 09:00:00');
     });
 
     it('reaches the first and the last Reading, though they are no whole number of seconds apart', async () => {
@@ -223,6 +230,8 @@ describe('AssetDetail', () => {
 
       await slideTo(slider().min);
       expect(map().position()).toBe(0);
+      // Not before the first Reading, where the slider itself starts.
+      expect(charts()[0].cursor()).toBe(Date.parse(sparse[0].deviceTime));
       await slideTo(slider().max);
       expect(map().position()).toBe(2);
       expect(charts()[0].cursor()).toBe(Date.parse(sparse[2].deviceTime));

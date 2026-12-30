@@ -241,6 +241,25 @@ describe('AlertFeed', () => {
     await fixture.whenStable();
   });
 
+  it("keeps another Alert's open form, with its text, when an earlier Resolve finishes", async () => {
+    let finish!: () => void;
+    fleet.resolve.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    await show([alert('a', '2026-11-17T10:10:00Z'), alert('b', '2026-11-17T10:00:00Z')]);
+    await click(button(items()[0], 'Resolve'));
+    await click(button(items()[0], 'Confirm'));
+    await click(button(items()[1], 'Resolve'));
+    const note = items()[1].querySelector('textarea')!;
+    note.value = 'Crew on the way';
+    note.dispatchEvent(new Event('input'));
+
+    finish();
+    await show([resolved('a', {}), alert('b', '2026-11-17T10:00:00Z')]);
+
+    expect(items().map((i) => i.dataset['alert'])).toEqual(['b']);
+    expect(items()[0].querySelector('textarea')).toBe(note);
+    expect(note.value).toBe('Crew on the way');
+  });
+
   describe('keyboard focus', () => {
     const [first, second, third] = [
       alert('first', '2026-11-17T10:20:00Z'),
@@ -256,6 +275,12 @@ describe('AlertFeed', () => {
       await click(button(row(id), label));
     }
 
+    /** Presses Escape in the control that has focus; key code 229 is an input method (IME) using the key. */
+    async function escape(keyCode = 27) {
+      focused()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, keyCode }));
+      await fixture.whenStable();
+    }
+
     /** What LiveFleet does with an action's answer: the changed Alert replaces its older copy. */
     const answer = (changed: Alert) => async () => fleet.alerts.update((held) => held.map((a) => (a.id === changed.id ? changed : a)));
 
@@ -269,18 +294,37 @@ describe('AlertFeed', () => {
       expect(focused()).toBe(button(row('second'), 'Resolve'));
 
       await press('second', 'Resolve');
-      focused()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await fixture.whenStable();
+      await escape();
       expect(row('second').querySelector('form')).toBeNull();
       expect(focused()).toBe(button(row('second'), 'Resolve'));
     });
 
-    it('is left alone when Resolve is clicked with the mouse', async () => {
-      button(row('second'), 'Resolve')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    it('leaves the form alone on Escape while the note has text or an input method uses the key', async () => {
+      await press('second', 'Resolve');
+      const note = row('second').querySelector('textarea')!;
+      await escape(229);
+      expect(focused()).toBe(note);
+
+      note.value = 'Crew on the way';
+      note.dispatchEvent(new Event('input'));
+      await escape();
+      expect(focused()).toBe(note);
+      expect(note.value).toBe('Crew on the way');
+
+      await press('second', 'Cancel');
+      expect(row('second').querySelector('form')).toBeNull();
+    });
+
+    // Safari gives a clicked button no focus; other browsers do.
+    it.each([true, false])('goes to the note when Resolve is clicked or tapped (the click focuses the button: %s)', async (focuses) => {
+      const resolve = button(row('second'), 'Resolve')!;
+      if (focuses) {
+        resolve.focus();
+      }
+      resolve.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       await fixture.whenStable();
 
-      expect(row('second').querySelector('form')).not.toBeNull();
-      expect(focused()).toBe(document.body);
+      expect(focused()).toBe(row('second').querySelector('textarea'));
     });
 
     it('goes to the next Alert once one is Resolved, and to the one before from the last', async () => {
@@ -327,6 +371,20 @@ describe('AlertFeed', () => {
 
       expect(focused()).toBe(note);
       expect(note.value).toBe('Crew on');
+    });
+
+    it('scrolls the list only when it goes on to another control, not when a push moves the one that has it', async () => {
+      button(row('second'), 'Resolve')!.focus();
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      const moved = button(row('second'), 'Resolve')!;
+      await show([second, third, alert('new', '2026-11-17T10:30:00Z'), alert('late', '2026-11-17T10:05:00Z')]);
+      expect(focused()).toBe(moved);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+
+      fleet.acknowledge.mockImplementation(answer({ ...second, status: 'Acknowledged', acknowledgedBy: 'Sam' }));
+      await press('second', 'Acknowledge');
+      expect(focused()).toBe(button(row('second'), 'Resolve'));
+      expect(focus.mock.lastCall).toEqual([{ preventScroll: false }]);
     });
 
     it('goes to the next Alert when a push Resolves the one whose form is open', async () => {

@@ -8,10 +8,10 @@ export function placesNear(control: Element): (Element | null | undefined)[] {
 }
 
 /**
- * Gives keyboard focus to the first of `places` still on the page, once the control that had it is gone. Focus that is
- * anywhere else stays there: the user moved it.
+ * Gives keyboard focus to the first of `places` still on the page, once `had`, the control that had it, is gone or has
+ * lost it by moving. Focus that is anywhere else stays there: the user moved it.
  */
-export function focusFirst(places: readonly (Element | null | undefined)[]): void {
+export function focusFirst(places: readonly (Element | null | undefined)[], had?: Element): void {
   const place = places.find((p) => p?.isConnected) as HTMLElement | undefined;
   if (!place || document.activeElement !== document.body) {
     return;
@@ -22,5 +22,6 @@ export function focusFirst(places: readonly (Element | null | undefined)[]): voi
     // A row or a section takes focus from code only, so Tab goes on from there.
     place.tabIndex = -1;
   }
-  place.focus({ preventScroll: !control });
+  // Scrolls only to another control: the user may have scrolled away from the one that had focus.
+  place.focus({ preventScroll: !control || place === had });
 }

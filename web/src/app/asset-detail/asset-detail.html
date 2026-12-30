@@ -35,7 +35,7 @@
           [min]="sliderStart()"
           [max]="end()"
           [value]="time()"
-          [attr.aria-valuetext]="time() | date: timeFormat"
+          [attr.aria-valuetext]="current()?.deviceTime | date: timeFormat"
           (input)="scrub(+slider.value)"
         />
         <select aria-label="Replay speed" (change)="speed.set(+$any($event.target).value)">

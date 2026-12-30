@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { usedByInputMethod } from '../input-method';
 import { focusFirst, placesNear } from '../keep-focus';
 import { Alert, cutOffNote, reasonLabels, timeFormat } from './live';
 import { LiveFleet } from './live-fleet';
@@ -72,7 +73,7 @@ export class AlertFeed {
       redrawn();
       if (held) {
         const { control, places } = held;
-        focusFirst([control, places[0]?.querySelector('textarea, .acts button:last-child'), ...places]);
+        focusFirst([control, places[0]?.querySelector('textarea, .acts button:last-child'), ...places], control);
       }
     });
   }
@@ -90,12 +91,7 @@ export class AlertFeed {
     await this.act(alert, () => this.fleet.acknowledge(alert.id), 'It is no longer Open.');
   }
 
-  protected openResolve(alert: Alert, click: MouseEvent): void {
-    if (click.detail > 0) {
-      // From a mouse or a finger, not a key: the note is then left alone. A text field always shows its focus ring, and
-      // a phone would open its keyboard over the feed.
-      (click.currentTarget as HTMLElement).blur();
-    }
+  protected openResolve(alert: Alert): void {
     this.resolving.set(alert.id);
     this.note.set('');
     this.setFailure(alert.id, null);
@@ -106,9 +102,17 @@ export class AlertFeed {
     this.setFailure(alert.id, null);
   }
 
+  /** Escape closes the form only while the note is empty, so one key never throws away what was typed. */
+  protected escapeResolve(alert: Alert, key: Event): void {
+    if (!this.note() && !usedByInputMethod(key)) {
+      this.cancelResolve(alert);
+    }
+  }
+
   protected async confirmResolve(alert: Alert): Promise<void> {
     if (await this.act(alert, () => this.fleet.resolve(alert.id, this.note()), 'It is already Resolved.')) {
-      this.resolving.set(null);
+      // The form of another Alert may have been opened meanwhile.
+      this.resolving.update((id) => (id === alert.id ? null : id));
     }
   }
 

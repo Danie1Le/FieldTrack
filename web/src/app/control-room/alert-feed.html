@@ -54,11 +54,7 @@
 
         @if (alert.status !== 'Resolved') {
           @if (resolving() === alert.id) {
-            <!-- Key code 229: an input method (IME) is using the key, here to drop what it was composing. -->
-            <form
-              (submit)="$event.preventDefault(); confirmResolve(alert)"
-              (keydown.escape)="$any($event).keyCode === 229 || cancelResolve(alert)"
-            >
+            <form (submit)="$event.preventDefault(); confirmResolve(alert)" (keydown.escape)="escapeResolve(alert, $event)">
               @if (alert.latched) {
                 <p class="warn" role="note">Still breaching: no new Alert until it clears.</p>
               }
@@ -74,7 +70,8 @@
               @if (alert.status === 'Open') {
                 <button type="button" class="btn" [attr.aria-disabled]="busy().has(alert.id) || null" (click)="acknowledge(alert)">Acknowledge</button>
               }
-              <button type="button" class="btn" (click)="openResolve(alert, $event)">Resolve</button>
+              <!-- The note takes focus over from this button, which Safari does not focus on a click. -->
+              <button #resolve type="button" class="btn" (click)="resolve.focus(); openResolve(alert)">Resolve</button>
             </div>
           }
           @if (failures().get(alert.id); as failure) {

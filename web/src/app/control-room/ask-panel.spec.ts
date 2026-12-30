@@ -302,6 +302,15 @@ describe('AskPanel', () => {
       expect(await answer({ answer: '2', toolCalls: [] })).toEqual({ messages: [{ role: 'User', content: '稼働中' }] });
     });
 
+    it('stays open on the Escape that drops what an input method (IME) was composing', async () => {
+      const field = page().querySelector('#ask-question')!;
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true, keyCode: 229 }));
+      await settle();
+
+      expect(page().querySelector('#ask-question')).toBe(field);
+      expect(document.activeElement).toBe(field);
+    });
+
     it('is a region, not a complementary landmark nested in the header banner', () => {
       expect(page().querySelector('aside')).toBeNull();
       expect(page().querySelector('#ask-panel')!.tagName).toBe('SECTION');

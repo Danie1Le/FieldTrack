@@ -159,7 +159,8 @@ export class AssetDetail {
   }
 
   protected scrub(time: number): void {
-    this.time.set(time);
+    // The slider starts up to a second before the first Reading.
+    this.time.set(Math.max(this.start(), time));
   }
 
   private pause(): void {
