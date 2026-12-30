@@ -67,6 +67,8 @@ export class SignIn {
         case 'changed':
           this.password = '';
           await this.openReturnUrl();
+          // Still shown only when the page did not load; the temporary password is gone by now.
+          this.step.set('signIn');
           break;
         case 'refused':
           // Locked meanwhile, or the temporary password was changed elsewhere: only a new sign-in can continue.
@@ -87,25 +89,29 @@ export class SignIn {
   /**
    * Opens the return address if it is a path inside the app other than sign-in, else the Control room. The guards
    * write it as the router does, so only text the router would write itself is followed: that always starts with one
-   * slash and a path, and never holds a host, a scheme, a raw backslash or a control character.
+   * slash and a path, and never holds a host, a scheme, a raw backslash or a control character. A raw parenthesis in
+   * the path names a router outlet, which this app has none of; the router writes any other one there as `%28`.
    */
   private async openReturnUrl(): Promise<void> {
     const url = this.returnUrl();
     const inApp =
       typeof url === 'string' &&
       this.router.serializeUrl(this.router.parseUrl(url)) === url &&
-      !url.startsWith('/sign-in');
-    // Navigation throws on a path that names an outlet the app does not have.
-    await this.router.navigateByUrl(inApp ? url : '/').catch(() => this.router.navigateByUrl('/'));
+      !url.startsWith('/sign-in') &&
+      !/^[^?#]*\(/.test(url);
+    await this.attempt(
+      () => this.router.navigateByUrl(inApp ? url : '/'),
+      'Sign-in worked, but the page did not load. Reload this page, then sign in again.',
+    );
   }
 
-  private async attempt(action: () => Promise<void>): Promise<void> {
+  private async attempt(action: () => Promise<unknown>, failed = 'Something went wrong. Try again.'): Promise<void> {
     this.errors.set([]);
     this.busy.set(true);
     try {
       await action();
     } catch {
-      this.errors.set(['Something went wrong. Try again.']);
+      this.errors.set([failed]);
     } finally {
       this.busy.set(false);
     }

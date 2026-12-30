@@ -28,6 +28,7 @@ describe('Return after sign-in', () => {
             { path: 'assets/:id', component: Page, canActivate: [signedInGuard] },
             { path: 'users', component: Page, canActivate: [adminGuard] },
             { path: 'manage', loadChildren: () => [{ path: 'devices', component: Page }], canMatch: [adminGuard] },
+            { path: 'broken', loadComponent: () => Promise.reject(new Error('no chunk')), canActivate: [signedInGuard] },
             { path: '**', redirectTo: '' },
           ],
           withComponentInputBinding(),
@@ -82,10 +83,14 @@ describe('Return after sign-in', () => {
     expect(await signIn()).toBe('/');
   });
 
-  it('keeps the query string and fragment of the link', async () => {
-    await harness.navigateByUrl('/assets/7?note=a%26b%20c%2Bd#replay%20it');
+  it.each([
+    ['the query string and fragment', '/assets/7?note=a%26b%20c%2Bd#replay%20it'],
+    ['parentheses in the query string and fragment', '/assets/7?note=(a)#(b)'],
+    ['encoded parentheses in the path', '/assets/%287%29'],
+  ])('keeps %s of the link', async (_, link) => {
+    await harness.navigateByUrl(link);
 
-    expect(await signIn()).toBe('/assets/7?note=a%26b%20c%2Bd#replay%20it');
+    expect(await signIn()).toBe(link);
   });
 
   it('opens the link after a temporary password was replaced, also when the first try is refused', async () => {
@@ -103,6 +108,29 @@ describe('Return after sign-in', () => {
     (await replacePassword()).flush(tokens('Operator'));
 
     expect(await landed()).toBe('/assets/7?a=1#b');
+  });
+
+  const alertText = () => harness.routeNativeElement!.querySelector('[role=alert]')?.textContent;
+
+  it('says so when the page of the link does not load, and keeps the link', async () => {
+    await harness.navigateByUrl('/broken');
+    submit({ email: 'ops@example.com', password: 'pw' });
+    api.expectOne('/api/auth/sign-in').flush(tokens('Operator'));
+
+    await vi.waitFor(() => expect(alertText()).toContain('Sign-in worked, but the page did not load.'));
+    expect(router.url).toBe('/sign-in?returnUrl=%2Fbroken');
+  });
+
+  it('asks for a new sign-in, not another password, when the page does not load after a password change', async () => {
+    await harness.navigateByUrl('/broken');
+    submit({ email: 'ops@example.com', password: 'Temporary1!' });
+    api.expectOne('/api/auth/sign-in').flush(null, { status: 403, statusText: 'Forbidden' });
+    await vi.waitFor(() => expect(harness.routeNativeElement!.querySelector('#new-password')).not.toBeNull());
+    submit({ 'new-password': 'Chosen-Password-1', confirmation: 'Chosen-Password-1' });
+    api.expectOne('/api/auth/change-password').flush(tokens('Operator'));
+
+    await vi.waitFor(() => expect(alertText()).toContain('Sign-in worked, but the page did not load.'));
+    await vi.waitFor(() => expect(harness.routeNativeElement!.querySelector('#email')).not.toBeNull());
   });
 
   it.each(['/users', '/manage/devices?a=1#b'])('opens the Admin page %s for an Admin, and the Control room for an Operator', async (link) => {
@@ -132,7 +160,15 @@ describe('Return after sign-in', () => {
     expect(await signIn()).toBe(link);
   });
 
-  /** What follows `returnUrl=` in the address bar. */
+  /** Signs in with this text after `returnUrl=` in the address bar; answers what the sign-in page told the router to open. */
+  async function openedFor(value: string) {
+    await harness.navigateByUrl(`/sign-in?returnUrl=${value}`);
+    const navigate = vi.spyOn(router, 'navigateByUrl');
+    expect(await signIn('Admin')).toBe('/');
+    return navigate.mock.calls.map(([url]) => url);
+  }
+
+  // Asserts what the router was given: the `**` route alone would lead most of these to the Control room too.
   it.each([
     ['nothing', ''],
     ['another host', '//evil.example/assets/7'],
@@ -142,13 +178,11 @@ describe('Return after sign-in', () => {
     ['two backslashes', '\\\\evil.example/assets/7'],
     ['another host, encoded', '%2F%2Fevil.example%2Fassets%2F7'],
     ['another host, encoded twice', '%252F%252Fevil.example%252Fassets%252F7'],
-    ['another host, encoded inside a path', '/%252F%252Fevil.example/assets/7'],
     ['a script', 'javascript:alert(1)'],
     ['a script after a slash', '/javascript:alert(1)'],
     ['data', 'data:text/html,hi'],
     ['a full URL to another site', 'https://evil.example/assets/7'],
     ['a full URL to this site', `${location.origin}/assets/7`],
-    ['user info before another host', '/@evil.example'],
     ['no leading slash', 'assets/7'],
     ['a leading space', '%20/assets/7'],
     ['a leading tab', '%09/assets/7'],
@@ -157,19 +191,24 @@ describe('Return after sign-in', () => {
     ['a null character', '/assets/7%00'],
     ['a broken escape', '/assets/%25E0%25A4'],
     ['the parameter twice', '/assets/7&returnUrl=/assets/8'],
-    ['a page that does not exist', '/nowhere'],
-    ['a page that does not exist in a lazy area', '/manage/nowhere'],
     ['an outlet that does not exist', '/assets/7(evil:x)'],
-    ['a very long path that does not exist', `/${'x'.repeat(100_000)}`],
     ['sign-in', '/sign-in'],
     ['sign-in with its own return address', '/sign-in%3FreturnUrl%3D%252Fsign-in'],
     ['sign-in with a parameter', '/sign-in;a=1'],
     ['sign-in, encoded', '/sign%252Din'],
     ['sign-in with a trailing slash', '/sign-in/'],
     ['sign-in in parentheses', '/(sign-in)'],
-  ])('opens the Control room when the return address is %s', async (_, value) => {
-    await harness.navigateByUrl(`/sign-in?returnUrl=${value}`);
+  ])('turns down a return address that is %s', async (_, value) => {
+    expect(await openedFor(value)).toEqual(['/']);
+  });
 
-    expect(await signIn('Admin')).toBe('/');
+  it.each([
+    ['a page that does not exist', '/nowhere'],
+    ['a page that does not exist in a lazy area', '/manage/nowhere'],
+    ['a very long path that does not exist', `/${'x'.repeat(100_000)}`],
+    ['a path that looks like user info before another host', '/@evil.example'],
+    ['a path that holds another host, encoded', '/%2F%2Fevil.example/assets/7'],
+  ])('follows %s, which the unknown-page route sends to the Control room', async (_, path) => {
+    expect(await openedFor(encodeURIComponent(path))).toEqual([path]);
   });
 });
