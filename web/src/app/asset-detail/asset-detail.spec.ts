@@ -194,6 +194,57 @@ describe('AssetDetail', () => {
     expect(page.textContent).toContain('108.0 °C');
   });
 
+  describe('the slider', () => {
+    /** Local times to the millisecond, so what is read out does not depend on the machine's time zone. */
+    const sparse = [
+      reading(new Date(2026, 10, 17, 9, 0, 0, 250).toISOString(), 90),
+      reading(new Date(2026, 10, 17, 9, 0, 1, 900).toISOString(), 95),
+      reading(new Date(2026, 10, 17, 9, 0, 3, 100).toISOString(), 108),
+    ];
+
+    async function slideTo(value: string) {
+      slider().value = value;
+      slider().dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    }
+
+    it('reads out the Device time shown next to it, that of the Reading on the map', async () => {
+      await load(sparse);
+      const readOut = async (value: string) => {
+        await slideTo(value);
+        const text = slider().getAttribute('aria-valuetext');
+        expect(page.querySelector('.now')!.textContent!.trim().startsWith(`${text} `)).toBe(true);
+        return text;
+      };
+
+      expect(await readOut(slider().max)).toBe('17 Nov 09:00:03');
+      // 09:00:02.100, between two Readings.
+      expect(await readOut(String(+slider().max - 1000))).toBe('17 Nov 09:00:01');
+      expect(await readOut(slider().min)).toBe('17 Nov 09:00:00');
+    });
+
+    it('reaches the first and the last Reading, though they are no whole number of seconds apart', async () => {
+      await load(sparse);
+      // A browser stops the slider at the last whole step from its minimum; jsdom does not.
+      expect((+slider().max - +slider().min) % +slider().step).toBe(0);
+
+      await slideTo(slider().min);
+      expect(map().position()).toBe(0);
+      // Not before the first Reading, where the slider itself starts.
+      expect(charts()[0].cursor()).toBe(Date.parse(sparse[0].deviceTime));
+      await slideTo(slider().max);
+      expect(map().position()).toBe(2);
+      expect(charts()[0].cursor()).toBe(Date.parse(sparse[2].deviceTime));
+    });
+
+    it('stays on the only Reading of a range', async () => {
+      await load([sparse[1]]);
+
+      expect([slider().min, slider().max]).toEqual([slider().value, slider().value]);
+      expect(map().position()).toBe(0);
+    });
+  });
+
   it('stops at the end of the range', async () => {
     await load();
     button('Play').click();

@@ -160,7 +160,7 @@ describe('AskPanel', () => {
       await ask('Which Assets are offline?');
 
       expect(working()).toBe('Working on it…');
-      expect(page().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+      expect(page().querySelector('button[type="submit"]')!.getAttribute('aria-disabled')).toBe('true');
 
       const sent = await answer({ answer: 'T-102 is offline.', toolCalls: [] });
 
@@ -255,6 +255,60 @@ describe('AskPanel', () => {
       await ask('Which Assets are offline, please?');
       const sent = await answer({ answer: 'T-102 is offline.', toolCalls: [] });
       expect(sent).toEqual({ messages: [{ role: 'User', content: 'Which Assets are offline, please?' }] });
+    });
+
+    it('keeps keyboard focus on Send, which sends neither an empty question nor a second one while the agent works', async () => {
+      const send = page().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const field = page().querySelector<HTMLTextAreaElement>('#ask-question')!;
+      const press = async (question: string) => {
+        field.value = question;
+        field.dispatchEvent(new Event('input'));
+        await settle();
+        send.focus();
+        send.click();
+        await settle();
+      };
+      await press('  ');
+      expect(send.getAttribute('aria-disabled')).toBe('true');
+      api.expectNone('/api/ask');
+
+      await press('Which Assets are offline?');
+      expect(document.activeElement).toBe(send);
+      await press('Since when?');
+
+      // One request only: expectOne fails on two.
+      expect(await answer({ answer: 'T-102 is offline.', toolCalls: [] })).toEqual({ messages: [{ role: 'User', content: 'Which Assets are offline?' }] });
+      expect(document.activeElement).toBe(send);
+      expect(send.getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('sends on Enter, but not on the Enter that picks characters in an input method (IME)', async () => {
+      const field = page().querySelector<HTMLTextAreaElement>('#ask-question')!;
+      const enter = async (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+        field.dispatchEvent(event);
+        await settle();
+        return event.defaultPrevented;
+      };
+      field.value = '稼働中';
+      field.dispatchEvent(new Event('input'));
+
+      expect(await enter({ isComposing: true, keyCode: 229 })).toBe(false);
+      // Safari ends the composition before this keydown, so only the key code tells.
+      expect(await enter({ isComposing: false, keyCode: 229 })).toBe(false);
+      api.expectNone('/api/ask');
+
+      expect(await enter({ keyCode: 13 })).toBe(true);
+      expect(await answer({ answer: '2', toolCalls: [] })).toEqual({ messages: [{ role: 'User', content: '稼働中' }] });
+    });
+
+    it('stays open on the Escape that drops what an input method (IME) was composing', async () => {
+      const field = page().querySelector('#ask-question')!;
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true, keyCode: 229 }));
+      await settle();
+
+      expect(page().querySelector('#ask-question')).toBe(field);
+      expect(document.activeElement).toBe(field);
     });
 
     it('is a region, not a complementary landmark nested in the header banner', () => {

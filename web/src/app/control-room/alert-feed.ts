@@ -1,7 +1,9 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { usedByInputMethod } from '../input-method';
+import { focusFirst, placesNear } from '../keep-focus';
 import { Alert, cutOffNote, reasonLabels, timeFormat } from './live';
 import { LiveFleet } from './live-fleet';
 
@@ -55,6 +57,31 @@ export class AlertFeed {
   private readonly assetNames = computed(() => new Map(this.fleet.assets().map((a) => [a.id, a.name])));
   private readonly ruleNames = computed(() => new Map(this.fleet.rules().map((r) => [r.id, r.name])));
 
+  constructor() {
+    const host: HTMLElement = inject(ElementRef).nativeElement;
+    let held: { control: HTMLElement; places: ReturnType<typeof placesNear>; scroll: boolean } | null = null;
+    let form: string | null = null;
+    const redrawn = () => [this.fleet.alerts(), this.resolving()];
+    // Runs before the list is redrawn: what has keyboard focus now.
+    effect(() => {
+      redrawn();
+      const control = document.activeElement as HTMLElement;
+      // Only the user opens or closes the Resolve form; the rest can be a push, which must not scroll the list.
+      const scroll = this.resolving() !== form;
+      form = this.resolving();
+      held = host.contains(control) ? { control, places: placesNear(control), scroll } : null;
+    });
+    // An action or a push can move that control, which drops its focus, or take it off the page: then focus goes on to
+    // the Alert's note or its Resolve button, or with the Alert gone from the list to the next one.
+    afterRenderEffect(() => {
+      redrawn();
+      if (held) {
+        const { control, places, scroll } = held;
+        focusFirst([control, places[0]?.querySelector('textarea, .acts button:last-child'), ...places], control, scroll);
+      }
+    });
+  }
+
   /** Archived Assets are not in the live list, so their Alerts fall back to a generic name. */
   protected assetName(alert: Alert): string {
     return this.assetNames().get(alert.assetId) ?? 'Archived Asset';
@@ -79,14 +106,27 @@ export class AlertFeed {
     this.setFailure(alert.id, null);
   }
 
+  /** Escape closes the form only while the note is empty, so one key never throws away what was typed. */
+  protected escapeResolve(alert: Alert, key: Event): void {
+    if (!this.note() && !usedByInputMethod(key)) {
+      this.cancelResolve(alert);
+    }
+  }
+
   protected async confirmResolve(alert: Alert): Promise<void> {
     if (await this.act(alert, () => this.fleet.resolve(alert.id, this.note()), 'It is already Resolved.')) {
-      this.resolving.set(null);
+      // The form of another Alert may have been opened meanwhile.
+      this.resolving.update((id) => (id === alert.id ? null : id));
     }
   }
 
   /** Runs an Alert action; on failure shows why under the Alert and answers false. */
   private async act(alert: Alert, action: () => Promise<void>, conflict: string): Promise<boolean> {
+    // The buttons are only aria-disabled meanwhile: a disabled one would lose keyboard focus.
+    if (this.busy().has(alert.id)) {
+      return false;
+    }
+
     this.busy.update((ids) => new Set(ids).add(alert.id));
     this.setFailure(alert.id, null);
     try {

@@ -141,6 +141,18 @@ describe('GeofencesPage', () => {
     expect(shown.querySelector('b')).toBeNull();
   });
 
+  it('moves keyboard focus to the list once a Geofence is deleted and its form closes', async () => {
+    select('depot');
+    await settle();
+    button('Delete').click();
+    await settle();
+    button('Yes, delete').click();
+    api.expectOne({ method: 'DELETE', url: '/api/geofences/depot' }).flush(null, { status: 204, statusText: 'No Content' });
+    await serve([]);
+
+    expect(document.activeElement).toBe(page().querySelector('section[aria-label="Geofences"]'));
+  });
+
   it('says a Geofence another Admin deleted is gone, and shows the list as it is now', async () => {
     select('quarry');
     await settle();

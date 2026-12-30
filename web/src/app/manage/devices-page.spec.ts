@@ -164,4 +164,88 @@ describe('DevicesPage', () => {
     expect(() => view.button('Detach', 'TRK-007')).toThrow();
     expect(view.button('Attach', 'TRK-007')).toBeTruthy();
   });
+
+  describe('keyboard focus around a confirm step', () => {
+    const row = (serialNumber: string) => view.button('History', serialNumber).closest('tr');
+
+    /** Presses the button labelled `label`, which has focus as it would from the keyboard. */
+    async function press(label: string, serialNumber?: string) {
+      const button = view.button(label, serialNumber);
+      button.focus();
+      button.click();
+      await view.settle();
+    }
+
+    it('goes to the question, so holding Enter down does not confirm it', async () => {
+      await press('Delete', 'TRK-007');
+
+      expect(document.activeElement!.getAttribute('role')).toBe('group');
+      expect(document.activeElement!.getAttribute('aria-label')).toMatch(/^Delete TRK-007\? With Readings/);
+    });
+
+    it('goes back to the button on Cancel and on Escape', async () => {
+      await press('Delete', 'TRK-007');
+      await press('Cancel');
+      expect(document.activeElement).toBe(view.button('Delete', 'TRK-007'));
+
+      await press('Delete', 'TRK-007');
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await view.settle();
+      expect(document.activeElement).toBe(view.button('Delete', 'TRK-007'));
+    });
+
+    it('is on the button while the change is sent and after it is refused, and the button sends nothing meanwhile', async () => {
+      await press('Delete', 'TRK-007');
+      await press('Yes, delete');
+      const button = view.button('Delete', 'TRK-007');
+      expect(document.activeElement).toBe(button);
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      await press('Delete', 'TRK-007');
+      expect(view.root.querySelector('[role="group"]')).toBeNull();
+
+      api.expectOne({ method: 'DELETE', url: '/api/devices/trk7' }).flush(null, { status: 500, statusText: 'Server Error' });
+      await view.settle();
+
+      expect(document.activeElement).toBe(view.button('Delete', 'TRK-007'));
+      expect(button.getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('goes to the next row when the row is deleted, to the one before from the last row, and to the section from the only row', async () => {
+      const [trk7, trk8, trk9] = [device('trk7', 'TRK-007'), device('trk8', 'TRK-008'), device('trk9', 'TRK-009')];
+      const remove = async (gone: Device, left: Device[]) => {
+        await press('Delete', gone.serialNumber);
+        await press('Yes, delete');
+        api.expectOne({ method: 'DELETE', url: `/api/devices/${gone.id}` }).flush(null, { status: 204, statusText: 'No Content' });
+        await serve(left, []);
+      };
+      await remove(trk7, [trk8, trk9]);
+      await remove(trk8, [trk7, trk9]);
+      expect(document.activeElement).toBe(row('TRK-009'));
+
+      await remove(trk9, [trk7]);
+      expect(document.activeElement).toBe(row('TRK-007'));
+
+      await remove(trk7, []);
+      expect(document.activeElement!.getAttribute('aria-label')).toBe('Devices');
+    });
+
+    it('stays in the row when the change replaces the button', async () => {
+      await press('Detach', 'TRK-007');
+      await press('Yes, detach');
+      api.expectOne({ method: 'POST', url: '/api/attachments/now/detach' }).flush(null);
+      await serve([device('trk7', 'TRK-007')], []);
+
+      expect(document.activeElement).toBe(row('TRK-007'));
+    });
+
+    it('stays where the user has moved it meanwhile', async () => {
+      await press('Delete', 'TRK-007');
+      await press('Yes, delete');
+      view.button('Register Device').focus();
+      api.expectOne({ method: 'DELETE', url: '/api/devices/trk7' }).flush(null, { status: 204, statusText: 'No Content' });
+      await serve([device('trk9', 'TRK-009')]);
+
+      expect(document.activeElement).toBe(view.button('Register Device'));
+    });
+  });
 });

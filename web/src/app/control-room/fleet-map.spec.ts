@@ -179,6 +179,34 @@ describe('FleetMap', () => {
       expect(document.activeElement).toBe(before);
     });
 
+    it('keeps keyboard focus on a marker whose face a push changes', async () => {
+      const { push, select, marker } = await mapOf(at('a', 51.5));
+      marker('Truck a').focus();
+
+      await select('a');
+      await push(at('a', 51.5, { status: 'Alerting' }));
+
+      expect(document.activeElement).toBe(marker('Truck a'));
+      expect(marker('Truck a').title).toBe('Truck a · Alerting');
+    });
+
+    it.each(['Enter', ' '])('selects the Asset of the focused marker on "%s", like a click', async (key) => {
+      const { fixture, marker } = await mapOf(at('a', 51.5), at('b', 51.6));
+      const selected: string[] = [];
+      fixture.componentInstance.select.subscribe((id) => selected.push(id));
+      const press = (pressed: string) => {
+        const event = new KeyboardEvent('keydown', { key: pressed, bubbles: true, cancelable: true });
+        marker('Truck b').dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+
+      expect(press('Tab')).toBe(false);
+      expect(selected).toEqual([]);
+      // Prevented, so Space does not scroll the page.
+      expect(press(key)).toBe(true);
+      expect(selected).toEqual(['b']);
+    });
+
     it('moves the highlight when another Asset is selected, though no Asset changed', async () => {
       const { host, select } = await mapOf(at('a', 51.5), at('b', 51.6));
       const highlighted = () => [...host.querySelectorAll<HTMLElement>('.leaflet-marker-icon:has(.mk-sel)')].map((m) => m.title);

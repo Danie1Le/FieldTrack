@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { BROWSER_DEMO, browserDemoLinks } from '../browser-demo';
+import { usedByInputMethod } from '../input-method';
 import { problemsOf } from '../problems';
 
 /** One tool call of the agent, as `POST /ask` reports it. */
@@ -101,6 +102,20 @@ export class AskPanel {
   protected close(): void {
     this.open.set(false);
     this.toggle()?.nativeElement.focus();
+  }
+
+  protected escape(key: Event): void {
+    if (!usedByInputMethod(key)) {
+      this.close();
+    }
+  }
+
+  /** Enter sends the question. */
+  protected enter(key: Event): void {
+    if (!usedByInputMethod(key)) {
+      key.preventDefault();
+      void this.send();
+    }
   }
 
   protected async send(): Promise<void> {

@@ -209,7 +209,7 @@ describe('AlertFeed', () => {
     await click(button(items()[0], 'Acknowledge'));
 
     expect(items()[0].querySelector('[role=alert]')!.textContent).toContain('no longer Open');
-    expect(button(items()[0], 'Acknowledge')!.disabled).toBe(false);
+    expect(button(items()[0], 'Acknowledge')!.getAttribute('aria-disabled')).toBe(null);
   });
 
   it("keeps each Alert disabled for its own request and keeps another Alert's failure message", async () => {
@@ -222,15 +222,15 @@ describe('AlertFeed', () => {
 
     await click(button(row('a'), 'Acknowledge'));
     await click(button(row('b'), 'Acknowledge'));
-    expect(button(row('a'), 'Acknowledge')!.disabled).toBe(true);
-    expect(button(row('b'), 'Acknowledge')!.disabled).toBe(true);
+    expect(button(row('a'), 'Acknowledge')!.getAttribute('aria-disabled')).toBe('true');
+    expect(button(row('b'), 'Acknowledge')!.getAttribute('aria-disabled')).toBe('true');
 
     requests.get('a')!.reject(new HttpErrorResponse({ status: 409, statusText: 'Conflict' }));
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(button(row('a'), 'Acknowledge')!.disabled).toBe(false);
+      expect(button(row('a'), 'Acknowledge')!.getAttribute('aria-disabled')).toBe(null);
     });
-    expect(button(row('b'), 'Acknowledge')!.disabled).toBe(true);
+    expect(button(row('b'), 'Acknowledge')!.getAttribute('aria-disabled')).toBe('true');
     expect(row('a').querySelector('[role=alert]')!.textContent).toContain('no longer Open');
 
     await click(button(row('b'), 'Resolve'));
@@ -239,6 +239,165 @@ describe('AlertFeed', () => {
 
     requests.get('b')!.resolve();
     await fixture.whenStable();
+  });
+
+  it("keeps another Alert's open form, with its text, when an earlier Resolve finishes", async () => {
+    let finish!: () => void;
+    fleet.resolve.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    await show([alert('a', '2026-11-17T10:10:00Z'), alert('b', '2026-11-17T10:00:00Z')]);
+    await click(button(items()[0], 'Resolve'));
+    await click(button(items()[0], 'Confirm'));
+    await click(button(items()[1], 'Resolve'));
+    const note = items()[1].querySelector('textarea')!;
+    note.value = 'Crew on the way';
+    note.dispatchEvent(new Event('input'));
+
+    finish();
+    await show([resolved('a', {}), alert('b', '2026-11-17T10:00:00Z')]);
+
+    expect(items().map((i) => i.dataset['alert'])).toEqual(['b']);
+    expect(items()[0].querySelector('textarea')).toBe(note);
+    expect(note.value).toBe('Crew on the way');
+  });
+
+  describe('keyboard focus', () => {
+    const [first, second, third] = [
+      alert('first', '2026-11-17T10:20:00Z'),
+      alert('second', '2026-11-17T10:10:00Z'),
+      alert('third', '2026-11-17T10:00:00Z'),
+    ];
+    const row = (id: string) => items().find((i) => i.dataset['alert'] === id)!;
+    const focused = () => document.activeElement;
+
+    /** Presses a button that has focus, as from the keyboard. */
+    async function press(id: string, label: string) {
+      button(row(id), label)!.focus();
+      await click(button(row(id), label));
+    }
+
+    /** Presses Escape in the control that has focus; key code 229 is an input method (IME) using the key. */
+    async function escape(keyCode = 27) {
+      focused()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, keyCode }));
+      await fixture.whenStable();
+    }
+
+    /** What LiveFleet does with an action's answer: the changed Alert replaces its older copy. */
+    const answer = (changed: Alert) => async () => fleet.alerts.update((held) => held.map((a) => (a.id === changed.id ? changed : a)));
+
+    beforeEach(() => show([first, second, third]));
+
+    it('goes to the note when Resolve opens, and back to Resolve on Cancel and on Escape', async () => {
+      await press('second', 'Resolve');
+      expect(focused()).toBe(row('second').querySelector('textarea'));
+
+      await press('second', 'Cancel');
+      expect(focused()).toBe(button(row('second'), 'Resolve'));
+
+      await press('second', 'Resolve');
+      await escape();
+      expect(row('second').querySelector('form')).toBeNull();
+      expect(focused()).toBe(button(row('second'), 'Resolve'));
+    });
+
+    it('leaves the form alone on Escape while the note has text or an input method uses the key', async () => {
+      await press('second', 'Resolve');
+      const note = row('second').querySelector('textarea')!;
+      await escape(229);
+      expect(focused()).toBe(note);
+
+      note.value = 'Crew on the way';
+      note.dispatchEvent(new Event('input'));
+      await escape();
+      expect(focused()).toBe(note);
+      expect(note.value).toBe('Crew on the way');
+
+      await press('second', 'Cancel');
+      expect(row('second').querySelector('form')).toBeNull();
+    });
+
+    // Safari gives a clicked button no focus; other browsers do.
+    it.each([true, false])('goes to the note when Resolve is clicked or tapped (the click focuses the button: %s)', async (focuses) => {
+      const resolve = button(row('second'), 'Resolve')!;
+      if (focuses) {
+        resolve.focus();
+      }
+      resolve.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      await fixture.whenStable();
+
+      expect(focused()).toBe(row('second').querySelector('textarea'));
+    });
+
+    it('goes to the next Alert once one is Resolved, and to the one before from the last', async () => {
+      fleet.resolve.mockImplementation((id: string) => answer(resolved(id, {}))());
+      await press('second', 'Resolve');
+      await press('second', 'Confirm');
+      expect(focused()).toBe(row('third'));
+
+      await press('third', 'Resolve');
+      await press('third', 'Confirm');
+      expect(focused()).toBe(row('first'));
+    });
+
+    it('stays on Confirm when the Resolve is refused', async () => {
+      fleet.resolve.mockRejectedValue(new HttpErrorResponse({ status: 500, statusText: 'Server Error' }));
+      await press('second', 'Resolve');
+      await press('second', 'Confirm');
+
+      expect(focused()).toBe(button(row('second'), 'Confirm'));
+    });
+
+    it('goes from Acknowledge to Resolve, and stays on Acknowledge when it is refused', async () => {
+      fleet.acknowledge.mockRejectedValueOnce(new HttpErrorResponse({ status: 500, statusText: 'Server Error' }));
+      await press('second', 'Acknowledge');
+      expect(focused()).toBe(button(row('second'), 'Acknowledge'));
+
+      fleet.acknowledge.mockImplementation(answer({ ...second, status: 'Acknowledged', acknowledgedBy: 'Sam' }));
+      await press('second', 'Acknowledge');
+      expect(focused()).toBe(button(row('second'), 'Resolve'));
+    });
+
+    it('stays in the note, with what was typed, when a push redraws the list', async () => {
+      await press('second', 'Resolve');
+      const note = row('second').querySelector('textarea')!;
+      note.value = 'Crew on';
+      note.dispatchEvent(new Event('input'));
+
+      await show([
+        { ...second, status: 'Acknowledged', acknowledgedBy: 'Sam' },
+        third,
+        alert('new', '2026-11-17T10:30:00Z'),
+        alert('late', '2026-11-17T10:05:00Z'),
+      ]);
+
+      expect(focused()).toBe(note);
+      expect(note.value).toBe('Crew on');
+    });
+
+    it('scrolls the list only when the Resolve form opens or closes, never for a push', async () => {
+      button(row('second'), 'Acknowledge')!.focus();
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      const late = alert('late', '2026-11-17T10:05:00Z');
+      const moved = button(row('second'), 'Acknowledge')!;
+      await show([second, third, alert('new', '2026-11-17T10:30:00Z'), late]);
+      expect(focused()).toBe(moved);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+
+      // Acknowledged by someone else: the button that had focus is gone.
+      await show([{ ...second, status: 'Acknowledged', acknowledgedBy: 'Sam' }, third, late]);
+      expect(focused()).toBe(button(row('second'), 'Resolve'));
+      expect(focus.mock.lastCall).toEqual([{ preventScroll: true }]);
+
+      await press('second', 'Resolve');
+      expect(focused()).toBe(row('second').querySelector('textarea'));
+      expect(focus.mock.lastCall).toEqual([{ preventScroll: false }]);
+    });
+
+    it('goes to the next Alert when a push Resolves the one whose form is open', async () => {
+      await press('second', 'Resolve');
+      await show([first, resolved('second', {}), third]);
+
+      expect(focused()).toBe(row('third'));
+    });
   });
 
   it('lists Resolved Alerts on History with their reason, the From backlog tag and the latch note', async () => {
