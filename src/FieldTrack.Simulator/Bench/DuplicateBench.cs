@@ -17,9 +17,13 @@ internal static class DuplicateBench
     private static readonly TimeSpan _step = TimeSpan.FromMilliseconds(10);
     private static readonly TimeSpan _storeTimeout = TimeSpan.FromMinutes(2);
 
-    /// <summary>Publishes about <paramref name="count"/> Readings (spread evenly over the fleet), republishes them and writes the result file.</summary>
+    /// <summary>
+    /// Publishes about <paramref name="count"/> Readings (spread evenly over the fleet), republishes them and writes the result file. The
+    /// broker's backlog has <paramref name="drainTimeout"/> to empty, two minutes when null; other traffic can keep it from ever emptying.
+    /// </summary>
     /// <exception cref="SimulatorException">Ingest does not store what was published within two minutes.</exception>
-    public static async Task<BenchOutcome> RunAsync(FleetFile fleet, BenchTarget target, int count, TextWriter log, CancellationToken cancellationToken)
+    public static async Task<BenchOutcome> RunAsync(
+        FleetFile fleet, BenchTarget target, int count, TextWriter log, CancellationToken cancellationToken, TimeSpan? drainTimeout = null)
     {
         var started = DateTimeOffset.UtcNow;
         var perDevice = Math.Max(1, count / fleet.Devices.Count);
@@ -46,7 +50,7 @@ internal static class DuplicateBench
         await PublishAsync(fleet, target, [[sentinel], .. fleet.Devices.Skip(1).Select(_ => new List<byte[]>())], cancellationToken);
         var stored = await StoredAsync(published + 1, cancellationToken) - 1;
         await BrokerCounters.SettleAsync(cancellationToken);
-        var drained = await counters.WaitForEmptyBacklogAsync(_storeTimeout, cancellationToken);
+        var drained = await counters.WaitForEmptyBacklogAsync(drainTimeout ?? _storeTimeout, cancellationToken);
 
         var received = counters.PublishesReceived - receivedBefore - 1;
         var rejected = await target.Database.CountRejectedAsync(cancellationToken) - rejectedBefore;
