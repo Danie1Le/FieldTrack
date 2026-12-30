@@ -50,7 +50,10 @@ export function readingAt(device: FleetDevice, startedAt: number, second: number
   };
 }
 
-/** As the C# simulator's Overheat Fault: 40% ramping to the peak, 30% at it, 30% cooling. A `peakSeconds` of its own leaves the rest in that 4 to 3. */
+/**
+ * As the C# simulator's Overheat Fault: 40% ramping to the peak, 30% at it, 30% cooling. With its own `peakSeconds`, the
+ * ramp and the cooling share the rest, four parts to three.
+ */
 function engineTempC(serial: string, second: number): number {
   const overheat = injectionsAt(serial, second).find((i) => i.kind === 'overheat');
   if (!overheat) {
