@@ -14,7 +14,7 @@
       <span class="sev sev-{{ alert.severity }}" aria-hidden="true"></span>
       <div class="body">
         <div class="line">
-          <strong>{{ assetName(alert) }}</strong>
+          <a [routerLink]="['/assets', alert.assetId]"><strong>{{ assetName(alert) }}</strong></a>
           <span>{{ ruleName(alert) }}</span>
           <span class="status st-{{ alert.status }}">
             @if (alert.status === 'Resolved') {
@@ -28,9 +28,12 @@
         </div>
         <div class="muted">{{ alert.severity }}: {{ alert.message }}</div>
         <div class="muted mono meta">
-          <span>raised {{ alert.raisedAt | date: 'HH:mm:ss' }}</span>
+          <span>raised {{ alert.raisedAt | date: timeFormat }}</span>
           @if (alert.resolvedAt) {
-            <span>resolved {{ alert.resolvedAt | date: 'HH:mm:ss' }}</span>
+            @if (alert.acknowledgedBy) {
+              <span>acknowledged {{ alert.acknowledgedAt | date: timeFormat }} by {{ alert.acknowledgedBy }}</span>
+            }
+            <span>resolved {{ alert.resolvedAt | date: timeFormat }}</span>
           }
           @if (alert.resolvedBy) {
             <span>by {{ alert.resolvedBy }}</span>

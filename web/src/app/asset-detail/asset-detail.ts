@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { Alert, AlertRule, AssetType, Reading, reasonLabels } from '../control-room/live';
+import { Alert, AlertRule, AssetType, Reading, reasonLabels, timeFormat } from '../control-room/live';
 import { problemsOf } from '../problems';
 import { maxDrawn, positionAt, ruleLines } from './replay';
 import { ReplayMap } from './replay-map';
@@ -80,6 +80,7 @@ export class AssetDetail {
     return asset ? ruleLines(this.rules(), asset, 'EngineTempC') : [];
   });
   protected readonly reasonLabels = reasonLabels;
+  protected readonly timeFormat = timeFormat;
   protected readonly localInput = localInput;
 
   constructor() {

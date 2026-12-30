@@ -44,7 +44,7 @@
         </select>
         @if (current(); as reading) {
           <span class="mono now">
-            {{ reading.deviceTime | date: 'd MMM HH:mm:ss' }}
+            {{ reading.deviceTime | date: timeFormat }}
             · {{ reading.engineTempC == null ? '—' : (reading.engineTempC | number: '1.1-1') }} °C
             · fuel {{ reading.fuelPct == null ? '—' : (reading.fuelPct | number: '1.0-0') }} %
           </span>
@@ -84,9 +84,12 @@
             </span>
           </div>
           <div class="muted mono">
-            raised {{ alert.raisedAt | date: 'd MMM HH:mm:ss' }}
+            raised {{ alert.raisedAt | date: timeFormat }}
+            @if (alert.acknowledgedBy) {
+              · acknowledged {{ alert.acknowledgedAt | date: timeFormat }} by {{ alert.acknowledgedBy }}
+            }
             @if (alert.resolvedAt) {
-              · resolved {{ alert.resolvedAt | date: 'd MMM HH:mm:ss' }}
+              · resolved {{ alert.resolvedAt | date: timeFormat }}
             }
           </div>
         </li>

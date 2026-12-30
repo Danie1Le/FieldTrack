@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { Alert, reasonLabels } from './live';
+import { RouterLink } from '@angular/router';
+import { Alert, reasonLabels, timeFormat } from './live';
 import { LiveFleet } from './live-fleet';
 
 /** Newest first by Device time raised, ties by id: the API's order, so a pushed Alert lands where a reload would put it. */
@@ -25,7 +26,7 @@ export function resolvedAlerts(alerts: readonly Alert[]): Alert[] {
  */
 @Component({
   selector: 'app-alert-feed',
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   templateUrl: './alert-feed.html',
   styleUrl: './alert-feed.css',
 })
@@ -43,6 +44,7 @@ export class AlertFeed {
   /** Why an Alert's last action failed, by Alert id. */
   protected readonly failures = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly reasonLabels = reasonLabels;
+  protected readonly timeFormat = timeFormat;
 
   private readonly assetNames = computed(() => new Map(this.fleet.assets().map((a) => [a.id, a.name])));
   private readonly ruleNames = computed(() => new Map(this.fleet.rules().map((r) => [r.id, r.name])));

@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { AlertFeed } from './alert-feed';
 import { Alert, AlertRule, LiveAsset } from './live';
 import { LiveFleet } from './live-fleet';
@@ -26,6 +27,9 @@ const alert = (id: string, raisedAt: string, changes: Partial<Alert> = {}): Aler
 
 const resolved = (id: string, changes: Partial<Alert>): Alert =>
   alert(id, '2026-11-17T09:00:00Z', { status: 'Resolved', resolvedAt: '2026-11-17T09:10:00Z', resolveReason: 'Cleared', ...changes });
+
+@Component({ template: '' })
+class AssetPage {}
 
 describe('AlertFeed', () => {
   let fleet: {
@@ -55,7 +59,9 @@ describe('AlertFeed', () => {
       acknowledge: vi.fn(async () => {}),
       resolve: vi.fn(async () => {}),
     };
-    TestBed.configureTestingModule({ providers: [{ provide: LiveFleet, useValue: fleet }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: LiveFleet, useValue: fleet }, provideRouter([{ path: 'assets/:id', component: AssetPage }])],
+    });
     fixture = TestBed.createComponent(AlertFeed);
     page = fixture.nativeElement;
     await fixture.whenStable();
@@ -91,6 +97,24 @@ describe('AlertFeed', () => {
 
     await click(button(items()[1], 'Acknowledge'));
     expect(fleet.acknowledge).toHaveBeenCalledWith('newer');
+  });
+
+  it('opens the Asset from its name in the row, and does nothing else', async () => {
+    await show([alert('hot', '2026-11-17T10:00:00Z'), alert('archived', '2026-11-17T09:00:00Z', { assetId: 'truck-9' })]);
+
+    const [name, archivedName] = items().map((i) => i.querySelector('a')!);
+    expect(name.textContent).toBe('T-101');
+    // A real address, so the keyboard reaches it and a middle click opens a new tab.
+    expect(name.getAttribute('href')).toBe('/assets/truck-1');
+    // The Asset page shows Archived Assets too.
+    expect(archivedName.textContent).toBe('Archived Asset');
+    expect(archivedName.getAttribute('href')).toBe('/assets/truck-9');
+
+    await click(name);
+    expect(TestBed.inject(Router).url).toBe('/assets/truck-1');
+    expect(fleet.acknowledge).not.toHaveBeenCalled();
+    expect(fleet.resolve).not.toHaveBeenCalled();
+    expect(items()[0].querySelector('form')).toBeNull();
   });
 
   it('Resolves with a note after warning up front that the condition still holds', async () => {
@@ -192,6 +216,25 @@ describe('AlertFeed', () => {
     expect(backlog.querySelector('.latch')).toBeNull();
     expect(rule.textContent).toContain('Rule changed');
     expect(rule.querySelector('button')).toBeNull();
+  });
+
+  it('dates the raised and resolved times, and says who Acknowledged a Resolved Alert and when', async () => {
+    // Without an offset these are local times, so what is shown does not depend on the machine's time zone.
+    const times = { raisedAt: '2026-11-16T23:50:00', resolvedAt: '2026-11-17T09:10:05' };
+    await show([
+      alert('open', '2026-11-17T14:02:00'),
+      resolved('seen', { ...times, acknowledgedBy: 'Sam', acknowledgedAt: '2026-11-17T00:05:00', resolveReason: 'Manual', resolvedBy: 'Eve' }),
+      resolved('unseen', { ...times, raisedAt: '2026-11-16T22:00:00' }),
+    ]);
+    const meta = (item: HTMLElement) => [...item.querySelectorAll('.meta span')].map((s) => s.textContent!.trim());
+
+    expect(meta(items()[0])).toEqual(['raised 17 Nov 14:02:00']);
+
+    await click([...page.querySelectorAll('button')].find((b) => b.textContent!.includes('History')));
+    const [seen, unseen] = items();
+    expect(meta(seen)).toEqual(['raised 16 Nov 23:50:00', 'acknowledged 17 Nov 00:05:00 by Sam', 'resolved 17 Nov 09:10:05', 'by Eve']);
+    // Resolved without being Acknowledged.
+    expect(meta(unseen)).toEqual(['raised 16 Nov 22:00:00', 'resolved 17 Nov 09:10:05']);
   });
 
   it('shows server text as text', async () => {

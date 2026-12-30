@@ -80,6 +80,9 @@ export const reasonLabels: Record<ResolveReason, string> = {
   DeviceDetached: 'Device detached',
 };
 
+/** How the Alert feed and the Asset page show a time: day and month too, in the browser's own time zone. */
+export const timeFormat = 'd MMM HH:mm:ss';
+
 /** An Alert (`AlertResponse`), from `GET /alerts`, the Alert actions and the hub's `AlertRaised` / `AlertUpdated`. */
 export interface Alert {
   id: string;
