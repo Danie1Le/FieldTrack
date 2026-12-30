@@ -61,6 +61,24 @@ describe('SignIn', () => {
     expect(error.querySelector('img')).toBeNull();
   });
 
+  const alertText = () => page.querySelector('[role=alert]')!.textContent;
+
+  it.each([
+    ['there is no connection', 0, 'The server is not answering.'],
+    ['nginx gets no answer from the API', 502, 'The server is not answering.'],
+    ['the server is unavailable', 503, 'The server is not answering.'],
+    ['the API answers too late', 504, 'The server is not answering.'],
+    ['the server fails', 500, 'Something went wrong.'],
+    ['the password is wrong', 401, 'Wrong email or password'],
+    ['there were too many tries', 429, 'Too many attempts.'],
+  ])('says what happened when %s', async (_, status, message) => {
+    await submit({ email: 'ops@example.com', password: 'pw' });
+    api.expectOne('/api/auth/sign-in').error(new ProgressEvent('error'), { status, statusText: 'Failed' });
+    await fixture.whenStable();
+
+    expect(alertText()).toContain(message);
+  });
+
   async function refusePasswordChange(body: object | null, status: number, statusText: string) {
     await submit({ email: 'admin@example.com', password: 'Temporary1!' });
     api.expectOne('/api/auth/sign-in').flush(null, { status: 403, statusText: 'Forbidden' });
@@ -75,6 +93,12 @@ describe('SignIn', () => {
     await refusePasswordChange({ title: 'Bad Request' }, 400, 'Bad Request');
 
     expect(page.querySelector('[role=alert]')!.textContent).toContain('The password could not be changed.');
+  });
+
+  it('says so when the server does not answer a password change', async () => {
+    await refusePasswordChange(null, 502, 'Bad Gateway');
+
+    expect(alertText()).toContain('The server is not answering.');
   });
 
   it('goes back to sign-in when the current password is refused', async () => {

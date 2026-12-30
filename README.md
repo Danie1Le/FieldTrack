@@ -85,22 +85,12 @@ flowchart LR
 
 Needs Docker (Docker Desktop on Windows or macOS) and, for the simulator, the .NET 10 SDK.
 
-1. Put the secrets in an untracked `.env` file at the repo root (compose reads it):
+1. Copy [`.env.example`](.env.example) to `.env`, which compose reads and git ignores, and fill in the signing key and the
+   Admin's temporary password. The file says how to make a key, what a password needs, and how to turn on demo mode and
+   Ask FieldTrack. While a required setting is missing, compose stops and names it.
 
    ```sh
-   FIELDTRACK_AUTH_SIGNING_KEY=<base64 of 32 random bytes, e.g. openssl rand -base64 32>
-   FIELDTRACK_ADMIN_EMAIL=admin@example.com
-   FIELDTRACK_ADMIN_PASSWORD=<a temporary password, replaced at first sign-in>
-   # Optional demo mode: the sign-in page offers this Operator to visitors. Use an email no other
-   # user has; leaving the password empty later turns demo mode off and locks the account out.
-   FIELDTRACK_DEMO_EMAIL=demo@example.com
-   FIELDTRACK_DEMO_PASSWORD=<a password>
-   # Optional Ask FieldTrack: a model behind an OpenAI-compatible API. Ollama on this machine, for example
-   # (`ollama pull qwen3:8b`); Ask also needs demo mode, because its tools read the API as the Demo Operator.
-   # On Linux, Ollama must listen beyond loopback (e.g. OLLAMA_HOST=0.0.0.0) for containers to reach it through host.docker.internal.
-   # With the optional ollama Compose profile instead (see Ask FieldTrack), use http://ollama:11434/v1.
-   FIELDTRACK_ASK_ENDPOINT=http://host.docker.internal:11434/v1
-   FIELDTRACK_ASK_MODEL=qwen3:8b
+   cp .env.example .env
    ```
 
 2. Start everything:
@@ -119,6 +109,9 @@ Needs Docker (Docker Desktop on Windows or macOS) and, for the simulator, the .N
    | MQTT broker | localhost:1883 |
 
    Every port is bound to 127.0.0.1 only. `docker compose down -v` stops the stack and deletes its data.
+
+   If the sign-in page keeps saying that the server is not answering, `docker compose logs api` shows why. A signing key
+   that is too short or an Admin password that breaks the rules is named there.
 
 3. Run the demo. The simulator does not read `.env`, so set the Admin's variables in the same terminal first:
 
@@ -229,7 +222,7 @@ Alerts but the answer names two Assets, because Generator 1's offline Alert clos
 Click the image for the
 [MP4 with sound](docs/media/ask-fieldtrack.mp4). The scores at the end come from the runs described below.*
 
-To turn it on, set demo mode and the two Ask variables in `.env` (see [Run it locally](#run-it-locally)), then pull the
+To turn it on, uncomment demo mode and the two Ask variables in `.env` (see [Run it locally](#run-it-locally)), then pull the
 model and build the variant with the larger context window that the benchmark used:
 
 ```sh
@@ -275,8 +268,9 @@ means the run finished but missed its bar.
 
 Benchmarks run against a compose stack with the bench layer (commit timestamps on, larger `shared_buffers`, `$SYS`
 broker counters every second). Start each from an empty database. The Admin's temporary password in `.env` must be
-replaced first: sign in at http://localhost:8081 and set a new one, then export the new password as below. The benchmark
-commands are for Bash; on Windows, use Git Bash.
+replaced before the first bench. These stacks have no dashboard, so send `POST /auth/change-password` from the API docs at
+http://localhost:8080/scalar/v1, then export the new password as below. The benchmark commands are for Bash; on Windows,
+use Git Bash.
 
 ```sh
 docker compose down -v

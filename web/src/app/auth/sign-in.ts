@@ -1,8 +1,15 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService, DemoOperator } from './auth';
 
 const tooManyAttempts = 'Too many attempts. Wait a minute and try again.';
+const notAnswering = 'The server is not answering. If it was just started, wait a few seconds and try again.';
+
+/** True when no answer came from the API: no connection at all, or the web server in front of it says so. */
+function isNotAnswering(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && [0, 502, 503, 504].includes(error.status);
+}
 
 /**
  * The sign-in page. A temporary password (the seeded first Admin's, or one an Admin set when creating the user, #61)
@@ -110,8 +117,8 @@ export class SignIn {
     this.busy.set(true);
     try {
       await action();
-    } catch {
-      this.errors.set([failed]);
+    } catch (error) {
+      this.errors.set([isNotAnswering(error) ? notAnswering : failed]);
     } finally {
       this.busy.set(false);
     }

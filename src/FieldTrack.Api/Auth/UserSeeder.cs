@@ -83,7 +83,7 @@ public static partial class UserSeeder
         // The configured password sits in .env or deployment settings, so it is only a temporary
         // password: the Admin replaces it at first sign-in (#61).
         var admin = new FieldTrackUser { UserName = email, Email = email, DisplayName = AdminDisplayName, MustChangePassword = true };
-        EnsureSucceeded(await users.CreateAsync(admin, password));
+        EnsureSucceeded(await users.CreateAsync(admin, password), $"{AdminEmailKey} or {AdminPasswordKey} was refused");
         EnsureSucceeded(await users.AddToRoleAsync(admin, Roles.Admin));
     }
 
@@ -107,12 +107,13 @@ public static partial class UserSeeder
             return;
         }
 
+        const string refused = $"{DemoOperatorOptions.EmailKey} or {DemoOperatorOptions.PasswordKey} was refused";
         var password = demoOperator.Password!;
         var demo = await users.FindByEmailAsync(demoOperator.Email!);
         if (demo is null)
         {
             demo = new FieldTrackUser { UserName = demoOperator.Email, Email = demoOperator.Email, DisplayName = DemoOperatorDisplayName, IsDemoOperator = true };
-            EnsureSucceeded(await users.CreateAsync(demo, password));
+            EnsureSucceeded(await users.CreateAsync(demo, password), refused);
             EnsureSucceeded(await users.AddToRoleAsync(demo, Roles.Operator));
         }
         else
@@ -125,7 +126,7 @@ public static partial class UserSeeder
             }
 
             EnsureSucceeded(await users.RemovePasswordAsync(demo));
-            EnsureSucceeded(await users.AddPasswordAsync(demo, password));
+            EnsureSucceeded(await users.AddPasswordAsync(demo, password), refused);
         }
 
         // The password is public and fixed by the deploy, so the Demo Operator never changes it,
@@ -146,11 +147,11 @@ public static partial class UserSeeder
         await tokens.RevokeAllAsync(demo.Id, CancellationToken.None);
     }
 
-    private static void EnsureSucceeded(IdentityResult result)
+    private static void EnsureSucceeded(IdentityResult result, string failure = "Seeding users failed")
     {
         if (!result.Succeeded)
         {
-            throw new InvalidOperationException($"Seeding users failed: {string.Join(" ", result.Errors.Select(error => error.Description))}");
+            throw new InvalidOperationException($"{failure}: {string.Join(" ", result.Errors.Select(error => error.Description))}");
         }
     }
 

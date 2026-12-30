@@ -231,7 +231,7 @@ public sealed class DemoOperatorTests(FieldTrackFixture fixture) : IntegrationTe
         }
 
         await using var weak = DemoApi("short");
-        Should.Throw<InvalidOperationException>(() => weak.CreateClient());
+        Should.Throw<InvalidOperationException>(() => weak.CreateClient()).Message.ShouldContain(DemoOperatorOptions.PasswordKey);
         using var client = Fixture.Api.CreateClient();
         using var response = await AuthClient.PostSignInAsync(client, DemoEmail, "Previous-demo-pass-1");
 

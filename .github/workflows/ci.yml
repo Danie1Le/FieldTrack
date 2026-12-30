@@ -219,6 +219,13 @@ jobs:
           echo "::add-mask::$key"
           echo "FIELDTRACK_AUTH_SIGNING_KEY=$key" >> "$GITHUB_ENV"
 
+      - name: Compose names a missing setting
+        run: |
+          for name in FIELDTRACK_AUTH_SIGNING_KEY FIELDTRACK_ADMIN_EMAIL FIELDTRACK_ADMIN_PASSWORD; do
+            env "$name=" docker compose config --quiet 2>&1 | grep -F "$name" \
+              || { echo "::error::Compose accepts an empty $name."; exit 1; }
+          done
+
       # Builds both images, so a broken Dockerfile fails this job. lgtm is left out: nothing here reads it.
       - name: Start the stack
         run: docker compose up --detach --build postgres mosquitto api web
