@@ -26,6 +26,12 @@ public sealed class ReadingsController(FieldTrackDbContext db) : ControllerBase
     public const int MaxThinTo = 5_000;
 
     /// <summary>
+    /// The response header, <c>true</c>, that marks a thinned range. The count cannot tell: a range with gaps thins to
+    /// fewer than <c>thinTo</c> Readings, and one holding exactly <c>thinTo</c> is not thinned.
+    /// </summary>
+    public const string ThinnedHeader = "X-Thinned";
+
+    /// <summary>
     /// Lists the Readings stamped with the Asset whose Device time is in [<paramref name="from"/>, <paramref name="to"/>),
     /// ordered by Device time. Archived Assets keep their history, so they are listed too.
     /// </summary>
@@ -34,6 +40,7 @@ public sealed class ReadingsController(FieldTrackDbContext db) : ControllerBase
     /// each of <c>thinTo</c> - 1 even slices of Device time between its first and last Reading, then the last one,
     /// and is never refused for size. A screen draws no more than a few thousand points, and 24 h at demo rate hold
     /// over 300,000 Readings: thinning here keeps the replay's response small and cheap under load (#126).
+    /// A thinned response carries the header <c>X-Thinned: true</c>; without it, every Reading in the range is listed.
     /// </remarks>
     /// <response code="400">A missing bound, <paramref name="to"/> not after <paramref name="from"/>, a range over 31 days, <c>thinTo</c> below 2 or above <see cref="MaxThinTo"/>, or an unthinned range holding more than <see cref="MaxReadings"/> Readings.</response>
     /// <response code="404">No Asset has this id.</response>
@@ -71,6 +78,7 @@ public sealed class ReadingsController(FieldTrackDbContext db) : ControllerBase
                     LIMIT {points + 1}) r
                 """).SingleAsync(cancellationToken) > points)
         {
+            Response.Headers[ThinnedHeader] = "true";
             return await ThinnedAsync(assetId, start, end, points, cancellationToken);
         }
 
