@@ -179,6 +179,30 @@ public sealed class AssetGroupMoveTests(FieldTrackFixture fixture) : AlertTest(f
     }
 
     [Fact]
+    public async Task A_move_that_comes_while_another_move_is_open_waits_for_it_and_resolves_the_Alert_of_the_group_it_chose()
+    {
+        using var admin = await AdminClientAsync();
+        var (asset, group, _, alert) = await OpenGroupAlertAsync(admin);
+        var target = await CreateAsync(admin, "/asset-groups", new { name = "Depot" });
+        await using var other = await OpenDatabaseAsync();
+        // Out of the group with its Alert still Active: what a move that read the Asset too early would see.
+        await SqlAsync(other, "UPDATE assets SET asset_group_id = NULL WHERE id = @p0", Guid.Parse(asset));
+        await using var otherMove = await other.BeginTransactionAsync(CancellationToken);
+        await SqlAsync(other, "UPDATE assets SET asset_group_id = @p0 WHERE id = @p1", Guid.Parse(group), Guid.Parse(asset));
+
+        var move = MoveAsync(admin, asset, target);
+        // Without the row lock the move would wait too, but only in its save, after it compared the group.
+        await LockWaitsAsync(1);
+        await otherMove.CommitAsync(CancellationToken);
+        await move;
+
+        (await admin.GetFromJsonAsync<JsonElement>($"/assets/{asset}", CancellationToken)).GetProperty("assetGroupId").GetString().ShouldBe(target);
+        var resolved = await admin.GetFromJsonAsync<JsonElement>($"/alerts/{alert}", CancellationToken);
+        resolved.GetProperty("status").GetString().ShouldBe("Resolved");
+        resolved.GetProperty("resolveReason").GetString().ShouldBe("RuleChanged");
+    }
+
+    [Fact]
     public async Task A_move_that_comes_while_a_batch_is_storing_waits_for_it_and_resolves_the_Alert_it_raised()
     {
         await using var api = await StartIngestAsync();
