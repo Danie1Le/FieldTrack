@@ -57,6 +57,8 @@ export interface LiveAsset {
   status: AssetStatus;
   /** When the attached Device's latest Reading was received ("last seen"). */
   lastReceivedAt: string | null;
+  /** The Device has been quiet long enough for Offline, also when Alerting comes first in the Asset Status. */
+  silent: boolean;
   /** The Reading with the latest Device time, from any Device the Asset has had. */
   latest: Reading | null;
 }

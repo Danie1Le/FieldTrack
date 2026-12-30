@@ -51,6 +51,7 @@ const truck = (status: LiveAsset['status'], id = 'truck-1'): LiveAsset => ({
   assetGroupId: null,
   status,
   lastReceivedAt: null,
+  silent: false,
   latest: null,
 });
 

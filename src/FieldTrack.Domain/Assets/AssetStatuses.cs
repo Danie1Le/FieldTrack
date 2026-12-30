@@ -20,11 +20,21 @@ public static class AssetStatuses
         {
             (null, _) => AssetStatus.NoDevice,
             (_, true) => AssetStatus.Alerting,
-            // Story 26: silence counts from the later of the last Reading and the attach, so a newly attached or
-            // re-fitted Device gets its full 120 s before it shows Offline.
-            ({ } attached, _) when now >= OfflineFrom(attached, lastReceivedAt) => AssetStatus.Offline,
+            _ when IsSilent(attachedAt, lastReceivedAt, now) => AssetStatus.Offline,
             _ => AssetStatus.Normal,
         };
+
+    /// <summary>
+    /// Whether an Asset's Device has been silent long enough for Offline, whatever comes before Offline in the Asset's
+    /// status: an Alerting Asset can be silent too. False when no Device is attached.
+    /// </summary>
+    /// <param name="attachedAt">When the Asset's open Attachment began; null when no Device is attached.</param>
+    /// <param name="lastReceivedAt">The attached Device's latest Received time; null before its first Reading.</param>
+    /// <param name="now">The time to judge silence at.</param>
+    public static bool IsSilent(DateTimeOffset? attachedAt, DateTimeOffset? lastReceivedAt, DateTimeOffset now) =>
+        // Story 26: silence counts from the later of the last Reading and the attach, so a newly attached or
+        // re-fitted Device gets its full 120 s before it shows Offline.
+        attachedAt is { } attached && now >= OfflineFrom(attached, lastReceivedAt);
 
     /// <summary>
     /// When an Asset whose Device was attached at <paramref name="attachedAt"/> and last received a Reading at

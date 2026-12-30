@@ -1,22 +1,35 @@
+import { formatDate } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterRenderEffect, inject, input, output, untracked } from '@angular/core';
 import * as L from 'leaflet';
 import { baseMap } from '../base-map';
 import { geofenceLayer } from '../geofences/geofence-layer';
-import { kindLetter, onMap, statusLabels } from './asset-status';
-import { Geofence, LiveAsset } from './live';
+import { alsoOffline, kindLetter, onMap, statusLabels } from './asset-status';
+import { Geofence, LiveAsset, timeFormat } from './live';
 
 /**
  * A marker's face: colour plus shape so Asset Status reads without colour vision (green circle Normal, red diamond
- * Alerting, hollow amber ring Offline), with the Asset Type's letter inside. Styles live in styles.css because Leaflet,
- * not Angular, puts the element on the page.
+ * Alerting, hollow amber ring Offline; a red diamond with a small amber ring is both), with the Asset Type's letter
+ * inside. Styles live in styles.css because Leaflet, not Angular, puts the element on the page.
  */
 export function markerElement(asset: LiveAsset, selected: boolean): HTMLElement {
   const marker = document.createElement('div');
-  marker.className = `mk mk-${asset.status.toLowerCase()}${selected ? ' mk-sel' : ''}`;
+  marker.className = `mk mk-${asset.status.toLowerCase()}${alsoOffline(asset) ? ' mk-silent' : ''}${selected ? ' mk-sel' : ''}`;
   const letter = document.createElement('span');
   letter.textContent = kindLetter(asset.type);
   marker.append(letter);
   return marker;
+}
+
+/** A marker's title: the Asset's name and Asset Status, and when a silent Alerting Asset was last seen. */
+function markerTitle(asset: LiveAsset): string {
+  const title = `${asset.name} · ${statusLabels[asset.status]}`;
+  if (!alsoOffline(asset)) {
+    return title;
+  }
+
+  // The time, not how long ago: a marker is redrawn only when its Asset changes, and a silent one does not.
+  const seen = asset.lastReceivedAt && `, last seen ${formatDate(asset.lastReceivedAt, timeFormat, 'en-US')}`;
+  return `${title} · ${statusLabels.Offline}${seen ?? ''}`;
 }
 
 /**
@@ -73,7 +86,7 @@ export class FleetMap {
       const html = markerElement(asset, isSelected);
       const icon = L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html });
       // Leaflet sets title as the marker's title attribute, so the Asset's name stays text.
-      const title = `${asset.name} · ${statusLabels[asset.status]}`;
+      const title = markerTitle(asset);
       if (held) {
         const { marker } = held;
         marker.setLatLng(position);

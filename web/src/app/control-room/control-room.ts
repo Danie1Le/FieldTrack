@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth';
 import { AlertFeed } from './alert-feed';
 import { AskPanel } from './ask-panel';
-import { breachedSensors, groupByStatus, lastSeen, onMap } from './asset-status';
+import { alsoOffline, breachedSensors, groupByStatus, lastSeen, onMap } from './asset-status';
 import { FleetMap } from './fleet-map';
 import { LiveAsset } from './live';
 import { LiveFleet } from './live-fleet';
@@ -27,6 +27,7 @@ export class ControlRoom {
   protected readonly auth = inject(AuthService);
   protected readonly fleet = inject(LiveFleet);
 
+  protected readonly alsoOffline = alsoOffline;
   protected readonly tab = signal<'map' | 'assets' | 'alerts'>('map');
   protected readonly selected = signal<string | null>(null);
   /** Set on every selection, even of the selected Asset, so the map centres again after a pan. */

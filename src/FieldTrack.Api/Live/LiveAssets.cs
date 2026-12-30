@@ -60,6 +60,7 @@ public static class LiveAssets
         return [.. rows.Select(row => new LiveAssetResponse(
             row.Id, row.Name, Enum.Parse<AssetType>(row.Type), row.AssetGroupId,
             AssetStatuses.Of(row.AttachedAt, row.HasActiveAlert, row.LastReceivedAt, now), row.LastReceivedAt,
+            AssetStatuses.IsSilent(row.AttachedAt, row.LastReceivedAt, now),
             row.DeviceSerialNumber is null
                 ? null
                 : new ReadingResponse(row.DeviceSerialNumber, row.Boot!.Value, row.SequenceNumber!.Value, row.DeviceTime!.Value,

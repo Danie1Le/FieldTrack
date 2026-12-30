@@ -40,6 +40,7 @@ public sealed class LiveTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
         assets.ShouldNotContainKey("Asset of TRK-004");
         assets["Spare generator"].GetProperty("status").GetString().ShouldBe("NoDevice");
         assets["Spare generator"].GetProperty("latest").ValueKind.ShouldBe(JsonValueKind.Null);
+        assets.Values.ShouldAllBe(asset => !asset.GetProperty("silent").GetBoolean());
         // Attached moments ago and silent since: its 120 s have not run out (Offline itself is tested in Domain).
         assets["Asset of TRK-001"].GetProperty("status").GetString().ShouldBe("Normal");
         assets["Asset of TRK-001"].GetProperty("lastReceivedAt").ValueKind.ShouldBe(JsonValueKind.Null);

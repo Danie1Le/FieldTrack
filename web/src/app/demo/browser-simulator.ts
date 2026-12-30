@@ -77,6 +77,7 @@ export class BrowserSimulator {
       assetGroupId: device.assetGroupId,
       status: this.statusOf(device.assetId, lastReceivedAt, now),
       lastReceivedAt: lastReceivedAt === null ? null : iso(lastReceivedAt),
+      silent: this.isSilent(lastReceivedAt, now),
       // Readings arrive in Device time order, backlog included.
       latest: readings.at(-1) ?? null,
     }));
@@ -239,7 +240,11 @@ export class BrowserSimulator {
       return 'Alerting';
     }
 
-    return now - (lastReceivedAt ?? this.startedAt) >= offlineAfter ? 'Offline' : 'Normal';
+    return this.isSilent(lastReceivedAt, now) ? 'Offline' : 'Normal';
+  }
+
+  private isSilent(lastReceivedAt: number | null, now: number): boolean {
+    return now - (lastReceivedAt ?? this.startedAt) >= offlineAfter;
   }
 }
 

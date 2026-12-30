@@ -63,6 +63,9 @@
               >
                 <td class="name">
                   <a [routerLink]="['/assets', asset.id]"><strong>{{ asset.name }}</strong></a> <span class="muted">{{ groupName(asset) }}</span>
+                  @if (alsoOffline(asset)) {
+                    &ngsp;<span class="pill st-Offline">Offline</span>
+                  }
                 </td>
                 <td class="muted">{{ lastSeen(asset) }}</td>
                 <td class="num mono" [class.hot]="breached.has('EngineTempC')">

@@ -38,6 +38,23 @@ public sealed class AssetStatusTests
         AssetStatuses.Of(_now.AddSeconds(-attachedSecondsAgo), hasActiveAlert: false, lastReceivedAt: null, _now).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData(119, false)]
+    [InlineData(120, true)]
+    public void An_Alerting_Asset_is_silent_from_the_same_120_seconds(int secondsAgo, bool expected)
+    {
+        var lastReceivedAt = _now.AddSeconds(-secondsAgo);
+
+        AssetStatuses.IsSilent(_attachedLongAgo, lastReceivedAt, _now).ShouldBe(expected);
+        AssetStatuses.Of(_attachedLongAgo, hasActiveAlert: true, lastReceivedAt, _now).ShouldBe(AssetStatus.Alerting);
+    }
+
+    [Fact]
+    public void An_Asset_with_no_Device_is_never_silent()
+    {
+        AssetStatuses.IsSilent(attachedAt: null, lastReceivedAt: _now.AddDays(-1), _now).ShouldBeFalse();
+    }
+
     [Fact]
     public void A_refitted_Device_counts_silence_from_the_attach_not_its_old_Reading()
     {
