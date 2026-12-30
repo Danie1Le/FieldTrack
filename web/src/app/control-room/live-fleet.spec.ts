@@ -382,6 +382,85 @@ describe('LiveFleet', () => {
     expect(fleet.alerts().map((a) => a.status)).toEqual(['Acknowledged']);
   });
 
+  describe('refresh', () => {
+    /** Answers one load's reads with this one Asset. */
+    async function answer(reads: Awaited<ReturnType<typeof snapshotReads>>, asset: LiveAsset) {
+      reads.assets.flush([asset]);
+      reads.others.forEach((read) => read.flush([]));
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('reads the fleet again while live, keeping what is held and applying pushes at once meanwhile', async () => {
+      fleet.start();
+      await serveSnapshot([truck('Normal')], [overheat('Open')]);
+
+      fleet.refresh();
+      const reads = await snapshotReads();
+      expect([fleet.connection(), fleet.assets().length, fleet.activeCount()]).toEqual(['live', 1, 1]);
+      hub.fire('AssetsUpdated', [truck('Alerting')]);
+      expect(fleet.assets()[0].status).toBe('Alerting');
+
+      reads.assets.flush([truck('Normal'), truck('Offline', 'truck-2')]);
+      reads.others.forEach((read, i) => read.flush(i === 2 ? [overheat('Open'), overheat('Open', 'alert-2')] : []));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fleet.assets().map((a) => a.status)).toEqual(['Alerting', 'Offline']);
+      expect(fleet.activeCount()).toBe(2);
+    });
+
+    it('reads nothing before the fleet is live or while the connection is lost: that load is on its way', async () => {
+      fleet.start();
+      fleet.refresh();
+      await serveSnapshot([truck('Normal')]);
+
+      hub.fire('reconnecting');
+      fleet.refresh();
+
+      api.expectNone('/api/assets/live');
+    });
+
+    it('drops an older read that answers after a newer one, and keeps the pushes since', async () => {
+      fleet.start();
+      await serveSnapshot([truck('Normal')]);
+      fleet.refresh();
+      const older = await snapshotReads();
+      fleet.refresh();
+      const newer = await snapshotReads();
+
+      await answer(newer, truck('Offline'));
+      expect(fleet.assets()[0].status).toBe('Offline');
+      hub.fire('AssetsUpdated', [truck('Alerting', 'truck-2')]);
+      await answer(older, truck('Normal'));
+
+      expect(fleet.assets().map((a) => a.status)).toEqual(['Offline', 'Alerting']);
+    });
+
+    it('does not say live when the connection was lost while it read', async () => {
+      fleet.start();
+      await serveSnapshot([truck('Normal')]);
+      fleet.refresh();
+      const reads = await snapshotReads();
+
+      hub.fire('reconnecting');
+      await answer(reads, truck('Offline'));
+
+      expect(fleet.connection()).toBe('reconnecting');
+    });
+
+    it('keeps what is held when a read fails, and reconnects to load again', async () => {
+      fleet.start();
+      await serveSnapshot([truck('Normal')]);
+      fleet.refresh();
+      const reads = await snapshotReads();
+
+      reads.assets.flush(null, { status: 500, statusText: 'Server Error' });
+      await vi.waitFor(() => expect(fleet.connection()).toBe('reconnecting'));
+      expect(fleet.assets()[0].status).toBe('Normal');
+
+      await serveSnapshot([truck('Offline')]);
+      expect(fleet.assets()[0].status).toBe('Offline');
+    });
+  });
+
   it('reloads the fleet over REST after an automatic reconnect, recovering missed pushes', async () => {
     fleet.start();
     await serveSnapshot([truck('Normal')]);

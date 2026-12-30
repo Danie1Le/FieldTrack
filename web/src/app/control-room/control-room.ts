@@ -19,7 +19,6 @@ const narrow = '(max-width: 1000px)';
 @Component({
   selector: 'app-control-room',
   imports: [AlertFeed, AskPanel, DecimalPipe, FleetMap, RouterLink],
-  providers: [LiveFleet],
   templateUrl: './control-room.html',
   styleUrl: './control-room.css',
 })
@@ -39,7 +38,7 @@ export class ControlRoom {
   private readonly groupNames = computed(() => new Map(this.fleet.groups().map((g) => [g.id, g.name])));
 
   constructor() {
-    this.fleet.start();
+    this.fleet.refresh();
     const clock = setInterval(() => this.now.set(Date.now()), 5_000);
     inject(DestroyRef).onDestroy(() => clearInterval(clock));
   }

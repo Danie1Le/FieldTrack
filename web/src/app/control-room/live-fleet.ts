@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth';
 import { Alert, AlertRule, AlertStatus, AssetGroup, Geofence, LiveAsset, readAlerts } from './live';
 
-/** The part of SignalR's HubConnection the Control room uses; tests fake it at this boundary. */
+/** The part of SignalR's HubConnection LiveFleet uses; tests fake it at this boundary. */
 export interface LiveHubConnection {
   on(event: 'AssetsUpdated', handler: (assets: LiveAsset[]) => void): void;
   on(event: 'AssetsRemoved', handler: (assetIds: string[]) => void): void;
@@ -36,10 +36,11 @@ export const LIVE_HUB = new InjectionToken<(accessToken: () => Promise<string>) 
 });
 
 /**
- * The fleet as the Control room shows it, kept live over SignalR. Pushes carry no delivery guarantee (ADR 0005), so
- * every (re)connect reloads the fleet over REST. SignalR's automatic reconnect covers a dropped connection; when the
- * connection closes for good (the API closes it when its access token expires, ADR 0002, or reconnecting gave up)
- * this starts a new one, which asks for a fresh token.
+ * The fleet as the Control room shows it, kept live over SignalR for as long as the user is signed in (SignedInPages).
+ * Pushes carry no delivery guarantee (ADR 0005), so every (re)connect and every return to the Control room reloads the
+ * fleet over REST. SignalR's automatic reconnect covers a dropped connection; when the connection closes for good (the
+ * API closes it when its access token expires, ADR 0002, or reconnecting gave up) this starts a new one, which asks for
+ * a fresh token.
  */
 @Injectable()
 export class LiveFleet {
@@ -58,6 +59,9 @@ export class LiveFleet {
   private retry?: ReturnType<typeof setTimeout>;
   /** One buffer per running load(): pushes that arrive meanwhile, replayed over its snapshot, which may be older than them. */
   private readonly pushedDuringLoads = new Set<(() => void)[]>();
+  /** Loads started, and the newest of them applied so far. */
+  private loads = 0;
+  private appliedLoad = 0;
   /** Where the last load's Active list ends: its oldest raise, and its newest creation. */
   private activeListEnd = { raisedAt: 0, createdAt: 0 };
 
@@ -69,9 +73,9 @@ export class LiveFleet {
   /** The same for Resolved Alerts. */
   readonly resolvedCutOff = signal(0);
   /**
-   * Every Active Alert, listed or cut off: the one Active count the Control room shows. It may be off until the next
-   * load, by as many Alerts as were Resolved while this load was reading, or when a push comes for a cut-off Alert that
-   * was created after every listed one.
+   * Every Active Alert, listed or cut off: the one Active count the Control room and the tab title show. It may be off
+   * until the next load, by as many Alerts as were Resolved while this load was reading, or when a push comes for a
+   * cut-off Alert that was created after every listed one.
    */
   readonly activeCount = computed(() => this.alerts().filter((a) => a.status !== 'Resolved').length + this.activeCutOff());
   readonly groups = signal<AssetGroup[]>([]);
@@ -107,9 +111,19 @@ export class LiveFleet {
     });
   }
 
-  /** Connects and loads the fleet; retries until the page closes. */
+  /** Connects and loads the fleet; retries until the user signs out or the tab closes. */
   start(): void {
     void this.connect();
+  }
+
+  /**
+   * Reads the fleet again when it is already live, as pushes can be lost; what is held stays until the answer. Not yet
+   * live, or reconnecting, the load on its way does the same.
+   */
+  refresh(): void {
+    if (this.connection() === 'live') {
+      void this.load();
+    }
   }
 
   /** Acknowledges an Open Alert as the signed-in user; rejects with the API's error. */
@@ -145,6 +159,8 @@ export class LiveFleet {
 
   /** Reads the fleet over REST; on failure drops the connection, so the reconnect path loads again. */
   private async load(): Promise<void> {
+    const load = ++this.loads;
+    const wasLive = this.connection() === 'live';
     const pushed: (() => void)[] = [];
     this.pushedDuringLoads.add(pushed);
     try {
@@ -157,6 +173,11 @@ export class LiveFleet {
         this.loadRules(),
         this.loadGeofences(),
       ]);
+      // Older than what a later load already applied.
+      if (load < this.appliedLoad) {
+        return;
+      }
+      this.appliedLoad = load;
       this.assets.set(assets);
       this.alerts.set([...active.alerts, ...resolved.alerts]);
       this.activeCutOff.set(active.cutOff);
@@ -166,8 +187,11 @@ export class LiveFleet {
         createdAt: Math.max(...active.alerts.map((a) => Date.parse(a.createdAt))),
       };
       pushed.forEach((apply) => apply());
-      this.failedConnects = 0;
-      this.connection.set('live');
+      // A refresh leaves the connection as it is: it may have been lost meanwhile.
+      if (!wasLive) {
+        this.failedConnects = 0;
+        this.connection.set('live');
+      }
     } catch {
       await this.hub.stop();
     } finally {
@@ -191,9 +215,12 @@ export class LiveFleet {
     };
   }
 
-  /** Applies a push now, and again over the snapshot of every load running meanwhile. */
+  /**
+   * Applies a push now, and again over the snapshot of every load running meanwhile. Before the fleet is live, only
+   * over the snapshot: until then there may be no fleet to apply it to.
+   */
   private pushed(apply: () => void): void {
-    if (this.pushedDuringLoads.size === 0) {
+    if (this.pushedDuringLoads.size === 0 || this.connection() === 'live') {
       apply();
     }
     this.pushedDuringLoads.forEach((pushed) => pushed.push(apply));
