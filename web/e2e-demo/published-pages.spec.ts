@@ -27,6 +27,29 @@ test('the sign-in page and every demo Asset answer 200 with the link preview tag
   }
 });
 
+test('the videos answer 200 from the same site, also when linked from an Asset page, and load only when opened', async ({ page, request, baseURL }) => {
+  const requested: string[] = [];
+  page.on('request', (r) => requested.push(r.url()));
+  const film = page.locator('.demo-banner').getByRole('link', { name: 'video' });
+  const address = (link: typeof film) => link.evaluate((a) => (a as HTMLAnchorElement).href);
+
+  await page.goto('assets/trk-001');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Haul truck 1');
+  expect(await address(film)).toBe(new URL('media/fieldtrack-film.mp4', baseURL).href);
+  await page.getByRole('link', { name: '← Control room' }).click();
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  const askVideo = page.getByRole('region', { name: 'Ask FieldTrack' }).getByRole('link', { name: 'video' });
+
+  for (const video of [await address(film), await address(askVideo)]) {
+    expect(video.startsWith(baseURL!), video).toBe(true);
+    const response = await request.head(video, { maxRedirects: 0 });
+    expect(response.status(), video).toBe(200);
+    expect(response.headers()['content-type']).toBe('video/mp4');
+  }
+
+  expect(requested.filter((url) => url.endsWith('.mp4') || !url.startsWith(baseURL!))).toEqual([]);
+});
+
 test('a shared Asset address opens that Asset, and an unknown address still loads the app', async ({ page }) => {
   await page.goto('assets/trk-001');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Haul truck 1');

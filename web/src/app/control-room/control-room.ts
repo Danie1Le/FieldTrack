@@ -2,6 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth';
+import { BROWSER_DEMO } from '../browser-demo';
 import { AlertFeed } from './alert-feed';
 import { AskPanel } from './ask-panel';
 import { alsoOffline, breachedSensors, groupByStatus, lastSeen, onMap } from './asset-status';
@@ -25,6 +26,7 @@ const narrow = '(max-width: 1000px)';
 export class ControlRoom {
   protected readonly auth = inject(AuthService);
   protected readonly fleet = inject(LiveFleet);
+  protected readonly browserDemo = inject(BROWSER_DEMO) !== null;
 
   protected readonly alsoOffline = alsoOffline;
   protected readonly tab = signal<'map' | 'assets' | 'alerts'>('map');

@@ -1,7 +1,8 @@
 /**
  * Prepares the built Browser demo (ADR 0008) for the address it is published at: `node publish-demo.mjs <address>`, once
  * after each `ng build --configuration production,demo`. It adds the tags that chat apps and social sites read for a link
- * preview, and writes a page for each shared address, because GitHub Pages answers 404 for a path with no file.
+ * preview, copies in the videos the demo links to, and writes a page for each shared address, because GitHub Pages answers
+ * 404 for a path with no file.
  */
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -36,7 +37,9 @@ const pageAt = (path) =>
 
 mkdirSync(new URL('assets/', dist), { recursive: true });
 mkdirSync(new URL('media/', dist), { recursive: true });
-copyFileSync(new URL('../docs/media/browser-demo-preview.png', import.meta.url), new URL(picture, dist));
+for (const file of [picture, 'media/fieldtrack-film.mp4', 'media/ask-fieldtrack.mp4']) {
+  copyFileSync(new URL(`../docs/${file}`, import.meta.url), new URL(file, dist));
+}
 
 // Pages answers /sign-in from sign-in.html with 200, but from sign-in/index.html with a redirect to /sign-in/.
 // An Asset's id is its Device's serial in lower case (src/app/demo/fleet.ts); the smoke test follows the demo's own links.

@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AuthService } from '../auth/auth';
+import { BROWSER_DEMO } from '../browser-demo';
 import { ControlRoom } from './control-room';
 import { LiveAsset } from './live';
 import { LiveFleet } from './live-fleet';
@@ -52,6 +53,18 @@ describe('ControlRoom', () => {
     assets.set([asset('Both', 'Alerting', false), ...others]);
     await fixture.whenStable();
     expect(rows()[0]).toEqual(['Both', '5 min ago']);
+  });
+
+  it.each([
+    ['ends the header with Sign out', null, ['Sign out']],
+    ['has no Sign out in the Browser demo, which has no session to leave', { site: { type: 'FeatureCollection', features: [] } }, ['Ask']],
+  ])('%s', async (_, browserDemo, buttons) => {
+    TestBed.overrideProvider(BROWSER_DEMO, { useValue: browserDemo });
+    const fixture = TestBed.createComponent(ControlRoom);
+    await fixture.whenStable();
+
+    const header = (fixture.nativeElement as HTMLElement).querySelector('header.bar')!;
+    expect([...header.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(buttons);
   });
 
   it('offers the Geofences page to Admins only', async () => {

@@ -19,19 +19,22 @@ describe('App', () => {
     expect(page.textContent).not.toContain('Browser demo');
   });
 
-  it('says on every page of the Browser demo that its data is simulated, with links to the video and the measured results', async () => {
+  it('says on every page of the Browser demo that its data is simulated, with links to the video, the results and the source', async () => {
     const banner = (await render(true)).querySelector('[role="note"]')!;
 
     expect(banner.textContent!.replace(/\s+/g, ' ').trim()).toBe(
       'Browser demo: simulated data running in your browser. The real FieldTrack ingests MQTT into PostgreSQL behind an ' +
-        'ASP.NET Core API: see the video and the measured results.',
+        'ASP.NET Core API: see the video, results and source.',
     );
     const links = [...banner.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([
-      ['the video', 'https://github.com/Danie1Le/FieldTrack#readme'],
-      ['the measured results', 'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md'],
+      // Relative to the demo's own site, so a fork plays its own copy.
+      ['video', 'media/fieldtrack-film.mp4'],
+      ['results', 'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md'],
+      ['source', 'https://github.com/Danie1Le/FieldTrack'],
     ]);
     expect([...banner.querySelectorAll('a')].map((a) => [a.target, a.rel])).toEqual([
+      ['_blank', 'noopener noreferrer'],
       ['_blank', 'noopener noreferrer'],
       ['_blank', 'noopener noreferrer'],
     ]);

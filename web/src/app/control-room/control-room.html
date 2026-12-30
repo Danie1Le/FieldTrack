@@ -16,7 +16,9 @@
     <a class="btn" routerLink="/users">Users</a>
   }
   <app-ask-panel />
-  <button type="button" class="btn" (click)="auth.signOut()">Sign out</button>
+  @if (!browserDemo) {
+    <button type="button" class="btn" (click)="auth.signOut()">Sign out</button>
+  }
 </header>
 
 <!-- Toggle buttons, not ARIA tabs: the columns stay plain sections, so there is no tabpanel or arrow-key model to wire.

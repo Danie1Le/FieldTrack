@@ -8,7 +8,7 @@ import { extname } from 'node:path';
 
 const site = new URL(process.argv[2]);
 const dist = new URL('../dist/fieldtrack-web/browser/', import.meta.url);
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.ico': 'image/x-icon' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
 const read = (path) => readFile(new URL(`./${path}`, dist)).catch(() => null);
 
 createServer(async (request, response) => {

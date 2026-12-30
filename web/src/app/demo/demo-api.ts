@@ -5,7 +5,7 @@ import { Reading } from '../control-room/live';
 import { BrowserSimulator, demoOperatorName } from './browser-simulator';
 import { devices, groups, northYard, rules } from './fleet';
 
-/** The Demo Operator's public sign-in, which the sign-in page offers after a sign out; not a secret. */
+/** The Demo Operator's public sign-in, which the sign-in page offers; not a secret. */
 const demoOperator = { email: 'demo-operator@browser-demo.invalid', password: 'browser-demo' };
 
 /**
