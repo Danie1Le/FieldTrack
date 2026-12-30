@@ -8,9 +8,10 @@ import { BROWSER_DEMO } from './browser-demo';
  * runs after each re-measure). Call it where `inject` works; the map is removed with the component.
  */
 export function baseMap(host: HTMLElement, onResize?: () => void): L.Map {
-  const map = L.map(host, { zoomControl: false }).setView([52.2, -1.1], 6);
-  L.control.zoom({ position: 'bottomleft' }).addTo(map);
   const browserDemo = inject(BROWSER_DEMO);
+  // Tiles are sharp only at whole zoom levels; without them a fitted view can fill the map.
+  const map = L.map(host, { zoomControl: false, zoomSnap: browserDemo ? 0.25 : 1 }).setView([52.2, -1.1], 6);
+  L.control.zoom({ position: 'bottomleft' }).addTo(map);
   if (browserDemo) {
     L.geoJSON(browserDemo.site, {
       attribution: 'Map tiles are off in the Browser demo',

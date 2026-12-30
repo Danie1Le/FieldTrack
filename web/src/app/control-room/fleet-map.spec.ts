@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import type { FeatureCollection } from 'geojson';
 import * as L from 'leaflet';
+import { BROWSER_DEMO } from '../browser-demo';
 import { FleetMap, markerElement } from './fleet-map';
-import { LiveAsset } from './live';
+import { Geofence, LiveAsset } from './live';
 
 const asset = (status: LiveAsset['status'], type: LiveAsset['type'] = 'Excavator'): LiveAsset => ({
   id: 'a',
@@ -30,6 +32,14 @@ describe('markerElement', () => {
   it('highlights the selected Asset', () => {
     expect(markerElement(asset('Normal'), true).classList).toContain('mk-sel');
   });
+});
+
+/** A square Geofence, 0.01 degrees wide, with this south-west corner. */
+const geofence = (name: string, south: number, west: number): Geofence => ({
+  id: name,
+  name,
+  kind: 'Inclusion',
+  area: { type: 'Polygon', coordinates: [[[west, south], [west + 0.01, south], [west + 0.01, south + 0.01], [west, south + 0.01], [west, south]]] },
 });
 
 describe('FleetMap', () => {
@@ -75,6 +85,181 @@ describe('FleetMap', () => {
     fixture.componentRef.setInput('assets', [at('a', 51.9, -1.9), at('b', 52.7, -0.4)]);
     await fixture.whenStable();
     expect([map.getZoom(), fitBounds.mock.calls.length]).toEqual([12, 1]);
+  });
+
+  describe('first view', () => {
+    const at = (id: string, latitude: number, longitude: number): LiveAsset =>
+      ({ ...asset('Normal'), id, latest: { latitude, longitude } as LiveAsset['latest'] });
+    const truck = at('truck', 51.5, -0.12);
+    const yard = geofence('Yard', 51.51, -0.1);
+    /** The corners of `truck` and `yard` together. */
+    const both: L.LatLngBoundsLiteral = [[51.5, -0.12], [51.52, -0.09]];
+    const england = { zoom: 6, lat: 52.2 };
+
+    /** The map before the fleet is read, `width` px wide (0: behind a tab); `resize` shows it at another width. */
+    async function emptyMap(width = 600) {
+      let measure = () => {};
+      vi.stubGlobal('ResizeObserver', class { constructor(resized: () => void) { measure = resized; } observe() {} disconnect() {} });
+      const size = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => size.getMockImplementation()!() as number);
+      const setView = vi.spyOn(L.Map.prototype, 'setView');
+      const fixture = TestBed.createComponent(FleetMap);
+      const map = setView.mock.contexts[0] as L.Map;
+      const set = async (inputs: { [name: string]: unknown }) => {
+        Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
+        await fixture.whenStable();
+      };
+      await set({ assets: [], loaded: false });
+      return {
+        map,
+        set,
+        host: fixture.nativeElement as HTMLElement,
+        view: () => ({ zoom: map.getZoom(), lat: +map.getCenter().lat.toFixed(3) }),
+        resize: (to: number) => {
+          size.mockReturnValue(to);
+          measure();
+        },
+      };
+    }
+
+    it.each([
+      ['the Assets first', { assets: [truck] }, { geofences: [yard] }],
+      ['the Geofences first', { geofences: [yard] }, { assets: [truck] }],
+    ])('holds the Assets and the Geofences together, with %s, and stays still through every later change', async (_, first, second) => {
+      const { map, set, view } = await emptyMap();
+      await set(first);
+      expect(view()).toEqual(england);
+
+      await set({ ...second, loaded: true });
+      expect(map.getBounds().contains(both)).toBe(true);
+      expect(map.getZoom()).toBe(14);
+
+      const fitted = view();
+      await set({ assets: [at('truck', 53, -2), at('new', 54, -3)] });
+      await set({ geofences: [geofence('Yard', 50, 1)] });
+      await set({ geofences: [] });
+      expect(view()).toEqual(fitted);
+    });
+
+    it('holds the Geofences when no Asset has a position yet', async () => {
+      const { map, set } = await emptyMap();
+      await set({ geofences: [yard], loaded: true });
+
+      expect(map.getBounds().contains([[51.51, -0.1], [51.52, -0.09]])).toBe(true);
+      expect(map.getZoom()).toBe(15);
+    });
+
+    it('waits for the first Asset or Geofence when there is none, and shows a single Asset from near', async () => {
+      const { set, view } = await emptyMap();
+      await set({ loaded: true });
+      expect(view()).toEqual(england);
+
+      await set({ assets: [truck] });
+      expect(view()).toEqual({ zoom: 16, lat: 51.5 });
+    });
+
+    it('is framed when a map behind a tab is first shown, and not again', async () => {
+      const { map, set, view, resize } = await emptyMap(0);
+      await set({ assets: [truck], geofences: [yard], loaded: true });
+      expect(view()).toEqual(england);
+
+      resize(340);
+      expect(map.getBounds().contains(both)).toBe(true);
+      const { zoom } = view();
+      resize(0);
+      resize(900);
+      expect(view().zoom).toBe(zoom);
+    });
+
+    it('leaves the view to someone who moved the map before the fleet was there', async () => {
+      const { host, set, view } = await emptyMap();
+      host.querySelector<HTMLElement>('.leaflet-control-zoom-in')!.click();
+      const chosen = view();
+      expect(chosen.zoom).toBe(7);
+
+      await set({ assets: [truck], geofences: [yard], loaded: true });
+      expect(view()).toEqual(chosen);
+    });
+
+    it('leaves the view on an Asset selected while the map was behind a tab', async () => {
+      const { set, view, resize } = await emptyMap(0);
+      await set({ assets: [truck], geofences: [yard], loaded: true });
+      await set({ focus: { id: 'truck' } });
+
+      resize(340);
+      expect(view()).toEqual({ zoom: 14, lat: 51.5 });
+    });
+
+    it('holds the whole site too in the Browser demo, whose Assets drive all over it', async () => {
+      const site: FeatureCollection = {
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[-0.13, 51.49], [-0.08, 51.52]] } }],
+      };
+      TestBed.overrideProvider(BROWSER_DEMO, { useValue: { site } });
+      const { map, set } = await emptyMap();
+      await set({ assets: [truck], geofences: [yard], loaded: true });
+
+      expect(map.getBounds().contains([[51.49, -0.13], [51.52, -0.08]])).toBe(true);
+    });
+  });
+
+  describe('names of Geofences', () => {
+    /** The map showing `geofences`; `names` are the ones to be read on it, `boxes` where the browser puts each (jsdom has no layout). */
+    async function named(...geofences: Geofence[]) {
+      vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+      const boxes: { [name: string]: DOMRect } = {};
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return boxes[this.textContent!] ?? new DOMRect();
+      });
+      const fixture = TestBed.createComponent(FleetMap);
+      const host: HTMLElement = fixture.nativeElement;
+      const show = async (...shown: Geofence[]) => {
+        fixture.componentRef.setInput('geofences', shown);
+        await fixture.whenStable();
+      };
+      fixture.componentRef.setInput('assets', [{ ...asset('Normal'), latest: { latitude: 51.5, longitude: -0.12 } }]);
+      await show(...geofences);
+      const labels = () => [...host.querySelectorAll<HTMLElement>('.gf-name')];
+      return { host, boxes, show, labels, names: () => labels().filter((l) => l.style.visibility !== 'hidden').map((l) => l.textContent) };
+    }
+
+    it('are on the map without hovering, as text, under the markers and out of the way of clicks', async () => {
+      const typed = '<img src=x onerror=alert(1)>';
+      const { labels, names, show } = await named(geofence('Yard', 51.5, -0.12), geofence(typed, 51.6, -0.12));
+
+      expect(names()).toEqual(['Yard', typed]);
+      expect(labels()[1].querySelector('img')).toBeNull();
+      expect(labels()[1].closest('.leaflet-shadow-pane')).not.toBeNull();
+      expect(labels()[1].classList).not.toContain('leaflet-interactive');
+
+      await show(geofence('Depot', 51.5, -0.12));
+      expect(names()).toEqual(['Depot']);
+    });
+
+    it.each([
+      ['a click on the map', '.leaflet-container', new MouseEvent('click', { bubbles: true })],
+      ['a click on a Geofence', '.gf', new MouseEvent('click', { bubbles: true })],
+      ['a click on a marker', '.leaflet-marker-icon', new MouseEvent('click', { bubbles: true })],
+      ['hovering a Geofence', '.gf', new MouseEvent('mouseover', { bubbles: true })],
+      ['Escape', '.leaflet-container', new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true })],
+    ])('stay after %s', async (_, target, event) => {
+      const { host, names } = await named(geofence('Yard', 51.5, -0.12), geofence('Depot', 51.6, -0.12));
+
+      host.parentElement!.querySelector(target)!.dispatchEvent(event);
+
+      expect(names()).toEqual(['Yard', 'Depot']);
+    });
+
+    it('leave out one that would lie on another, until zooming in parts them', async () => {
+      const { host, boxes, names, show } = await named();
+      Object.assign(boxes, { Yard: new DOMRect(100, 50, 60, 20), Depot: new DOMRect(150, 60, 60, 20), Quarry: new DOMRect(300, 50, 60, 20) });
+      await show(geofence('Yard', 51.5, -0.12), geofence('Depot', 51.501, -0.119), geofence('Quarry', 51.6, -0.12));
+      expect(names()).toEqual(['Yard', 'Quarry']);
+
+      boxes['Depot'] = new DOMRect(200, 60, 60, 20);
+      host.querySelector<HTMLElement>('.leaflet-control-zoom-in')!.click();
+      expect(names()).toEqual(['Yard', 'Depot', 'Quarry']);
+    });
   });
 
   describe('on a push', () => {

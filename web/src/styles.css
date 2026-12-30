@@ -82,3 +82,6 @@ button { cursor: pointer; }
 
 /* Geofences (geofence-layer.ts): Leaflet draws them as SVG paths; CSS outranks the stroke and fill it sets. */
 .gf { stroke: var(--accent); fill: var(--accent); fill-opacity: .08; }
+/* Its name (over any tile, so on its own background), in one line that cuts a long name short. */
+.leaflet-tooltip.gf-name { max-width: 160px; padding: 1px 6px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 600;
+  color: var(--fg); background: var(--panel); border-color: var(--accent); box-shadow: none; }

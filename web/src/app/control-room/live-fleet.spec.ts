@@ -508,6 +508,33 @@ describe('LiveFleet', () => {
     await vi.waitFor(() => expect(fleet.geofences().map((g) => g.name)).toEqual(['Yard']));
   });
 
+  it('is loaded once the Assets and the Geofences are both there, and stays so when the connection is lost', async () => {
+    fleet.start();
+    const reads = await snapshotReads();
+    reads.others.forEach((read) => read.flush([]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fleet.loaded()).toBe(false);
+
+    reads.assets.flush([truck('Normal')]);
+    await vi.waitFor(() => expect(fleet.loaded()).toBe(true));
+    hub.fire('reconnecting');
+    expect(fleet.loaded()).toBe(true);
+  });
+
+  it('is not loaded while the Geofences are still on their way, read again for a change during the first load', async () => {
+    fleet.start();
+    const reads = await snapshotReads();
+    hub.fire('GeofencesChanged');
+    reads.assets.flush([truck('Normal')]);
+    reads.others.forEach((read) => read.flush([]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fleet.loaded()).toBe(false);
+
+    api.expectOne('/api/geofences').flush([depot('Yard')]);
+    await vi.waitFor(() => expect(fleet.loaded()).toBe(true));
+    expect(fleet.geofences().map((g) => g.name)).toEqual(['Yard']);
+  });
+
   it('keeps the newest Geofence read when two reloads answer out of order', async () => {
     fleet.start();
     await serveSnapshot([]);

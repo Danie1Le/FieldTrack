@@ -22,11 +22,19 @@ describe('ControlRoom', () => {
     assets.set([]);
     groups.set([]);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    const fleet = { refresh: () => {}, assets, groups, rules: signal([]), geofences: signal([]), alerts: signal([]), activeCount, activeCutOff: signal(0), resolvedCutOff: signal(0), connection };
+    const fleet = { refresh: () => {}, assets, groups, rules: signal([]), geofences: signal([]), alerts: signal([]), activeCount, activeCutOff: signal(0), resolvedCutOff: signal(0), loaded: signal(true), connection };
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: AuthService, useValue: { isAdmin: admin } }, { provide: LiveFleet, useValue: fleet }] });
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('explains the letter of every Asset Type under the map', async () => {
+    const fixture = TestBed.createComponent(ControlRoom);
+    await fixture.whenStable();
+
+    const key = (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Marker letters"]')!;
+    expect([...key.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['T Truck', 'E Excavator', 'G Generator', 'S Sensor']);
+  });
 
   it('counts the Active Alerts on the Alerts tab', async () => {
     activeCount.set(2);

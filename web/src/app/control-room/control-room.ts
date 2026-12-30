@@ -6,9 +6,9 @@ import { BROWSER_DEMO } from '../browser-demo';
 import { usedByInputMethod } from '../input-method';
 import { AlertFeed } from './alert-feed';
 import { AskPanel } from './ask-panel';
-import { alsoOffline, breachedSensors, groupByStatus, lastSeen, onMap } from './asset-status';
+import { alsoOffline, breachedSensors, groupByStatus, kindLetter, lastSeen, onMap } from './asset-status';
 import { FleetMap } from './fleet-map';
-import { LiveAsset } from './live';
+import { LiveAsset, assetTypes } from './live';
 import { LiveFleet } from './live-fleet';
 
 /** Below this width the three columns become tabs (Dashboard UX, #20); matches the media query in control-room.css. */
@@ -30,6 +30,8 @@ export class ControlRoom {
   protected readonly browserDemo = inject(BROWSER_DEMO) !== null;
 
   protected readonly alsoOffline = alsoOffline;
+  protected readonly assetTypes = assetTypes;
+  protected readonly kindLetter = kindLetter;
   protected readonly tab = signal<'map' | 'assets' | 'alerts'>('map');
   protected readonly selected = signal<string | null>(null);
   /** Set on every selection, even of the selected Asset, so the map centres again after a pan. */

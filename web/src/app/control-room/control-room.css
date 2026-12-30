@@ -129,11 +129,41 @@
   min-height: 0;
 }
 
+.map-column {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .map {
+  flex: 1;
   border: 1px solid var(--line);
   border-radius: 12px;
   min-height: 300px;
   background: var(--map-bg);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+  font-size: 12px;
+}
+
+/* The letter as on a marker, in no Asset Status's colour. */
+.key b {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--panel);
+  background: var(--muted);
+  font-size: 11px;
 }
 
 table {
@@ -254,12 +284,9 @@ tr.asset.selected td:first-child {
     display: none;
   }
 
+  .columns[data-tab="map"] .map-column,
   .columns[data-tab="assets"] .assets,
   .columns[data-tab="alerts"] .alerts {
     display: flex;
-  }
-
-  .columns[data-tab="map"] .map {
-    display: block;
   }
 }

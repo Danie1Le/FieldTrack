@@ -10,10 +10,14 @@ describe('baseMap', () => {
     features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[-1, 52], [-1.1, 52.1]] } }],
   };
 
-  /** Builds the map and returns the layers it holds (the Leaflet module namespace cannot be spied on under ESM). */
-  function layersOf(browserDemo: { site: FeatureCollection } | null): L.Layer[] {
+  function mapOf(browserDemo: { site: FeatureCollection } | null): L.Map {
     TestBed.configureTestingModule({ providers: [{ provide: BROWSER_DEMO, useValue: browserDemo }] });
-    const map = TestBed.runInInjectionContext(() => baseMap(document.createElement('div')));
+    return TestBed.runInInjectionContext(() => baseMap(document.createElement('div')));
+  }
+
+  /** The layers the map holds (the Leaflet module namespace cannot be spied on under ESM). */
+  function layersOf(browserDemo: { site: FeatureCollection } | null): L.Layer[] {
+    const map = mapOf(browserDemo);
     const layers: L.Layer[] = [];
     map.eachLayer((layer) => layers.push(layer));
     return layers;
@@ -34,6 +38,13 @@ describe('baseMap', () => {
     expect(tiles).toHaveLength(1);
     expect(tiles[0].options.attribution).toContain('OpenStreetMap');
     expect(layers.some((l) => l instanceof L.GeoJSON)).toBe(false);
+  });
+
+  it.each([
+    ['only whole zoom levels with tiles, which blur between them', null, 1],
+    ['quarter zoom levels in the Browser demo, so a fitted view fills the map', { site }, 0.25],
+  ])('takes %s', (_, browserDemo, step) => {
+    expect(mapOf(browserDemo).options.zoomSnap).toBe(step);
   });
 
   it('draws the site shapes and requests no tiles in the Browser demo', () => {

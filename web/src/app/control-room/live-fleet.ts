@@ -81,11 +81,15 @@ export class LiveFleet {
   readonly groups = signal<AssetGroup[]>([]);
   readonly rules = signal<AlertRule[]>([]);
   readonly geofences = signal<Geofence[]>([]);
+  /** The Assets and the Geofences have been read at least once; before that, an empty list may only be on its way. */
+  readonly loaded = computed(() => this.assetsRead() && this.geofencesRead());
+  private readonly assetsRead = signal(false);
+  private readonly geofencesRead = signal(false);
   readonly connection = signal<'connecting' | 'live' | 'reconnecting'>('connecting');
 
   private readonly loadGroups = this.newestRead('/api/asset-groups', this.groups);
   private readonly loadRules = this.newestRead('/api/alert-rules', this.rules);
-  private readonly loadGeofences = this.newestRead('/api/geofences', this.geofences);
+  private readonly loadGeofences = this.newestRead('/api/geofences', this.geofences, this.geofencesRead);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -179,6 +183,7 @@ export class LiveFleet {
       }
       this.appliedLoad = load;
       this.assets.set(assets);
+      this.assetsRead.set(true);
       this.alerts.set([...active.alerts, ...resolved.alerts]);
       this.activeCutOff.set(active.cutOff);
       this.resolvedCutOff.set(resolved.cutOff);
@@ -202,15 +207,16 @@ export class LiveFleet {
   /**
    * Reads a list that its push (GeofencesChanged and the like) only names. The push carries no change to replay, so
    * reads are ordered instead: a read answering after a newer one is dropped, as it may predate the change that the
-   * newer one was sent for.
+   * newer one was sent for. `stored` turns true with the first answer kept.
    */
-  private newestRead<T>(url: string, into: WritableSignal<T[]>): () => Promise<void> {
+  private newestRead<T>(url: string, into: WritableSignal<T[]>, stored?: WritableSignal<boolean>): () => Promise<void> {
     let reads = 0;
     return async () => {
       const read = ++reads;
       const items = await firstValueFrom(this.http.get<T[]>(url));
       if (read === reads) {
         into.set(items);
+        stored?.set(true);
       }
     };
   }
