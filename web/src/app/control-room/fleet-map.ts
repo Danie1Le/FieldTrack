@@ -143,17 +143,19 @@ export class FleetMap {
 
   /** Hides each name that would lie on one already shown, until zooming in parts them; hovering the shape still tells it. */
   private arrangeNames(): void {
-    const taken: L.Bounds[] = [];
-    this.names.eachLayer((layer) => {
-      const name = layer as L.Tooltip;
-      // Leaflet centres a name by its width, which is none while the map is behind a tab.
-      name.update();
+    const names = this.names.getLayers() as L.Tooltip[];
+    // Leaflet centres a name by its width, which is none while the map is behind a tab.
+    names.forEach((name) => name.update());
+    const boxes = names.map((name) => {
       const { left, top, right, bottom } = name.getElement()!.getBoundingClientRect();
-      const box = L.bounds([left, top], [right, bottom]);
-      const free = !taken.some((other) => other.overlaps(box));
+      return L.bounds([left, top], [right, bottom]);
+    });
+    const taken: L.Bounds[] = [];
+    names.forEach((name, i) => {
+      const free = !taken.some((other) => other.overlaps(boxes[i]));
       name.getElement()!.style.visibility = free ? '' : 'hidden';
       if (free) {
-        taken.push(box);
+        taken.push(boxes[i]);
       }
     });
   }

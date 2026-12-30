@@ -34,6 +34,8 @@ export function geofenceName(geofence: Geofence, shape: L.Polygon): L.Tooltip {
   return L.tooltip([bounds.getNorth(), bounds.getCenter().lng], {
     content: nameElement(geofence),
     className: 'gf-name',
+    // Leaflet closes every other tooltip on a click anywhere on the map.
+    permanent: true,
     pane: 'shadowPane',
     direction: 'center',
     offset: [0, -12],

@@ -217,7 +217,7 @@ describe('FleetMap', () => {
         fixture.componentRef.setInput('geofences', shown);
         await fixture.whenStable();
       };
-      fixture.componentRef.setInput('assets', []);
+      fixture.componentRef.setInput('assets', [{ ...asset('Normal'), latest: { latitude: 51.5, longitude: -0.12 } }]);
       await show(...geofences);
       const labels = () => [...host.querySelectorAll<HTMLElement>('.gf-name')];
       return { host, boxes, show, labels, names: () => labels().filter((l) => l.style.visibility !== 'hidden').map((l) => l.textContent) };
@@ -234,6 +234,20 @@ describe('FleetMap', () => {
 
       await show(geofence('Depot', 51.5, -0.12));
       expect(names()).toEqual(['Depot']);
+    });
+
+    it.each([
+      ['a click on the map', '.leaflet-container', new MouseEvent('click', { bubbles: true })],
+      ['a click on a Geofence', '.gf', new MouseEvent('click', { bubbles: true })],
+      ['a click on a marker', '.leaflet-marker-icon', new MouseEvent('click', { bubbles: true })],
+      ['hovering a Geofence', '.gf', new MouseEvent('mouseover', { bubbles: true })],
+      ['Escape', '.leaflet-container', new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true })],
+    ])('stay after %s', async (_, target, event) => {
+      const { host, names } = await named(geofence('Yard', 51.5, -0.12), geofence('Depot', 51.6, -0.12));
+
+      host.parentElement!.querySelector(target)!.dispatchEvent(event);
+
+      expect(names()).toEqual(['Yard', 'Depot']);
     });
 
     it('leave out one that would lie on another, until zooming in parts them', async () => {
