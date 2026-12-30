@@ -47,6 +47,13 @@ ol {
   padding: 12px;
 }
 
+.cut-off {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
 .sev {
   border-radius: 2px;
 }

@@ -69,6 +69,7 @@ const overheat = (status: Alert['status'], id = 'alert-1', raisedAt = '2026-11-1
   resolvedBy: null,
   note: null,
   latched: false,
+  createdAt: raisedAt,
   fromBacklog: false,
 });
 
@@ -122,10 +123,20 @@ describe('LiveFleet', () => {
   }
 
   /** Answers the reads a (re)connect makes over REST. */
-  async function serveSnapshot(assets: LiveAsset[], active: Alert[] = [], resolved: Alert[] = []) {
+  async function serveSnapshot(
+    assets: LiveAsset[],
+    active: Alert[] = [],
+    resolved: Alert[] = [],
+    totals?: { active: number; resolved: number },
+  ) {
     const reads = await snapshotReads();
     reads.assets.flush(assets);
-    reads.others.forEach((read, i) => read.flush(i === 2 ? active : i === 3 ? resolved : []));
+    const total = (count?: number) => (count === undefined ? {} : { headers: { 'X-Total-Count': `${count}` } });
+    const alerts = [
+      { body: active, options: total(totals?.active) },
+      { body: resolved, options: total(totals?.resolved) },
+    ];
+    reads.others.forEach((read, i) => read.flush(alerts[i - 2]?.body ?? [], alerts[i - 2]?.options));
     await vi.waitFor(() => expect(fleet.connection()).toBe('live'));
   }
 
@@ -242,6 +253,100 @@ describe('LiveFleet', () => {
     hub.fire('AlertUpdated', overheat('Open'));
 
     expect(fleet.alerts().map((a) => a.status)).toEqual(['Resolved']);
+  });
+
+  describe('when the Active list is cut off', () => {
+    // Two rows stand in for the API's 500; three more Active Alerts are older than both.
+    const listed = [overheat('Open', 'alert-5', '2026-11-17T10:05:00Z'), overheat('Open', 'alert-4', '2026-11-17T10:04:00Z')];
+    const cutOff = (status: Alert['status'], id = 'alert-1') => overheat(status, id, '2026-11-17T10:01:00Z');
+    const ids = () => fleet.alerts().map((a) => a.id);
+
+    beforeEach(async () => {
+      fleet.start();
+      await serveSnapshot([], listed, [overheat('Resolved', 'alert-0')], { active: 5, resolved: 40 });
+    });
+
+    it('counts the Active Alerts it did not list, and says how many each list leaves out', () => {
+      expect(fleet.activeCount()).toBe(5);
+      expect(fleet.activeCutOff()).toBe(3);
+      expect(fleet.resolvedCutOff()).toBe(39);
+    });
+
+    it('counts an Alert raised live once, however often it is pushed', () => {
+      hub.fire('AlertRaised', overheat('Open', 'alert-6', '2026-11-17T10:06:00Z'));
+      hub.fire('AlertRaised', overheat('Open', 'alert-6', '2026-11-17T10:06:00Z'));
+
+      expect(fleet.activeCount()).toBe(6);
+      expect(ids()).toContain('alert-6');
+    });
+
+    it('counts and lists an Alert raised live by an old Reading, as after a Coverage gap', () => {
+      hub.fire('AlertRaised', { ...cutOff('Open', 'alert-late'), createdAt: '2026-11-17T10:30:00Z' });
+
+      expect(fleet.activeCount()).toBe(6);
+      expect(ids()).toContain('alert-late');
+    });
+
+    it('takes a listed Alert off the count when it is Resolved, once', () => {
+      hub.fire('AlertUpdated', overheat('Acknowledged', 'alert-5', '2026-11-17T10:05:00Z'));
+      expect(fleet.activeCount()).toBe(5);
+
+      hub.fire('AlertUpdated', overheat('Resolved', 'alert-5', '2026-11-17T10:05:00Z'));
+      hub.fire('AlertUpdated', overheat('Resolved', 'alert-5', '2026-11-17T10:05:00Z'));
+
+      expect(fleet.activeCount()).toBe(4);
+      expect(fleet.activeCutOff()).toBe(3);
+    });
+
+    it('takes a cut-off Alert off the count when it is Resolved, once, and shows it in History', () => {
+      hub.fire('AlertUpdated', cutOff('Resolved'));
+      hub.fire('AlertUpdated', cutOff('Resolved'));
+
+      expect(fleet.activeCount()).toBe(4);
+      expect(fleet.activeCutOff()).toBe(2);
+      expect(fleet.alerts().find((a) => a.id === 'alert-1')?.status).toBe('Resolved');
+    });
+
+    it('keeps a cut-off Alert cut off when it is Acknowledged, or its raise is pushed late', () => {
+      hub.fire('AlertUpdated', cutOff('Acknowledged'));
+      hub.fire('AlertRaised', cutOff('Open', 'alert-2'));
+
+      expect(fleet.activeCount()).toBe(5);
+      expect(ids()).toEqual(['alert-5', 'alert-4', 'alert-0']);
+    });
+
+    it('leaves the count alone when an Alert is raised and Resolved in one commit', () => {
+      hub.fire('AlertUpdated', overheat('Resolved', 'alert-blip', '2026-11-17T10:07:00Z'));
+
+      expect(fleet.activeCount()).toBe(5);
+    });
+
+    it('starts from the new total after a reconnect, with the pushes of that load on top', async () => {
+      hub.fire('AlertUpdated', cutOff('Resolved'));
+      hub.fire('reconnecting');
+      hub.fire('reconnected');
+      const reload = await snapshotReads();
+      hub.fire('AlertRaised', overheat('Open', 'alert-7', '2026-11-17T10:07:00Z'));
+      hub.fire('AlertUpdated', cutOff('Resolved', 'alert-2'));
+      reload.assets.flush([]);
+      reload.others.forEach((read, i) => (i === 2 ? read.flush(listed, { headers: { 'X-Total-Count': '900' } }) : read.flush([])));
+      await vi.waitFor(() => expect(fleet.connection()).toBe('live'));
+
+      expect(fleet.activeCount()).toBe(900);
+      expect(fleet.activeCutOff()).toBe(897);
+      expect(fleet.resolvedCutOff()).toBe(0);
+    });
+  });
+
+  it('treats an answer without a total as the whole list', async () => {
+    fleet.start();
+    await serveSnapshot([], [overheat('Open')]);
+
+    hub.fire('AlertRaised', overheat('Open', 'alert-old', '2026-11-17T09:00:00Z'));
+
+    expect(fleet.activeCount()).toBe(2);
+    expect(fleet.activeCutOff()).toBe(0);
+    expect(fleet.resolvedCutOff()).toBe(0);
   });
 
   it('Acknowledges and Resolves through the API and shows the answer before its push arrives', async () => {

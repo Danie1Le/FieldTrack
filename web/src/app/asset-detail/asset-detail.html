@@ -74,6 +74,9 @@
     }
 
     <h2>Alerts on this Asset</h2>
+    @if (cutOff(); as note) {
+      <p class="muted cut-off">{{ note }}</p>
+    }
     <ul class="alerts">
       @for (alert of alerts(); track alert.id) {
         <li class="sev-{{ alert.severity }}">

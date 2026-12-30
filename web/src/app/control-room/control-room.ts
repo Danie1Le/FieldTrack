@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth';
-import { AlertFeed, activeAlerts } from './alert-feed';
+import { AlertFeed } from './alert-feed';
 import { AskPanel } from './ask-panel';
 import { breachedSensors, groupByStatus, lastSeen, onMap } from './asset-status';
 import { FleetMap } from './fleet-map';
@@ -35,8 +35,6 @@ export class ControlRoom {
   private readonly now = signal(Date.now());
 
   protected readonly groups = computed(() => groupByStatus(this.fleet.assets()));
-  /** Shown on the Alerts tab, which is all a phone sees of the feed until it is opened. */
-  protected readonly activeAlerts = computed(() => activeAlerts(this.fleet.alerts()).length);
   private readonly groupNames = computed(() => new Map(this.fleet.groups().map((g) => [g.id, g.name])));
 
   constructor() {

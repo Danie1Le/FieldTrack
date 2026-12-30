@@ -92,10 +92,10 @@ describe('AssetDetail', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  async function load(history: Reading[] = readings, alerts: object[] = [alert]) {
+  async function load(history: Reading[] = readings, alerts: object[] = [alert], total?: number) {
     api.expectOne('/api/assets/truck-7').flush({ id: 'truck-7', name: 'Haul truck 7', type: 'Truck', assetGroupId: null, archived: false });
     api.expectOne('/api/alert-rules').flush([overheat]);
-    api.expectOne('/api/alerts?assetId=truck-7').flush(alerts);
+    api.expectOne('/api/alerts?assetId=truck-7').flush(alerts, total === undefined ? {} : { headers: { 'X-Total-Count': `${total}` } });
     api.expectOne((r) => r.url === '/api/assets/truck-7/readings').flush(history);
     await settled();
   }
@@ -133,6 +133,24 @@ describe('AssetDetail', () => {
       'raised 16 Nov 23:50:00 · acknowledged 17 Nov 00:05:00 by Sam · resolved 17 Nov 09:10:05',
       'raised 16 Nov 23:50:00 · resolved 17 Nov 09:10:05',
     ]);
+  });
+
+  it('says when its Alerts are cut off, and only then', async () => {
+    const note = () => page.querySelector('.cut-off')?.textContent ?? null;
+    await load(readings, [alert], 1240);
+    expect(note()).toBe('Showing the newest 1 of 1,240 Alerts.');
+
+    // Another Asset, whose Alerts are all listed.
+    fixture.componentRef.setInput('id', 'truck-8');
+    await settled();
+    expect(note()).toBeNull();
+    api.expectOne('/api/assets/truck-8').flush({ id: 'truck-8', name: 'Loader 8', type: 'Loader', assetGroupId: null, archived: false });
+    api.expectOne('/api/alert-rules').flush([]);
+    api.expectOne('/api/alerts?assetId=truck-8').flush([alert], { headers: { 'X-Total-Count': '1' } });
+    await settled();
+
+    expect(page.querySelectorAll('.alerts li')).toHaveLength(1);
+    expect(note()).toBeNull();
   });
 
   it('asks the history endpoint for [now - 24 h, now) by Device time, thinned to what the map draws', async () => {

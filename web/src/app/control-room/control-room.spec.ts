@@ -5,35 +5,16 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AuthService } from '../auth/auth';
 import { ControlRoom } from './control-room';
-import { Alert } from './live';
 import { LiveFleet } from './live-fleet';
 
-const alert = (id: string, status: Alert['status']): Alert => ({
-  id,
-  alertRuleId: 'rule-1',
-  assetId: 'truck-1',
-  severity: 'Warning',
-  message: 'Fuel 9.5 %, below 10',
-  status,
-  raisedAt: '2026-11-17T10:00:00Z',
-  resolvedAt: null,
-  resolveReason: status === 'Resolved' ? 'Cleared' : null,
-  acknowledgedBy: status === 'Acknowledged' ? 'Sam' : null,
-  acknowledgedAt: null,
-  resolvedBy: null,
-  note: null,
-  latched: false,
-  fromBacklog: false,
-});
-
 describe('ControlRoom', () => {
-  const alerts = signal<Alert[]>([]);
+  const activeCount = signal(0);
   const admin = signal(false);
 
   beforeEach(() => {
     admin.set(false);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    const fleet = { start: () => {}, assets: signal([]), groups: signal([]), rules: signal([]), geofences: signal([]), alerts, connection: signal('live') };
+    const fleet = { start: () => {}, assets: signal([]), groups: signal([]), rules: signal([]), geofences: signal([]), alerts: signal([]), activeCount, activeCutOff: signal(0), resolvedCutOff: signal(0), connection: signal('live') };
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: AuthService, useValue: { isAdmin: admin } }] });
     TestBed.overrideComponent(ControlRoom, { set: { providers: [{ provide: LiveFleet, useValue: fleet }] } });
   });
@@ -41,16 +22,16 @@ describe('ControlRoom', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('counts the Active Alerts on the Alerts tab', async () => {
-    alerts.set([alert('a', 'Open'), alert('b', 'Acknowledged'), alert('c', 'Resolved')]);
+    activeCount.set(2);
     const fixture = TestBed.createComponent(ControlRoom);
     const tab = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('nav button')].at(-1)!.textContent!.trim();
 
     await fixture.whenStable();
     expect(tab()).toBe('Alerts 2');
 
-    alerts.update((list) => [...list, alert('d', 'Open')]);
+    activeCount.set(1240);
     await fixture.whenStable();
-    expect(tab()).toBe('Alerts 3');
+    expect(tab()).toBe('Alerts 1,240');
   });
 
   it('offers the Geofences page to Admins only', async () => {

@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { Alert, AlertRule, AssetType, Reading, reasonLabels, timeFormat } from '../control-room/live';
+import { Alert, AlertRule, AssetType, Reading, cutOffNote, readAlerts, reasonLabels, timeFormat } from '../control-room/live';
 import { problemsOf } from '../problems';
 import { maxDrawn, positionAt, ruleLines } from './replay';
 import { ReplayMap } from './replay-map';
@@ -56,6 +56,8 @@ export class AssetDetail {
   protected readonly asset = signal<Asset | null>(null);
   protected readonly rules = signal<AlertRule[]>([]);
   protected readonly alerts = signal<Alert[]>([]);
+  /** The note over the Alerts when the API cut the list off. */
+  protected readonly cutOff = signal<string | null>(null);
   protected readonly readings = signal<Reading[]>([]);
   protected readonly loading = signal(true);
   protected readonly problem = signal<string | null>(null);
@@ -168,16 +170,18 @@ export class AssetDetail {
     this.asset.set(null);
     this.rules.set([]);
     this.alerts.set([]);
+    this.cutOff.set(null);
     try {
-      const [asset, rules, alerts] = await Promise.all([
+      const [asset, rules, { alerts, cutOff }] = await Promise.all([
         firstValueFrom(this.http.get<Asset>(`/api/assets/${encodeURIComponent(id)}`)),
         firstValueFrom(this.http.get<AlertRule[]>('/api/alert-rules')),
-        firstValueFrom(this.http.get<Alert[]>('/api/alerts', { params: { assetId: id } })),
+        readAlerts(this.http, { assetId: id }),
       ]);
       if (read === this.assetReads) {
         this.asset.set(asset);
         this.rules.set(rules);
         this.alerts.set(alerts);
+        this.cutOff.set(cutOffNote(alerts.length, cutOff));
       }
     } catch (error) {
       if (read === this.assetReads) {
