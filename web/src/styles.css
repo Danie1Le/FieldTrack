@@ -25,6 +25,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Rows and sections that keep-focus.ts gives focus to: inside their edge, as the list around them would cut the ring off. */
+:is(tr, li, section, [role='region'])[tabindex='-1']:focus-visible { outline-offset: -2px; }
 .muted { color: var(--muted); }
 .mono { font-family: var(--font-data); font-variant-numeric: tabular-nums; font-size: .86em; }
 
