@@ -169,22 +169,26 @@ public sealed class DatabaseMaintenanceTests(FieldTrackFixture fixture) : Integr
     [Fact]
     public async Task A_Reading_key_delete_takes_the_oldest_up_to_its_limit_and_keeps_a_key_exactly_at_the_cutoff()
     {
-        var cutoff = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
+        // Far ahead, so the shared host's own purge, which may still be running, never takes these keys.
+        var cutoff = new DateTimeOffset(2100, 1, 2, 0, 0, 0, TimeSpan.Zero);
         await using var database = await OpenAsync();
         await using var scope = Fixture.Api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<FieldTrackDbContext>();
-        (await db.DeleteReadingKeysAsync(cutoff, 2, CancellationToken)).ShouldBe(0);
+        (await DeleteAsync(DateTimeOffset.MinValue)).ShouldBeNull();
         // Newest first, so the order they are deleted in is not the order they were stored in.
         await InsertKeysAsync(database, seq: 4, cutoff);
         await InsertKeysAsync(database, seq: 3, cutoff.AddMilliseconds(-1));
         await InsertKeysAsync(database, seq: 2, cutoff.AddDays(-1));
         await InsertKeysAsync(database, seq: 1, cutoff.AddDays(-2));
 
-        (await db.DeleteReadingKeysAsync(cutoff, 2, CancellationToken)).ShouldBe(2);
+        (await DeleteAsync(DateTimeOffset.MinValue)).ShouldBe(cutoff.AddDays(-1));
         (await KeySequenceNumbersAsync(database)).ShouldBe([3L, 4L]);
-        (await db.DeleteReadingKeysAsync(cutoff, 2, CancellationToken)).ShouldBe(1);
-        (await db.DeleteReadingKeysAsync(cutoff, 2, CancellationToken)).ShouldBe(0);
+        (await DeleteAsync(cutoff)).ShouldBeNull();
+        (await DeleteAsync(cutoff.AddMilliseconds(-1))).ShouldBe(cutoff.AddMilliseconds(-1));
+        (await DeleteAsync(DateTimeOffset.MinValue)).ShouldBeNull();
         (await KeySequenceNumbersAsync(database)).ShouldBe([4L]);
+
+        Task<DateTimeOffset?> DeleteAsync(DateTimeOffset from) => db.DeleteReadingKeysAsync(from, cutoff, 2, CancellationToken);
     }
 
     // Keys with consecutive Sequence numbers from seq, all at one Device time.

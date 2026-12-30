@@ -79,12 +79,13 @@ public sealed partial class DatabaseMaintenanceJob(IServiceScopeFactory scopes, 
 
         var keyCutoff = now - ReadingKeyRetention;
         var started = time.GetTimestamp();
-        int deleted;
+        DateTimeOffset? from = DateTimeOffset.MinValue;
         do
         {
-            deleted = await db.DeleteReadingKeysAsync(keyCutoff, ReadingKeyPurgeSize, cancellationToken);
+            // From the last Device time deleted, not after it: more keys may share it.
+            from = await db.DeleteReadingKeysAsync(from.Value, keyCutoff, ReadingKeyPurgeSize, cancellationToken);
         }
-        while (deleted == ReadingKeyPurgeSize && time.GetElapsedTime(started) < _readingKeyPurgeLimit);
+        while (from is not null && time.GetElapsedTime(started) < _readingKeyPurgeLimit);
     }
 
     [LoggerMessage(LogLevel.Error, "Database maintenance failed; retrying in an hour.")]
