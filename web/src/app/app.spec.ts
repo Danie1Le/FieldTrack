@@ -49,7 +49,7 @@ describe('App', () => {
     const banner = page.querySelector<HTMLElement>('[role="note"]')!;
     const hide = banner.querySelector('button')!;
     expect(hide.parentElement!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-      `${lineStart}: Acknowledge or Resolve one, or open an Asset. Hide tip`,
+      `Hide tip ${lineStart}: Acknowledge or Resolve one, or open an Asset.`,
     );
     // Static text: a live region would announce it again.
     expect(page.querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull();

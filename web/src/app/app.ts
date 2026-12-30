@@ -17,9 +17,9 @@ import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
         </p>
         @if (tipShown()) {
           <p>
-            The first 30 seconds bring three simulated Alerts: Acknowledge or Resolve one, or open an Asset.
             <!-- The button leaves with the line, so the banner takes the focus first. -->
             <button type="button" (click)="banner.focus(); tipShown.set(false)">Hide tip</button>
+            The first 30 seconds bring three simulated Alerts: Acknowledge or Resolve one, or open an Asset.
           </p>
         }
       </div>
@@ -35,9 +35,9 @@ import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
     .demo-banner:focus-visible { outline-offset: -2px; }
     .demo-banner p { margin: 0; }
     .demo-banner a { color: var(--accent); }
-    /* Right after the sentence and not at the edge, where the Ask button moves to once the line is gone. 24 px to click;
-       the margin keeps it from making its text line taller. */
-    .demo-banner button { margin: -4px 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 12px; white-space: nowrap; }
+    /* On the first text line: from the second, a double click would land on the Ask button that moves up there once the
+       line is gone. 24 px to click; the margin keeps it from making the line taller. */
+    .demo-banner button { float: right; margin: -4px 0 -4px 8px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 12px; white-space: nowrap; }
   `,
   host: { '[class.with-banner]': 'browserDemo' },
 })

@@ -60,8 +60,12 @@ test('the line on what to try hides by mouse and by keyboard, stays away on ever
   await expect(line).toBeVisible();
   // Two lines of text, three in a wider font.
   expect((await line.boundingBox())!.height).toBeLessThanOrEqual(60);
+  const button = (await hide.boundingBox())!;
   await hide.click();
   await expect(line).toHaveCount(0);
+  // The page moves up under the pointer: the second click of a double click must not land on another control.
+  const under = ([x, y]: number[]) => document.elementFromPoint(x, y)!.closest('a, button')?.textContent ?? null;
+  expect(await page.evaluate(under, [button.x + button.width / 2, button.y + button.height / 2])).toBeNull();
 
   await page.getByRole('navigation', { name: 'Control room view' }).getByRole('button', { name: 'Assets' }).click();
   await page.getByRole('link', { name: 'Haul truck 1' }).click();
