@@ -101,8 +101,8 @@ public abstract class IntegrationTest(FieldTrackFixture fixture) : IAsyncLifetim
     }
 
     /// <summary>A payload carrying only an engine temperature, for Alert Rule tests.</summary>
-    protected static string Temp(long seq, DateTimeOffset deviceTime, double engineTempC) =>
-        TelemetryPublisher.Payload(1, seq, deviceTime, more: FormattableString.Invariant($",\"engineTempC\":{engineTempC}"));
+    protected static string Temp(long seq, DateTimeOffset deviceTime, double engineTempC, int boot = 1) =>
+        TelemetryPublisher.Payload(boot, seq, deviceTime, more: FormattableString.Invariant($",\"engineTempC\":{engineTempC}"));
 
     /// <summary>Reads until <paramref name="done"/> holds or <paramref name="within"/> (30 s by default: only a failing test waits that long, and a shared CI runner can be several times slower than a laptop) passes, and returns the last value read.</summary>
     protected static async Task<T> EventuallyAsync<T>(Func<Task<T>> read, Func<T, bool> done, TimeSpan? within = null)

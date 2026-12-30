@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FieldTrack.Api.Live;
+using Npgsql;
 
 namespace FieldTrack.IntegrationTests;
 
@@ -227,6 +228,84 @@ public sealed class RuleLifecycleTests(FieldTrackFixture fixture) : AlertTest(fi
     }
 
     [Fact]
+    public async Task A_Device_that_starts_again_at_Boot_1_raises_Alerts_on_the_running_worker_once_its_old_Reading_keys_are_purged()
+    {
+        await using var api = await StartIngestAsync();
+        using var admin = await AdminClientAsync(api);
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await using var database = await OpenDatabaseAsync();
+        await using var publisher = await TelemetryPublisher.ConnectAsync(Fixture);
+        await publisher.PublishAsync("TRK-007", Temp(0, DateTimeOffset.UtcNow, 90, boot: 57));
+        (await EventuallyAsync(() => SqlAsync(database, "SELECT last_boot FROM alert_rule_states"), boot => boot is not null)).ShouldBe(57);
+
+        // As if that Reading was taken 9 days ago. A new host runs the maintenance job on startup.
+        await SqlAsync(database, "UPDATE reading_keys SET device_time = device_time - interval '9 days'");
+        await using var maintenance = Fixture.Api.WithWebHostBuilder(_ => { });
+        maintenance.StartServer();
+        (await EventuallyAsync(() => SqlAsync(database, "SELECT count(*) FROM reading_keys"), keys => keys is 0L)).ShouldBe(0L);
+
+        var seq = 0;
+        var active = await EventuallyAsync(
+            async () =>
+            {
+                await publisher.PublishAsync("TRK-007", Temp(seq++, DateTimeOffset.UtcNow, 110, boot: 1));
+                return await ListAsync(admin, "/alerts?active=true");
+            },
+            alerts => alerts.Length > 0);
+
+        // Stored, so nothing but the rule state can hold the Alert back.
+        (await SqlAsync(database, "SELECT count(*) > 0 FROM readings WHERE boot = 1")).ShouldBe(true);
+        active.ShouldHaveSingleItem().GetProperty("reading").GetProperty("boot").GetInt32().ShouldBe(1);
+        await publisher.PublishAsync("TRK-007", Temp(seq, DateTimeOffset.UtcNow, 90, boot: 1));
+        await ActiveAlertsWhenAsync(admin, alerts => alerts.Length == 0);
+    }
+
+    [Fact]
+    public async Task Forgetting_Readings_without_a_key_raises_the_Alert_Rule_version_only_when_there_is_one_to_forget()
+    {
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 90, boot: 57)]);
+        await using var database = await OpenDatabaseAsync();
+        var version = await VersionAsync(database);
+
+        await ForgetReadingsWithoutKeyAsync();
+        (await VersionAsync(database)).ShouldBe(version);
+        await PurgeKeysAsync(boot: 57);
+        (await VersionAsync(database)).ShouldBe(version + 1);
+        await ForgetReadingsWithoutKeyAsync();
+        (await VersionAsync(database)).ShouldBe(version + 1);
+    }
+
+    [Fact]
+    public async Task Forgetting_waits_for_a_running_batch_and_keeps_the_newer_Reading_it_evaluated()
+    {
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 90, boot: 57), Received(1, DateTimeOffset.UtcNow, 90, boot: 57)]);
+        await using var batch = await OpenDatabaseAsync();
+        // The rule last evaluated Sequence number 0, whose key is gone; the key of 1 is still there.
+        await SqlAsync(batch, "UPDATE alert_rule_states SET last_sequence_number = 0");
+        await SqlAsync(batch, "DELETE FROM reading_keys WHERE seq = 0");
+        var version = await VersionAsync(batch);
+        await using var transaction = await batch.BeginTransactionAsync(CancellationToken);
+        // What a batch does: hold the Alert Rule version while it writes rule state.
+        await SqlAsync(batch, "SELECT version FROM alert_rule_version FOR SHARE");
+
+        var forget = ForgetReadingsWithoutKeyAsync();
+        await LockWaitsAsync(1);
+        await SqlAsync(batch, "UPDATE alert_rule_states SET last_sequence_number = 1");
+        await transaction.CommitAsync(CancellationToken);
+        await forget;
+
+        (await SqlAsync(batch, "SELECT last_sequence_number FROM alert_rule_states")).ShouldBe(1L);
+        (await VersionAsync(batch)).ShouldBe(version);
+    }
+
+    [Fact]
     public async Task A_rule_edit_that_comes_while_a_batch_is_storing_waits_for_it_and_resolves_the_Alert_it_raised()
     {
         await using var api = await StartIngestAsync();
@@ -349,6 +428,8 @@ public sealed class RuleLifecycleTests(FieldTrackFixture fixture) : AlertTest(fi
         var alert = (await ListAsync(admin, "/alerts?active=true")).ShouldHaveSingleItem().GetProperty("id").GetString()!;
         return (device, asset, rule, alert);
     }
+
+    private static async Task<long> VersionAsync(NpgsqlConnection database) => (long)(await SqlAsync(database, "SELECT version FROM alert_rule_version"))!;
 
     private static async Task<JsonElement[]> ActiveAlertsWhenAsync(HttpClient admin, Func<JsonElement[], bool> done)
     {

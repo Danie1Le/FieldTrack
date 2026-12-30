@@ -10,7 +10,7 @@ using Npgsql;
 
 namespace FieldTrack.IntegrationTests;
 
-public sealed class DatabaseMaintenanceTests(FieldTrackFixture fixture) : IntegrationTest(fixture)
+public sealed class DatabaseMaintenanceTests(FieldTrackFixture fixture) : AlertTest(fixture)
 {
     [Fact]
     public async Task Startup_creates_daily_Reading_partitions_from_7_days_back_to_7_days_ahead()
@@ -189,6 +189,65 @@ public sealed class DatabaseMaintenanceTests(FieldTrackFixture fixture) : Integr
         (await KeySequenceNumbersAsync(database)).ShouldBe([4L]);
 
         Task<DateTimeOffset?> DeleteAsync(DateTimeOffset from) => db.DeleteReadingKeysAsync(from, cutoff, 2, CancellationToken);
+    }
+
+    [Fact]
+    public async Task Rule_states_forget_Readings_whose_keys_are_gone_also_when_the_purge_stops_at_its_time_limit()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 90, boot: 57)]);
+        await using var database = await OpenAsync();
+        await SqlAsync(database, "UPDATE reading_keys SET device_time = device_time - interval '40 days'");
+        await InsertKeysAsync(database, seq: 1, now.AddDays(-30), count: 2 * DatabaseMaintenanceJob.ReadingKeyPurgeSize);
+
+        await using var api = Fixture.Api.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(new HurriedTimeProvider())));
+        api.StartServer();
+
+        (await EventuallyAsync(() => SqlAsync(database, "SELECT last_boot FROM alert_rule_states"), boot => boot is DBNull)).ShouldBe(DBNull.Value);
+        (await KeySequenceNumbersAsync(database)).Length.ShouldBe(DatabaseMaintenanceJob.ReadingKeyPurgeSize + 1);
+    }
+
+    [Fact]
+    public async Task Looking_for_Readings_without_a_key_does_not_scan_the_Reading_keys()
+    {
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 90)]);
+        await using var database = await OpenAsync();
+        await InsertKeysAsync(database, seq: 1, DateTimeOffset.UtcNow, count: 20_000);
+        await using var scope = Fixture.Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FieldTrackDbContext>();
+        // Postgres publishes a session's scan counts between transactions, so within one they only grow. The lookup joins this
+        // one, as it finds nothing to forget.
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken);
+        var (scansBefore, probesBefore) = await ScansAsync();
+
+        await db.ForgetReadingsWithoutKeyAsync(CancellationToken);
+
+        var (scans, probes) = await ScansAsync();
+        (scans - scansBefore).ShouldBe(0);
+        (probes - probesBefore).ShouldBe(1);
+
+        async Task<(long Sequential, long ByIndex)> ScansAsync()
+        {
+            var counts = await db.Database
+                .SqlQuery<long>($"""SELECT unnest(ARRAY[seq_scan, idx_scan]) AS "Value" FROM pg_stat_xact_user_tables WHERE relname = 'reading_keys'""")
+                .ToListAsync(CancellationToken);
+            return (counts[0], counts[1]);
+        }
+    }
+
+    // Every look at the clock finds 11 minutes gone, past the purge's limit.
+    private sealed class HurriedTimeProvider : TimeProvider
+    {
+        private long _timestamp;
+
+        public override long GetTimestamp() => Interlocked.Add(ref _timestamp, 11 * 60 * TimestampFrequency);
     }
 
     // Keys with consecutive Sequence numbers from seq, all at one Device time.

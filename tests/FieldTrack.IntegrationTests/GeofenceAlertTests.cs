@@ -95,6 +95,30 @@ public sealed class GeofenceAlertTests(FieldTrackFixture fixture) : AlertTest(fi
         alerts.ShouldHaveSingleItem().GetProperty("reading").GetProperty("sequenceNumber").GetInt64().ShouldBe(3);
     }
 
+    [Fact]
+    public async Task A_Device_that_starts_again_at_Boot_1_after_its_keys_were_purged_is_judged_from_the_baseline_it_left()
+    {
+        await using var api = await StartIngestAsync();
+        using var admin = await AdminClientAsync(api);
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        var geofence = await CreateAsync(admin, "/geofences", Depot(-0.13));
+        await CreateAsync(admin, "/alert-rules", Rule("GeofenceExit", geofence, assetId: asset));
+        var t = DateTimeOffset.UtcNow;
+        await using var database = await OpenDatabaseAsync();
+        await using var publisher = await TelemetryPublisher.ConnectAsync(Fixture);
+        await publisher.PublishAsync("TRK-007", At(0, t, InsideLat, boot: 57));
+        (await EventuallyAsync(() => SqlAsync(database, "SELECT last_boot FROM alert_rule_states"), boot => boot is not null)).ShouldBe(57);
+
+        await PurgeKeysAsync(boot: 57);
+        // Outside at once: an exit only if the rule still knows that the Asset was inside.
+        await publisher.PublishAsync("TRK-007", At(0, t.AddSeconds(1), OutsideLat));
+        await AlertsWhenAsync(admin, alerts => alerts.Length > 0);
+        await publisher.PublishAsync("TRK-007", At(1, t.AddSeconds(2), InsideLat));
+        var alerts = await AlertsWhenAsync(admin, alerts => alerts.Any(alert => alert.GetProperty("status").GetString() == "Resolved"));
+
+        alerts.ShouldHaveSingleItem().GetProperty("resolveReason").GetString().ShouldBe("Cleared");
+    }
+
 #pragma warning disable IDE1006 // JSON property names
     private sealed record GeofenceRuleRequest(string name, string kind, string? assetId, string? assetGroupId, string severity, bool enabled, string geofenceId);
 #pragma warning restore IDE1006
@@ -110,7 +134,7 @@ public sealed class GeofenceAlertTests(FieldTrackFixture fixture) : AlertTest(fi
     private static GeofenceRuleRequest Rule(string kind, string geofence, string? assetId = null, string? assetGroupId = null) =>
         new("Depot rule", kind, assetId, assetGroupId, "Warning", true, geofence);
 
-    private static string At(long seq, DateTimeOffset deviceTime, double lat, double lon = Lon) => TelemetryPublisher.Payload(1, seq, deviceTime, lat, lon);
+    private static string At(long seq, DateTimeOffset deviceTime, double lat, double lon = Lon, int boot = 1) => TelemetryPublisher.Payload(boot, seq, deviceTime, lat, lon);
 
     private static async Task<JsonElement[]> AlertsWhenAsync(HttpClient admin, Func<JsonElement[], bool> done)
     {

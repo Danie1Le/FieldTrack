@@ -65,7 +65,8 @@ internal static class BootState
         {
             throw new SimulatorException(
                 $"The state file {path} is unreadable ({exception.Message}). Fix it, or delete it and reset the database too: "
-                + "deleting restarts every Device's Boot at 1, and Readings already stored under those Boots make the new ones duplicates.",
+                + "deleting restarts every Device's Boot at 1. For up to 8 days, Readings already stored under those Boots then make the new "
+                + "ones duplicates, and Threshold and Geofence rules raise no Alerts.",
                 exception);
         }
     }

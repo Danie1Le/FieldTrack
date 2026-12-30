@@ -67,6 +67,64 @@ public sealed class ThresholdAlertTests(FieldTrackFixture fixture) : AlertTest(f
     }
 
     [Fact]
+    public async Task An_Active_Alert_is_not_raised_again_and_clears_when_its_Device_starts_again_at_Boot_1_after_the_key_purge()
+    {
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 110, boot: 57)]);
+        await PurgeKeysAsync(boot: 57);
+
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 111)]);
+        var open = (await ListAsync(admin, "/alerts")).ShouldHaveSingleItem();
+        await WriteAsync([Received(1, DateTimeOffset.UtcNow, 90)]);
+        var cleared = (await ListAsync(admin, "/alerts")).ShouldHaveSingleItem();
+
+        open.GetProperty("status").GetString().ShouldBe("Open");
+        open.GetProperty("reading").GetProperty("boot").GetInt32().ShouldBe(57);
+        cleared.GetProperty("resolveReason").GetString().ShouldBe("Cleared");
+    }
+
+    [Fact]
+    public async Task A_manual_resolve_still_holds_back_a_second_Alert_after_the_key_purge_until_the_condition_clears()
+    {
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 110, boot: 57)]);
+        var alert = (await ListAsync(admin, "/alerts")).ShouldHaveSingleItem().GetProperty("id").GetString();
+        using (var resolved = await admin.PostAsync($"/alerts/{alert}/resolve", content: null, CancellationToken))
+        {
+            resolved.EnsureSuccessStatusCode();
+        }
+
+        await PurgeKeysAsync(boot: 57);
+
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 111)]);
+        (await ListAsync(admin, "/alerts?active=true")).ShouldBeEmpty();
+        await WriteAsync([Received(1, DateTimeOffset.UtcNow, 90)]);
+        await WriteAsync([Received(2, DateTimeOffset.UtcNow, 110)]);
+        (await ListAsync(admin, "/alerts?active=true")).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_rule_keeps_its_order_until_the_key_of_its_last_evaluated_Reading_is_gone_whatever_newer_keys_there_are()
+    {
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 90, boot: 57)]);
+
+        await ForgetReadingsWithoutKeyAsync();
+        await WriteAsync([Received(0, DateTimeOffset.UtcNow, 110)]);
+        (await ListAsync(admin, "/alerts")).ShouldBeEmpty();
+
+        await PurgeKeysAsync(boot: 57);
+        await WriteAsync([Received(1, DateTimeOffset.UtcNow, 110)]);
+        (await ListAsync(admin, "/alerts")).ShouldHaveSingleItem().GetProperty("reading").GetProperty("sequenceNumber").GetInt64().ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_rule_on_an_Asset_Group_raises_one_Alert_per_Asset_and_disabled_rules_raise_nothing()
     {
         await using var api = await StartIngestAsync();
