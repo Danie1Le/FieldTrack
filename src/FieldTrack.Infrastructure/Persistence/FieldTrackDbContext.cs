@@ -141,6 +141,26 @@ public sealed class FieldTrackDbContext(DbContextOptions<FieldTrackDbContext> op
         return Database.ExecuteSqlRawAsync(sql.ToString(), cancellationToken);
     }
 
+    /// <summary>
+    /// Deletes up to <paramref name="limit"/> Reading keys with a Device time from <paramref name="from"/> to before
+    /// <paramref name="before"/>, oldest first, in one statement (ADR 0003). Returns the newest Device time it deleted, which
+    /// is where the next call starts, or null when it deleted none: none are left, or another host is deleting the same ones.
+    /// </summary>
+    public async Task<DateTimeOffset?> DeleteReadingKeysAsync(DateTimeOffset from, DateTimeOffset before, int limit, CancellationToken cancellationToken)
+    {
+        // The order makes Postgres read the device_time index, and the array makes it fetch the rows by address, instead of
+        // scanning the table for either. Keys are never updated, so an address cannot move in between.
+        // Deleted keys stay in the index until VACUUM, so without the lower bound each call would read past all of them again.
+        var newest = await Database.SqlQuery<DateTimeOffset>($"""
+            WITH deleted AS (
+                DELETE FROM reading_keys WHERE ctid = ANY(ARRAY(
+                    SELECT ctid FROM reading_keys WHERE device_time >= {from} AND device_time < {before} ORDER BY device_time LIMIT {limit}))
+                RETURNING device_time)
+            SELECT device_time AS "Value" FROM deleted ORDER BY device_time DESC LIMIT 1
+            """).ToListAsync(cancellationToken);
+        return newest is [var last] ? last : null;
+    }
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder builder)
     {
