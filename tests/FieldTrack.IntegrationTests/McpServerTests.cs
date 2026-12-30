@@ -206,7 +206,7 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
     }
 
     [Fact]
-    public async Task List_alerts_refuses_to_answer_from_a_list_the_API_cut_short()
+    public async Task List_alerts_refuses_a_filter_of_its_own_only_when_the_API_cut_the_list_short()
     {
         await using var api = DemoApi();
         using var admin = await AdminClientAsync(api);
@@ -226,13 +226,23 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
         await using var mcp = McpServerFor(api);
         await using var client = await ConnectAsync(mcp);
 
-        var everything = await client.CallToolAsync("list_alerts", cancellationToken: CancellationToken);
+        var everything = JsonElement.Parse(await CallAsync(client, "list_alerts"));
+        var resolvedOnTruck = JsonElement.Parse(await CallAsync(client, "list_alerts", new() { ["status"] = "Resolved", ["assetId"] = truck }));
+        var ofRule = await client.CallToolAsync("list_alerts", new Dictionary<string, object?> { ["alertRuleId"] = silent }, cancellationToken: CancellationToken);
         // The 500th Alert returned is about 8.3 h old, so a range from 10 h ago needs Alerts the API did not return.
         var pastTheOldest = await client.CallToolAsync(
             "list_alerts", new Dictionary<string, object?> { ["from"] = Iso(now.AddHours(-10)), ["to"] = Iso(now) }, cancellationToken: CancellationToken);
         var lastHour = JsonDocument.Parse(await CallAsync(client, "list_alerts", new() { ["from"] = Iso(now.AddHours(-1)), ["to"] = Iso(now) })).RootElement;
 
-        foreach (var refused in new[] { everything, pastTheOldest })
+        // The API applies these filters, so its total is the count.
+        foreach (var counted in new[] { everything, resolvedOnTruck })
+        {
+            counted.GetProperty("count").GetInt32().ShouldBe(501);
+            counted.GetProperty("alerts").GetArrayLength().ShouldBe(50);
+        }
+
+        // The API does not know these, and the list it cut short may miss some of their Alerts.
+        foreach (var refused in new[] { ofRule, pastTheOldest })
         {
             refused.IsError.ShouldBe(true);
             refused.Content.OfType<TextContentBlock>().Single().Text.ShouldContain("this call needs older ones, so its count is unknown");
@@ -241,6 +251,17 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
         // The exact count comes with only the newest 50.
         lastHour.GetProperty("count").GetInt32().ShouldBe(60);
         lastHour.GetProperty("alerts").GetArrayLength().ShouldBe(50);
+
+        // Exactly as many Alerts as the API lists: nothing is cut off, so the same calls are answered.
+        await using (var database = await OpenDatabaseAsync())
+        {
+            await SqlAsync(database, "DELETE FROM alerts WHERE raised_at = (SELECT min(raised_at) FROM alerts)");
+        }
+
+        foreach (var arguments in new Dictionary<string, object?>[] { new() { ["alertRuleId"] = silent }, new() { ["from"] = Iso(now.AddHours(-10)), ["to"] = Iso(now) } })
+        {
+            JsonElement.Parse(await CallAsync(client, "list_alerts", arguments)).GetProperty("count").GetInt32().ShouldBe(500);
+        }
     }
 
     [Fact]

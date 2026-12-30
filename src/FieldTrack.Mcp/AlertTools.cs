@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
@@ -8,15 +9,12 @@ namespace FieldTrack.Mcp;
 [McpServerToolType]
 internal sealed class AlertTools(FieldTrackApi api)
 {
-    // The most Alerts the API's list returns, newest first (AlertsController).
-    private const int ApiMaxAlerts = 500;
-
     // How many Alerts a result lists; count says how many matched, so a count question never needs the list.
     private const int MaxListed = 50;
 
     /// <summary>Lists Alerts, Active and Resolved, filtered by status, Asset, Alert Rule and time raised.</summary>
     [McpServerTool(Name = "list_alerts", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Lists Alerts as {count, alerts}: count is how many Alerts match, alerts the newest 50 of them (all, if 50 or fewer), newest first by raisedAt: id, alertRuleId, assetId, severity (Warning or Critical), status (Open, Acknowledged or Resolved), message, raisedAt and, once Resolved, resolvedAt. raisedAt is the Device time of the Reading that raised it; an Offline Alert's is when the silence was noticed. Times are ISO 8601 UTC. Every argument is an optional filter; give from and to together. The API lists only the newest 500 Alerts; a call that needs older ones is refused: give assetId, status Active or Resolved, or a from within the newest 500.")]
+    [Description("Lists Alerts as {count, alerts}: count is how many Alerts match, alerts the newest 50 of them (all, if 50 or fewer), newest first by raisedAt: id, alertRuleId, assetId, severity (Warning or Critical), status (Open, Acknowledged or Resolved), message, raisedAt and, once Resolved, resolvedAt. raisedAt is the Device time of the Reading that raised it; an Offline Alert's is when the silence was noticed. Times are ISO 8601 UTC. Every argument is an optional filter; give from and to together. The API lists only the newest 500 Alerts; a call with status Open or Acknowledged, alertRuleId, or from and to that needs older ones is refused: give assetId, status Active or Resolved, or a from within the newest 500.")]
     public async Task<string> ListAlertsAsync(
         [Description("Active (Open or Acknowledged: still needs attention), Open (Active and not Acknowledged), Acknowledged or Resolved; leave out for every Alert.")] string? status = null,
         [Description("Only this Asset's Alerts: an id from list_assets.")] Guid? assetId = null,
@@ -64,12 +62,21 @@ internal sealed class AlertTools(FieldTrackApi api)
             query.Add($"assetId={assetId}");
         }
 
-        var alerts = (await api.GetAsync<List<Alert>>($"alerts?{string.Join('&', query)}", cancellationToken))!;
-        // The API returns only its newest Alerts; when it returns that many, older ones this call asks for may be cut off.
-        if (alerts.Count >= ApiMaxAlerts && (from is null || alerts[^1].RaisedAt >= from))
+        var (listed, headers) = await api.GetWithHeadersAsync<List<Alert>>($"alerts?{string.Join('&', query)}", cancellationToken);
+        var alerts = listed!;
+        // The API's AlertsController.TotalHeader: how many Alerts match active and assetId, though it lists only the newest.
+        // It is always sent; an answer without it fails the call, as nothing else tells whether the list is whole.
+        var total = int.Parse(headers.GetValues("X-Total-Count").Single(), CultureInfo.InvariantCulture);
+        if (status is not ("Open" or "Acknowledged") && alertRuleId is null && from is null)
+        {
+            return ToolJson.Serialize(new AlertList(total, alerts.Take(MaxListed)));
+        }
+
+        // The API does not apply the other filters, so older Alerts that match them may be among the ones it cut off.
+        if (total > alerts.Count && (from is null || alerts[^1].RaisedAt >= from))
         {
             throw new McpException(
-                $"The API lists only the newest {ApiMaxAlerts} Alerts{(assetId is null ? "" : " of this Asset")}, back to {alerts[^1].RaisedAt:O}; this call needs older ones, so its count is unknown. "
+                $"The API lists only the newest {alerts.Count} Alerts{(assetId is null ? "" : " of this Asset")}, back to {alerts[^1].RaisedAt:O}; this call needs older ones, so its count is unknown. "
                 + "Give assetId, or status Active or Resolved, or a from after that time.");
         }
 
