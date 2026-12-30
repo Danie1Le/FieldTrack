@@ -59,21 +59,25 @@ export class AlertFeed {
 
   constructor() {
     const host: HTMLElement = inject(ElementRef).nativeElement;
-    let held: { control: HTMLElement; places: ReturnType<typeof placesNear> } | null = null;
+    let held: { control: HTMLElement; places: ReturnType<typeof placesNear>; scroll: boolean } | null = null;
+    let form: string | null = null;
     const redrawn = () => [this.fleet.alerts(), this.resolving()];
     // Runs before the list is redrawn: what has keyboard focus now.
     effect(() => {
       redrawn();
       const control = document.activeElement as HTMLElement;
-      held = host.contains(control) ? { control, places: placesNear(control) } : null;
+      // Only the user opens or closes the Resolve form; the rest can be a push, which must not scroll the list.
+      const scroll = this.resolving() !== form;
+      form = this.resolving();
+      held = host.contains(control) ? { control, places: placesNear(control), scroll } : null;
     });
     // An action or a push can move that control, which drops its focus, or take it off the page: then focus goes on to
     // the Alert's note or its Resolve button, or with the Alert gone from the list to the next one.
     afterRenderEffect(() => {
       redrawn();
       if (held) {
-        const { control, places } = held;
-        focusFirst([control, places[0]?.querySelector('textarea, .acts button:last-child'), ...places], control);
+        const { control, places, scroll } = held;
+        focusFirst([control, places[0]?.querySelector('textarea, .acts button:last-child'), ...places], control, scroll);
       }
     });
   }

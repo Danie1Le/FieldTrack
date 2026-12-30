@@ -373,17 +373,22 @@ describe('AlertFeed', () => {
       expect(note.value).toBe('Crew on');
     });
 
-    it('scrolls the list only when it goes on to another control, not when a push moves the one that has it', async () => {
-      button(row('second'), 'Resolve')!.focus();
+    it('scrolls the list only when the Resolve form opens or closes, never for a push', async () => {
+      button(row('second'), 'Acknowledge')!.focus();
       const focus = vi.spyOn(HTMLElement.prototype, 'focus');
-      const moved = button(row('second'), 'Resolve')!;
-      await show([second, third, alert('new', '2026-11-17T10:30:00Z'), alert('late', '2026-11-17T10:05:00Z')]);
+      const late = alert('late', '2026-11-17T10:05:00Z');
+      const moved = button(row('second'), 'Acknowledge')!;
+      await show([second, third, alert('new', '2026-11-17T10:30:00Z'), late]);
       expect(focused()).toBe(moved);
       expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
 
-      fleet.acknowledge.mockImplementation(answer({ ...second, status: 'Acknowledged', acknowledgedBy: 'Sam' }));
-      await press('second', 'Acknowledge');
+      // Acknowledged by someone else: the button that had focus is gone.
+      await show([{ ...second, status: 'Acknowledged', acknowledgedBy: 'Sam' }, third, late]);
       expect(focused()).toBe(button(row('second'), 'Resolve'));
+      expect(focus.mock.lastCall).toEqual([{ preventScroll: true }]);
+
+      await press('second', 'Resolve');
+      expect(focused()).toBe(row('second').querySelector('textarea'));
       expect(focus.mock.lastCall).toEqual([{ preventScroll: false }]);
     });
 
