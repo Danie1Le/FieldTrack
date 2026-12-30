@@ -17,8 +17,9 @@ import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
     <router-outlet />
   `,
   styles: `
-    /* With the banner: it takes its own row and the routed page fills the rest, so its 100% height cannot overflow. */
-    :host(.with-banner) { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    /* With the banner: it takes its own row, and a page of 100% height fills the rest. A page as tall as its content keeps
+       that height and the document scrolls, as without the banner: a stretched one would be squeezed into the row. */
+    :host(.with-banner) { display: grid; grid-template-rows: auto minmax(0, 1fr); align-items: start; }
     :host(.with-banner) router-outlet { display: none; }
     .demo-banner { margin: 0; padding: 6px 16px; font-size: 13px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
     .demo-banner a { color: var(--accent); }
