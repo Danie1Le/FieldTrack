@@ -53,6 +53,15 @@ public sealed class AuthStartupTests(FieldTrackFixture fixture) : IntegrationTes
         replaced.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task Startup_names_the_Admin_settings_when_the_temporary_password_is_too_weak()
+    {
+        await WithUsersAsync(async users => await users.DeleteAsync((await users.FindByEmailAsync(AdminEmail)).ShouldNotBeNull()));
+        await using var api = Fixture.Api.WithWebHostBuilder(builder => builder.UseSetting(UserSeeder.AdminPasswordKey, "short"));
+
+        Should.Throw<InvalidOperationException>(() => api.CreateClient()).Message.ShouldContain(UserSeeder.AdminPasswordKey);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not base64")]
@@ -62,6 +71,6 @@ public sealed class AuthStartupTests(FieldTrackFixture fixture) : IntegrationTes
         await using var api = Fixture.Api.WithWebHostBuilder(builder => builder
             .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SigningKey)}", signingKey));
 
-        Should.Throw<OptionsValidationException>(() => api.CreateClient());
+        Should.Throw<OptionsValidationException>(() => api.CreateClient()).Message.ShouldContain("FIELDTRACK_AUTH_SIGNING_KEY");
     }
 }

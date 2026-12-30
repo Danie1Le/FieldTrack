@@ -64,12 +64,12 @@ services:
       ConnectionStrings__FieldTrack: Host=postgres;Database=fieldtrack;Username=fieldtrack;Password=fieldtrack;Gss Encryption Mode=Disable
       Broker__Host: mosquitto
       Broker__Port: "1883"
-      # Secrets come from the shell or an untracked .env file, never from this file (#23).
-      # The API refuses to start without a signing key: base64 of 32 random bytes.
-      Auth__SigningKey: ${FIELDTRACK_AUTH_SIGNING_KEY:-}
-      FIELDTRACK_ADMIN_EMAIL: ${FIELDTRACK_ADMIN_EMAIL:-}
+      # Secrets come from the shell or an untracked .env file (copy .env.example), never from this file (#23).
+      # `:?` makes compose stop and name the setting when it is missing or empty, `down` and `logs` included.
+      Auth__SigningKey: ${FIELDTRACK_AUTH_SIGNING_KEY:?set it in .env, see .env.example}
+      FIELDTRACK_ADMIN_EMAIL: ${FIELDTRACK_ADMIN_EMAIL:?set it in .env, see .env.example}
       # Temporary password only: the first Admin must replace it at first sign-in (POST /auth/change-password, #61).
-      FIELDTRACK_ADMIN_PASSWORD: ${FIELDTRACK_ADMIN_PASSWORD:-}
+      FIELDTRACK_ADMIN_PASSWORD: ${FIELDTRACK_ADMIN_PASSWORD:?set it in .env, see .env.example}
       # Demo mode, off unless the password is set: the Demo Operator is reset to it on every start and the login page
       # shows both (ADR 0002).
       FIELDTRACK_DEMO_EMAIL: ${FIELDTRACK_DEMO_EMAIL:-}

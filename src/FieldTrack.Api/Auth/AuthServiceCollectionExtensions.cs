@@ -31,7 +31,7 @@ public static class AuthServiceCollectionExtensions
         services.AddOptions<AuthOptions>()
             .BindConfiguration(AuthOptions.SectionName)
             .ValidateDataAnnotations()
-            .Validate(options => options.HasStrongSigningKey(), $"{AuthOptions.SectionName}:{nameof(AuthOptions.SigningKey)} must be base64 of at least 256 bits.")
+            .Validate(options => options.HasStrongSigningKey(), $"{AuthOptions.SectionName}:{nameof(AuthOptions.SigningKey)} (FIELDTRACK_AUTH_SIGNING_KEY for docker compose) must be base64 of at least 256 bits.")
             .ValidateOnStart();
 
         services.AddOptions<DemoOperatorOptions>()
