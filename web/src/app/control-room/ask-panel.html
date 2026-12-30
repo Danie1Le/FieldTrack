@@ -64,7 +64,8 @@
             (input)="draft.set(question.value)"
             (keydown.enter)="enter($event)"
           ></textarea>
-          <button type="submit" class="btn btn-solid" [disabled]="working() || !draft().trim()">Send</button>
+          <!-- aria-disabled, as a disabled button would drop keyboard focus; send() ignores the press. -->
+          <button type="submit" class="btn btn-solid" [attr.aria-disabled]="working() || !draft().trim() || null">Send</button>
         </form>
       }
     </section>

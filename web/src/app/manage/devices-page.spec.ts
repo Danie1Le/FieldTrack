@@ -218,7 +218,7 @@ describe('DevicesPage', () => {
         api.expectOne({ method: 'DELETE', url: `/api/devices/${gone.id}` }).flush(null, { status: 204, statusText: 'No Content' });
         await serve(left, []);
       };
-      await remove(device('trk7', 'TRK-007'), [trk8, trk9]);
+      await remove(trk7, [trk8, trk9]);
       await remove(trk8, [trk7, trk9]);
       expect(document.activeElement).toBe(row('TRK-009'));
 

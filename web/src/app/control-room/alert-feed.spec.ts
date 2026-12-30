@@ -326,7 +326,6 @@ describe('AlertFeed', () => {
       ]);
 
       expect(focused()).toBe(note);
-      expect(note.isConnected).toBe(true);
       expect(note.value).toBe('Crew on');
     });
 

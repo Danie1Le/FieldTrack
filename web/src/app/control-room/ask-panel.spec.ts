@@ -160,7 +160,7 @@ describe('AskPanel', () => {
       await ask('Which Assets are offline?');
 
       expect(working()).toBe('Working on it…');
-      expect(page().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+      expect(page().querySelector('button[type="submit"]')!.getAttribute('aria-disabled')).toBe('true');
 
       const sent = await answer({ answer: 'T-102 is offline.', toolCalls: [] });
 
@@ -255,6 +255,31 @@ describe('AskPanel', () => {
       await ask('Which Assets are offline, please?');
       const sent = await answer({ answer: 'T-102 is offline.', toolCalls: [] });
       expect(sent).toEqual({ messages: [{ role: 'User', content: 'Which Assets are offline, please?' }] });
+    });
+
+    it('keeps keyboard focus on Send, which sends neither an empty question nor a second one while the agent works', async () => {
+      const send = page().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const field = page().querySelector<HTMLTextAreaElement>('#ask-question')!;
+      const press = async (question: string) => {
+        field.value = question;
+        field.dispatchEvent(new Event('input'));
+        await settle();
+        send.focus();
+        send.click();
+        await settle();
+      };
+      await press('  ');
+      expect(send.getAttribute('aria-disabled')).toBe('true');
+      api.expectNone('/api/ask');
+
+      await press('Which Assets are offline?');
+      expect(document.activeElement).toBe(send);
+      await press('Since when?');
+
+      // One request only: expectOne fails on two.
+      expect(await answer({ answer: 'T-102 is offline.', toolCalls: [] })).toEqual({ messages: [{ role: 'User', content: 'Which Assets are offline?' }] });
+      expect(document.activeElement).toBe(send);
+      expect(send.getAttribute('aria-disabled')).toBeNull();
     });
 
     it('sends on Enter, but not on the Enter that picks characters in an input method (IME)', async () => {
