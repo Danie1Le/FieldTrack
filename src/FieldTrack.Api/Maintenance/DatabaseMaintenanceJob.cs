@@ -29,8 +29,7 @@ public sealed partial class DatabaseMaintenanceJob(IServiceScopeFactory scopes, 
     public static readonly TimeSpan ReadingKeyRetention = TelemetryPayload.MaxLate + TimeSpan.FromDays(1);
 
     /// <summary>
-    /// The most Reading keys one statement, and so one transaction, deletes, so the first purge of a
-    /// table that grew for months is many short transactions and not one long one.
+    /// The most Reading keys one transaction deletes, so a large purge is many short transactions and not one long one.
     /// </summary>
     public const int ReadingKeyPurgeSize = 10_000;
 
@@ -78,7 +77,6 @@ public sealed partial class DatabaseMaintenanceJob(IServiceScopeFactory scopes, 
         var rejectedCutoff = now - RejectedMessageRetention;
         await db.RejectedMessages.Where(message => message.ReceivedTime < rejectedCutoff).ExecuteDeleteAsync(cancellationToken);
 
-        // The cutoff comes from the clock that stamps Received time, so clock skew with Postgres cannot matter.
         var keyCutoff = now - ReadingKeyRetention;
         var started = time.GetTimestamp();
         int deleted;

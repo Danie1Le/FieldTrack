@@ -430,15 +430,11 @@ public sealed class MigrationTests(FieldTrackFixture fixture) : IntegrationTest(
     }
 
     [Fact]
-    public async Task ReadingKeyDeviceTimeIndex_indexes_a_key_table_that_already_has_rows_and_can_be_undone()
-    {
-        const string Keys = "SELECT count(*) FROM reading_keys";
-        const string Indexes = "SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_reading_keys_device_time'";
-        var database = $"backfill_{Guid.NewGuid():N}";
-        await ExecuteAsync($"CREATE DATABASE {database}");
-        try
+    public Task ReadingKeyDeviceTimeIndex_indexes_a_key_table_that_already_has_rows_and_can_be_undone() =>
+        WithEmptyDatabaseAsync(async connectionString =>
         {
-            var connectionString = new NpgsqlConnectionStringBuilder(Fixture.DatabaseConnectionString) { Database = database }.ConnectionString;
+            const string Keys = "SELECT count(*) FROM reading_keys";
+            const string Indexes = "SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_reading_keys_device_time'";
             await using var db = new FieldTrackDbContext(new DbContextOptionsBuilder<FieldTrackDbContext>()
                 .UseNpgsql(connectionString, npgsql => npgsql.UseNetTopologySuite()).UseSnakeCaseNamingConvention().Options);
             var migrator = db.GetService<IMigrator>();
@@ -457,13 +453,7 @@ public sealed class MigrationTests(FieldTrackFixture fixture) : IntegrationTest(
             await migrator.MigrateAsync("DemoOperatorHardening", CancellationToken);
             (await SqlAsync(connection, Keys)).ShouldBe(1000L);
             (await SqlAsync(connection, Indexes)).ShouldBe(0L);
-        }
-        finally
-        {
-            NpgsqlConnection.ClearAllPools();
-            await ExecuteAsync($"DROP DATABASE {database} WITH (FORCE)");
-        }
-    }
+        });
 
     [Fact]
     public async Task Database_gives_each_refresh_token_written_without_a_family_a_family_of_its_own()

@@ -5,9 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace FieldTrack.Infrastructure.Persistence.Migrations
 {
     /// <summary>
-    /// The index the hourly purge of old Reading keys reads (ADR 0003, #232). Hand-written like the table, which is not
-    /// in the EF model. A B-tree, not a BRIN index: the purge's freed pages are refilled with new keys, and a BRIN range
-    /// keeps its old minimum, so within weeks every range would look old and each purge would read the whole table.
+    /// The index the hourly purge of old Reading keys reads (#232); ADR 0003 says why it is a B-tree and not BRIN.
+    /// Hand-written like the table, which is not in the EF model.
     /// <para>
     /// The build blocks writes to <c>reading_keys</c>, and so ingest, until it is done, but not reads. Nothing is lost:
     /// a batch that times out is redelivered (ADR 0004). A host that migrates at startup has not started ingest yet.
