@@ -297,6 +297,43 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
     }
 
     [Theory]
+    [InlineData(100, 0, 100, false)]
+    // The last Reading comes an hour after the rest, so most slices hold none.
+    [InlineData(101, 3600, 4, true)]
+    public async Task Get_readings_says_it_thinned_only_when_Readings_were_left_out(int held, int gapSeconds, int returned, bool thinned)
+    {
+        await using var api = DemoApi();
+        using var admin = await AdminClientAsync(api);
+        var (_, truck) = await AttachedDeviceAsync(admin);
+        var t = WholeSecondsNow();
+        await WriteAsync([.. Enumerable.Range(0, held).Select(i => Received(i, t.AddSeconds(i == held - 1 ? i + gapSeconds : i), 90))]);
+        await using var mcp = McpServerFor(api);
+        await using var client = await ConnectAsync(mcp);
+
+        var result = JsonElement.Parse(await CallAsync(client, "get_readings", new() { ["assetId"] = truck, ["from"] = Iso(t), ["to"] = Iso(t.AddHours(2)) }));
+
+        result.GetProperty("readings").GetArrayLength().ShouldBe(returned);
+        result.TryGetProperty("thinned", out _).ShouldBe(thinned);
+    }
+
+    [Theory]
+    [InlineData(2, "true", true)]
+    [InlineData(100, "false", false)]
+    [InlineData(100, null, false)]
+    public async Task Get_readings_takes_thinned_from_the_API_and_not_from_the_count(int returned, string? header, bool thinned)
+    {
+        await using var api = DemoApi();
+        await using var mcp = McpServerFor(api, WithPrimaryHandler(new CannedReadingsHandler(api.Server.CreateHandler(), returned, header)));
+        await using var client = await ConnectAsync(mcp);
+
+        var result = JsonElement.Parse(await CallAsync(
+            client, "get_readings", new() { ["assetId"] = Guid.NewGuid(), ["from"] = "2026-11-01T00:00:00Z", ["to"] = "2026-11-02T00:00:00Z" }));
+
+        result.GetProperty("readings").GetArrayLength().ShouldBe(returned);
+        result.TryGetProperty("thinned", out _).ShouldBe(thinned);
+    }
+
+    [Theory]
     [InlineData("get_readings", """{"assetId":"00000000-0000-0000-0000-000000000184","from":"2026-11-01T00:00:00Z","to":"2026-11-02T00:00:00Z"}""", "No Asset has id 00000000-0000-0000-0000-000000000184")]
     [InlineData("get_readings", """{"assetId":"00000000-0000-0000-0000-000000000184","from":"2026-11-02T00:00:00Z","to":"2026-11-01T00:00:00Z"}""", "to must be after from")]
     [InlineData("get_readings", """{"assetId":"00000000-0000-0000-0000-000000000184","from":"2026-10-01T00:00:00Z","to":"2026-11-02T00:00:00Z"}""", "at most 31 days")]
@@ -485,6 +522,29 @@ public sealed class McpServerTests(FieldTrackFixture fixture) : AlertTest(fixtur
 
         using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
         return response.StatusCode;
+    }
+
+    /// <summary>Answers every GET with <paramref name="count"/> Readings and the given X-Thinned header; the API answers the sign-in.</summary>
+    private sealed class CannedReadingsHandler(HttpMessageHandler inner, int count, string? thinned) : DelegatingHandler(inner)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method != HttpMethod.Get)
+            {
+                return await base.SendAsync(request, cancellationToken);
+            }
+
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(Enumerable.Repeat(new { deviceTime = DateTimeOffset.UnixEpoch, latitude = 51.5, longitude = -0.12 }, count)),
+            };
+            if (thinned is not null)
+            {
+                response.Headers.Add("X-Thinned", thinned);
+            }
+
+            return response;
+        }
     }
 
     /// <summary>Records what leaves the MCP server for the API; can hold and refuse its first GET to stage a race.</summary>

@@ -27,6 +27,11 @@ internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTr
 
     /// <summary>GETs <paramref name="path"/> (relative to the API's address) as JSON; null when the API answers 404.</summary>
     public async Task<T?> GetAsync<T>(string path, CancellationToken cancellationToken)
+        where T : class =>
+        (await GetWithHeadersAsync<T>(path, cancellationToken)).Body;
+
+    /// <summary>As <see cref="GetAsync{T}"/>, with the response's headers, for an endpoint that says something about its list there.</summary>
+    public async Task<(T? Body, HttpResponseHeaders Headers)> GetWithHeadersAsync<T>(string path, CancellationToken cancellationToken)
         where T : class
     {
         using var http = clients.CreateClient(HttpClientName);
@@ -36,7 +41,7 @@ internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTr
         using var response = await http.SendAsync(request, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            return null;
+            return (null, response.Headers);
         }
 
         if (response.StatusCode == HttpStatusCode.Unauthorized)
@@ -47,7 +52,7 @@ internal sealed class FieldTrackApi(IHttpClientFactory clients, IOptions<FieldTr
         }
 
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
+        return (await response.Content.ReadFromJsonAsync<T>(cancellationToken), response.Headers);
     }
 
     /// <inheritdoc />

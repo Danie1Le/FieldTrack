@@ -330,6 +330,33 @@ public sealed class IngestTests(FieldTrackFixture fixture) : IntegrationTest(fix
         tooFew.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    [Theory]
+    [InlineData(0, 0, "&thinTo=4", 0, false)]
+    [InlineData(4, 0, "&thinTo=4", 4, false)]
+    [InlineData(5, 0, "&thinTo=4", 4, true)]
+    // The last Reading comes an hour after the rest, so the slices between hold none: fewer than thinTo come back.
+    [InlineData(5, 3600, "&thinTo=4", 2, true)]
+    [InlineData(5, 0, "", 5, false)]
+    public async Task Asset_history_says_when_it_thinned_the_range(int held, int gapSeconds, string thinTo, int returned, bool thinned)
+    {
+        using var admin = await AdminClientAsync();
+        var (device, asset) = await AttachedDeviceAsync(admin, "TRK-007");
+        var from = DateTimeOffset.UtcNow.AddHours(-2);
+        await using var database = await OpenDatabaseAsync();
+        // One Reading a second, the last one gapSeconds later still.
+        await SqlAsync(database, """
+            INSERT INTO readings (device_id, boot, seq, asset_id, device_time, received_time, location)
+            SELECT @p0, 1, g, @p1, @p2 + (g + CASE WHEN g = @p3 - 1 THEN @p4 ELSE 0 END) * interval '1 second', now(), ST_SetSRID(ST_MakePoint(0, 0), 4326)::geography
+            FROM generate_series(0, @p3 - 1) g
+            """, Guid.Parse(device), Guid.Parse(asset), from, held, gapSeconds);
+
+        using var response = await admin.GetAsync($"/assets/{asset}/readings?{Range(from, from.AddHours(2))}{thinTo}", CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<JsonElement[]>(CancellationToken)).ShouldNotBeNull().Length.ShouldBe(returned);
+        (response.Headers.TryGetValues("X-Thinned", out var values) ? values : []).ShouldBe(thinned ? ["true"] : []);
+    }
+
     [Fact]
     public async Task Asset_history_thinned_for_display_does_not_depend_on_the_session_TimeZone()
     {
