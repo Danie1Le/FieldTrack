@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using FieldTrack.Api.Auth;
 using FieldTrack.Infrastructure.Identity;
 using Microsoft.AspNetCore.Hosting;
@@ -69,25 +70,198 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
     }
 
     [Fact]
-    public async Task Sign_in_attempts_beyond_the_rate_limit_are_refused_with_429()
+    public async Task Eleven_people_behind_one_address_sign_in_within_a_minute()
     {
-        await using var api = Fixture.Api.WithWebHostBuilder(builder =>
-            builder.UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", "2"));
+        const string password = "Operator-pass-1";
+        using var admin = Fixture.Api.CreateClient();
+        await AuthClient.AuthorizeAsync(admin, AdminEmail, AdminPassword);
+        var emails = Enumerable.Range(1, 11).Select(person => $"person{person}@fieldtrack.test").ToList();
+        foreach (var email in emails)
+        {
+            await AuthClient.CreateUserAsync(admin, email, "Operator", password);
+        }
+
+        await using var api = WithDefaultLimits();
         using var client = api.CreateClient();
 
-        using var first = await AuthClient.PostSignInAsync(client, AdminEmail, AdminPassword);
-        using var second = await AuthClient.PostSignInAsync(client, AdminEmail, AdminPassword);
-        using var third = await AuthClient.PostSignInAsync(client, AdminEmail, AdminPassword);
+        foreach (var email in emails)
+        {
+            (await SignInStatusAsync(client, email, password)).ShouldBe(HttpStatusCode.OK);
+        }
+    }
 
-        first.StatusCode.ShouldBe(HttpStatusCode.OK);
-        second.StatusCode.ShouldBe(HttpStatusCode.OK);
+    [Fact]
+    public async Task The_eleventh_attempt_on_one_email_within_a_minute_is_refused_with_429()
+    {
+        await using var api = WithDefaultLimits();
+        using var client = api.CreateClient();
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.OK);
+        }
+
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Theory]
+    [InlineData("ADMIN@FieldTrack.test")]
+    [InlineData("  admin@fieldtrack.test\t")]
+    public async Task Email_case_and_surrounding_spaces_do_not_open_a_fresh_allowance(string variant)
+    {
+        await using var api = WithLimits(perEmail: 1, perAddress: 100);
+        using var client = api.CreateClient();
+
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.OK);
+
+        (await SignInStatusAsync(client, variant, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task Trying_many_emails_from_one_address_is_refused_at_the_ceiling()
+    {
+        await using var api = WithLimits(perEmail: 10, perAddress: 3);
+        using var client = api.CreateClient();
+        for (var account = 1; account <= 3; account++)
+        {
+            (await SignInStatusAsync(client, $"nobody{account}@fieldtrack.test", AdminPassword)).ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task Attempts_refused_for_their_email_still_count_towards_the_ceiling()
+    {
+        await using var api = WithLimits(perEmail: 1, perAddress: 3);
+        using var client = api.CreateClient();
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.OK);
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+
+        (await SignInStatusAsync(client, "nobody@fieldtrack.test", AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Theory]
+    [InlineData("""{"password":"Wrong-pass-1"}""")]
+    [InlineData("""{"email":null,"password":"Wrong-pass-1"}""")]
+    [InlineData("""{"email":"   ","password":"Wrong-pass-1"}""")]
+    [InlineData("""{"email":42,"password":"Wrong-pass-1"}""")]
+    [InlineData("""{"email":"admin@""")]
+    [InlineData("")]
+    public async Task Requests_with_no_readable_email_use_up_the_ceiling(string body)
+    {
+        await using var api = WithLimits(perEmail: 10, perAddress: 2);
+        await ShouldReachTheCeilingAfterAsync(api, requests: 2, body);
+    }
+
+    [Fact]
+    public async Task An_email_longer_than_any_account_can_have_is_a_bad_request_that_counts_towards_the_ceiling()
+    {
+        await using var api = WithLimits(perEmail: 10, perAddress: 2);
+        using var client = api.CreateClient();
+        var longest = "nobody@fieldtrack.test".PadLeft(256, 'a');
+
+        (await SignInStatusAsync(client, longest, "Wrong-pass-1")).ShouldBe(HttpStatusCode.Unauthorized);
+        (await SignInStatusAsync(client, "a" + longest, "Wrong-pass-1")).ShouldBe(HttpStatusCode.BadRequest);
+
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task The_ceiling_is_300_requests_a_minute_by_default()
+    {
+        await using var api = WithDefaultLimits();
+        await ShouldReachTheCeilingAfterAsync(api, requests: 300, body: "");
+    }
+
+    [Fact]
+    public async Task A_known_and_an_unknown_email_are_refused_alike_and_without_a_password_hash()
+    {
+        var hasher = new CountingPasswordHasher();
+        await using var limited = WithLimits(perEmail: 1, perAddress: 100);
+        await using var api = limited.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IPasswordHasher<FieldTrackUser>>(hasher)));
+        using var client = api.CreateClient();
+        using var firstKnown = await AuthClient.PostSignInAsync(client, AdminEmail, "Wrong-pass-1");
+        using var firstUnknown = await AuthClient.PostSignInAsync(client, "nobody@fieldtrack.test", "Wrong-pass-1");
+        var beforeRefusals = hasher.Verifications;
+
+        using var known = await AuthClient.PostSignInAsync(client, AdminEmail, "Wrong-pass-1");
+        using var unknown = await AuthClient.PostSignInAsync(client, "nobody@fieldtrack.test", "Wrong-pass-1");
+
+        known.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        unknown.Headers.Select(header => header.Key).ShouldBe(known.Headers.Select(header => header.Key));
+        hasher.Verifications.ShouldBe(beforeRefusals);
+    }
+
+    [Fact]
+    public async Task Password_changes_stay_limited_per_address_whatever_the_email()
+    {
+        await using var api = WithLimits(perEmail: 2, perAddress: 100);
+        using var client = api.CreateClient();
+
+        using var first = await AuthClient.PostChangePasswordAsync(client, "nobody1@fieldtrack.test", "Wrong-pass-1", "New-pass-1");
+        using var second = await AuthClient.PostChangePasswordAsync(client, "nobody2@fieldtrack.test", "Wrong-pass-1", "New-pass-1");
+        using var third = await AuthClient.PostChangePasswordAsync(client, "nobody3@fieldtrack.test", "Wrong-pass-1", "New-pass-1");
+
+        second.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]
-    public async Task Behind_the_dashboard_proxy_each_client_address_gets_its_own_sign_in_rate_limit()
+    public async Task Changing_the_password_offers_no_extra_guesses_on_an_email_whose_sign_ins_are_used_up()
     {
-        await using var api = BehindProxy();
+        await using var api = WithLimits(perEmail: 1, perAddress: 100);
+        using var client = api.CreateClient();
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.OK);
+
+        using var change = await AuthClient.PostChangePasswordAsync(client, AdminEmail, AdminPassword, "New-pass-1");
+
+        change.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    // The limits a deployment gets when it configures none.
+    private WebApplicationFactory<Program> WithDefaultLimits()
+    {
+        var defaults = new AuthOptions();
+        return WithLimits(defaults.SignInPermitsPerMinute, defaults.SignInPermitsPerMinutePerAddress);
+    }
+
+    private WebApplicationFactory<Program> WithLimits(int perEmail, int perAddress) =>
+        Fixture.Api.WithWebHostBuilder(builder => UseLimits(builder, perEmail, perAddress));
+
+    private static IWebHostBuilder UseLimits(IWebHostBuilder builder, int perEmail, int perAddress) => builder
+        .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", perEmail.ToString(CultureInfo.InvariantCulture))
+        .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinutePerAddress)}", perAddress.ToString(CultureInfo.InvariantCulture));
+
+    private static async Task ShouldReachTheCeilingAfterAsync(WebApplicationFactory<Program> api, int requests, string body)
+    {
+        using var client = api.CreateClient();
+        for (var request = 0; request < requests; request++)
+        {
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await client.PostAsync(new Uri("/auth/sign-in", UriKind.Relative), content, TestContext.Current.CancellationToken);
+            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    private static async Task<HttpStatusCode> SignInStatusAsync(HttpClient client, string email, string password)
+    {
+        using var response = await AuthClient.PostSignInAsync(client, email, password);
+        return response.StatusCode;
+    }
+
+    [Theory]
+    // The limit per address and email, which the endpoint asks for.
+    [InlineData(2, 100)]
+    // The ceiling, which the rate limiter middleware applies: it must run after the forwarded headers.
+    [InlineData(100, 2)]
+    public async Task Behind_the_dashboard_proxy_each_client_address_gets_its_own_sign_in_rate_limit(int perEmail, int perAddress)
+    {
+        await using var api = BehindProxy(perEmail, perAddress);
         // nginx sends the client's address; the API's own ingress appends nginx's (10.0.0.7) and connects from 10.0.0.5.
         using var client = ClientFrom(api, peer: "10.0.0.5", forwardedFor: "203.0.113.1, 10.0.0.7");
         using var otherClient = ClientFrom(api, peer: "10.0.0.5", forwardedFor: "203.0.113.2, 10.0.0.7");
@@ -110,7 +284,7 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
     [InlineData("10.0.0.5", "{0}, 10.0.0.8, 10.0.0.7")]
     public async Task X_Forwarded_For_that_no_trusted_proxy_vouches_for_does_not_escape_the_sign_in_rate_limit(string peer, string chain)
     {
-        await using var api = BehindProxy();
+        await using var api = BehindProxy(perEmail: 2, perAddress: 100);
         using var first = ClientFrom(api, peer, string.Format(CultureInfo.InvariantCulture, chain, "192.0.2.1"));
         using var second = ClientFrom(api, peer, string.Format(CultureInfo.InvariantCulture, chain, "192.0.2.2"));
         using var third = ClientFrom(api, peer, string.Format(CultureInfo.InvariantCulture, chain, "192.0.2.3"));
@@ -123,10 +297,9 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
         three.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
-    // Two sign-ins a minute, behind proxies in 10.0.0.0/8, the way the Azure demo configures its private ranges.
-    private WebApplicationFactory<Program> BehindProxy() =>
-        Fixture.Api.WithWebHostBuilder(builder => builder
-            .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", "2")
+    // Behind proxies in 10.0.0.0/8, the way the Azure demo configures its private ranges.
+    private WebApplicationFactory<Program> BehindProxy(int perEmail, int perAddress) =>
+        Fixture.Api.WithWebHostBuilder(builder => UseLimits(builder, perEmail, perAddress)
             .UseSetting($"{Program.TrustedProxyNetworksKey}:0", "10.0.0.0/8")
             .ConfigureTestServices(services => services.AddSingleton<IStartupFilter, PeerFromHeader>()));
 
