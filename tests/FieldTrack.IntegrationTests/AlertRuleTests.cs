@@ -281,4 +281,46 @@ public sealed class AlertRuleTests(FieldTrackFixture fixture) : IntegrationTest(
         active.Select(alert => alert.GetProperty("id").GetGuid()).ShouldBe([open]);
         unknown.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task An_Alert_list_stops_at_the_newest_500_and_its_header_says_how_many_match()
+    {
+        using var admin = await AdminClientAsync();
+        var truck = await CreateAsync(admin, "/assets", new { name = "Haul truck 7", type = "Truck" });
+        var excavator = await CreateAsync(admin, "/assets", new { name = "Excavator 2", type = "Excavator" });
+        var rule = await CreateAsync(admin, "/alert-rules", Silent(truck));
+        await using (var database = await OpenDatabaseAsync())
+        {
+            // Resolved: 620 on the truck, all raised by one sweep, and 500 on the excavator. Active: one on each of 501 more
+            // Assets, as a rule has at most one Active Alert per Asset.
+            await SqlAsync(database, """
+                WITH silent AS (
+                    INSERT INTO assets (id, name, type, archived)
+                    SELECT gen_random_uuid(), 'Generator ' || i, 'Generator', false FROM generate_series(1, 501) i
+                    RETURNING id)
+                INSERT INTO alerts (id, alert_rule_id, asset_id, severity, message, status, raised_at, created_at, resolved_at, resolve_reason, from_backlog)
+                SELECT gen_random_uuid(), @p0, a.asset_id, 'Critical', 'No Reading received for 60 s', a.status, a.raised_at, now(),
+                       CASE WHEN a.status = 'Resolved' THEN now() END, CASE WHEN a.status = 'Resolved' THEN 'Cleared' END, false
+                FROM (SELECT @p1 AS asset_id, 'Resolved' AS status, now() - interval '1 day' AS raised_at FROM generate_series(1, 620)
+                      UNION ALL
+                      SELECT @p2, 'Resolved', now() - make_interval(mins => i) FROM generate_series(1, 500) i
+                      UNION ALL
+                      SELECT id, 'Open', now() - make_interval(secs => row_number() OVER ()) FROM silent) a
+                """, Guid.Parse(rule), Guid.Parse(truck), Guid.Parse(excavator));
+        }
+
+        async Task<(int Listed, string Total)> ReadAsync(string query)
+        {
+            using var response = await admin.GetAsync($"/alerts{query}", CancellationToken);
+            var alerts = await response.Content.ReadFromJsonAsync<JsonElement[]>(CancellationToken);
+            return (alerts!.Length, response.Headers.GetValues("X-Total-Count").Single());
+        }
+
+        (await ReadAsync("")).ShouldBe((500, "1621"));
+        (await ReadAsync("?active=true")).ShouldBe((500, "501"));
+        (await ReadAsync("?active=false")).ShouldBe((500, "1120"));
+        (await ReadAsync($"?assetId={truck}")).ShouldBe((500, "620"));
+        (await ReadAsync($"?assetId={excavator}")).ShouldBe((500, "500"));
+        (await ReadAsync($"?assetId={truck}&active=true")).ShouldBe((0, "0"));
+    }
 }
