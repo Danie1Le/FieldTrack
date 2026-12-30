@@ -120,17 +120,64 @@ Needs Docker (Docker Desktop on Windows or macOS) and, for the simulator, the .N
 
    Every port is bound to 127.0.0.1 only. `docker compose down -v` stops the stack and deletes its data.
 
-3. Sign in at http://localhost:8081 as the Admin. The first sign-in asks you to replace the temporary password.
-
-4. Seed the demo fleet and publish telemetry. The simulator signs in with the new password:
+3. Run the demo. The simulator does not read `.env`, so set the Admin's variables in the same terminal first:
 
    ```sh
-   export FIELDTRACK_ADMIN_EMAIL=admin@example.com FIELDTRACK_ADMIN_PASSWORD=<the new password>
-   dotnet run --project src/FieldTrack.Simulator -- seed --fleet src/FieldTrack.Simulator/fleets/demo.json
-   dotnet run --project src/FieldTrack.Simulator -- run --fleet src/FieldTrack.Simulator/fleets/demo.json --rate 5
+   # Bash
+   export FIELDTRACK_ADMIN_EMAIL='admin@example.com' FIELDTRACK_ADMIN_TEMPORARY_PASSWORD='<the one in .env>' FIELDTRACK_ADMIN_PASSWORD='<a new one>'
+   # PowerShell
+   $env:FIELDTRACK_ADMIN_EMAIL='admin@example.com'; $env:FIELDTRACK_ADMIN_TEMPORARY_PASSWORD='<the one in .env>'; $env:FIELDTRACK_ADMIN_PASSWORD='<a new one>'
    ```
 
-   `dotnet run --project src/FieldTrack.Simulator` with no arguments prints every command and option.
+   ```sh
+   dotnet run --project src/FieldTrack.Simulator -- demo --fleet src/FieldTrack.Simulator/fleets/demo.json --scenario src/FieldTrack.Simulator/fleets/demo-scenario.json --rate 5 --duration 300
+   ```
+
+   With the temporary password set, the simulator replaces it with the new one itself, which saves you a trip to the
+   dashboard before the demo can start. Both passwords need at least 6 characters with an upper-case letter, a lower-case
+   letter, a digit and a symbol, and they must differ. If the command says it cannot reach the API, the stack is still
+   starting: run it again.
+
+4. Open http://localhost:8081 and sign in as the Admin with the new password. The map is live, and the first Alert appears
+   about 25 seconds into the run. The [demo script](#demo-script) lists what happens when.
+
+Running step 3 again is safe. The temporary password no longer works, so the simulator signs in with the new one, and you
+can leave `FIELDTRACK_ADMIN_TEMPORARY_PASSWORD` out from then on. While it is set and neither password is right, the
+simulator waits 16 minutes before it retries; press Ctrl+C and correct them.
+
+### Coming back
+
+After a reboot the containers stay stopped, but their data is kept. Start Docker, then from the repo root:
+
+```sh
+docker compose up -d
+dotnet run --project src/FieldTrack.Simulator -- run --fleet src/FieldTrack.Simulator/fleets/demo.json --scenario src/FieldTrack.Simulator/fleets/demo-scenario.json --rate 5 --fault-rate 2 --coverage-gap-rate 1
+```
+
+Until the simulator runs, Assets read Offline: nothing else sends Readings, and an Asset is Offline after 120 seconds
+without one. An Asset with an Active Alert reads Alerting instead.
+
+`run` needs no password, and the Geofence and Alert Rules that `demo` created are still in the database. Without
+`--duration` it publishes until you press Ctrl+C. The Scenario plays once; the two rates then keep adding random Faults
+and Coverage gaps, counted per Device per hour. Sign in with the password you chose, not the one in `.env`.
+
+Always start the simulator from the same folder. It counts each Device's Boots in `simulator-state.json` there, and
+without that file it starts again at Boot 1, so Readings already stored under those Boots make the new ones duplicates.
+
+### Seed and run by hand
+
+To replace the temporary password yourself, sign in at http://localhost:8081 as the Admin before you start the simulator.
+The first sign-in asks you to replace it. Then set the variables from step 3 without `FIELDTRACK_ADMIN_TEMPORARY_PASSWORD`.
+
+`seed` creates the demo fleet and `run` publishes telemetry for it. They add no Geofence and no Alert Rules, so no Alert
+appears until you create a rule in the dashboard or run `demo`.
+
+```sh
+dotnet run --project src/FieldTrack.Simulator -- seed --fleet src/FieldTrack.Simulator/fleets/demo.json
+dotnet run --project src/FieldTrack.Simulator -- run --fleet src/FieldTrack.Simulator/fleets/demo.json --rate 5
+```
+
+`dotnet run --project src/FieldTrack.Simulator` with no arguments prints every command and option.
 
 ### Tests
 
@@ -146,13 +193,8 @@ pull request.
 ## Demo script
 
 The demo Scenario ([`fleets/demo-scenario.json`](src/FieldTrack.Simulator/fleets/demo-scenario.json)) shows an Overheat,
-a Geofence exit, an Offline Device and a Coverage gap backlog on the dashboard within five minutes. On a stack started as
-above, with the Admin's password replaced:
-
-```sh
-dotnet run --project src/FieldTrack.Simulator -- demo --fleet src/FieldTrack.Simulator/fleets/demo.json \
-  --scenario src/FieldTrack.Simulator/fleets/demo-scenario.json --rate 5 --duration 300
-```
+a Geofence exit, an Offline Device and a Coverage gap backlog on the dashboard within five minutes. Step 3 of
+[Run it locally](#run-it-locally) runs it.
 
 `demo` seeds the fleet, adds the Geofence "North yard", the Asset Groups "Haul fleet" and "Power site", and five Alert Rules (two
 Overheat thresholds, a Geofence exit, an Offline rule and a low-fuel rule on Haul fleet that the demo never breaches; any that exist are
@@ -233,7 +275,8 @@ means the run finished but missed its bar.
 
 Benchmarks run against a compose stack with the bench layer (commit timestamps on, larger `shared_buffers`, `$SYS`
 broker counters every second). Start each from an empty database. The Admin's temporary password in `.env` must be
-replaced first: sign in at http://localhost:8081 and set a new one, then export the new password as below.
+replaced first: sign in at http://localhost:8081 and set a new one, then export the new password as below. The benchmark
+commands are for Bash; on Windows, use Git Bash.
 
 ```sh
 docker compose down -v
