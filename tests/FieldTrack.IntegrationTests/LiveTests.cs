@@ -2,12 +2,16 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FieldTrack.Api.Auth;
+using FieldTrack.Api.Ingest;
 using FieldTrack.Api.Live;
 using FieldTrack.Domain.Telemetry;
 using FieldTrack.Infrastructure.Ingest;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 
 namespace FieldTrack.IntegrationTests;
@@ -221,6 +225,76 @@ public sealed class LiveTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
         cleared.GetProperty("latest").GetProperty("sequenceNumber").GetInt64().ShouldBe(1);
     }
 
+    [Fact]
+    public async Task Batches_within_250_ms_reach_the_dashboards_in_one_Asset_push_and_an_Alert_does_not_wait_for_it()
+    {
+        // The clock moves only when the test moves it.
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var api = await StartIngestAsync(time);
+        using var admin = await AdminClientAsync(api);
+        var (_, waiting) = await AttachedDeviceAsync(admin, "TRK-020");
+        var (_, alsoWaiting) = await AttachedDeviceAsync(admin, "TRK-021");
+        var (_, breaching) = await AttachedDeviceAsync(admin, "TRK-022");
+        await CreateAsync(admin, "/alert-rules", Overheat(breaching));
+        await using var live = await LiveClient.ConnectAsync(api, Token(admin));
+        await using var publisher = await TelemetryPublisher.ConnectAsync(Fixture);
+
+        await PublishBatchAsync(api, publisher, "TRK-020", time);
+        await PublishBatchAsync(api, publisher, "TRK-021", time);
+        await publisher.PublishAsync("TRK-022", TelemetryPublisher.Payload(1, 0, time.GetUtcNow(), more: ",\"engineTempC\":110"));
+        var first = await live.NextAsync();
+        var second = await live.NextAsync();
+        time.Advance(IngestWorker.PushAssetsEvery);
+        var third = await live.NextAsync();
+
+        first.Name.ShouldBe(LiveHub.AlertRaised);
+        second.Name.ShouldBe(LiveHub.AssetsUpdated);
+        var alerting = second.Payload.EnumerateArray().ShouldHaveSingleItem();
+        alerting.GetProperty("id").GetString().ShouldBe(breaching);
+        alerting.GetProperty("status").GetString().ShouldBe("Alerting");
+        // Nothing was published after the breach, so this is also the last change before ingest went quiet.
+        third.Name.ShouldBe(LiveHub.AssetsUpdated);
+        AssetIds(third.Payload).ShouldBe([waiting, alsoWaiting, breaching], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Stopping_ingest_pushes_the_Assets_still_waiting()
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var api = await StartIngestAsync(time);
+        using var admin = await AdminClientAsync(api);
+        var (_, asset) = await AttachedDeviceAsync(admin, "TRK-023");
+        await using var live = await LiveClient.ConnectAsync(api, Token(admin));
+        await using var publisher = await TelemetryPublisher.ConnectAsync(Fixture);
+        await PublishBatchAsync(api, publisher, "TRK-023", time);
+
+        // The clock never moves, so only the stop can send it.
+        await Worker(api.Services).StopAsync(CancellationToken);
+
+        var (name, payload) = await live.NextAsync();
+        name.ShouldBe(LiveHub.AssetsUpdated);
+        AssetIds(payload).ShouldBe([asset]);
+    }
+
+    [Fact]
+    public async Task An_Admin_change_is_pushed_at_once_while_Assets_from_ingest_wait()
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var api = await StartIngestAsync(time);
+        using var admin = await AdminClientAsync(api);
+        await AttachedDeviceAsync(admin, "TRK-024");
+        await using var live = await LiveClient.ConnectAsync(api, Token(admin));
+        await using var publisher = await TelemetryPublisher.ConnectAsync(Fixture);
+        await PublishBatchAsync(api, publisher, "TRK-024", time);
+
+        var created = await CreateAsync(admin, "/assets", new { name = "Spare generator", type = "Generator" });
+
+        // The clock never moved, so the Asset from ingest still waits.
+        var (name, payload) = await live.NextAsync();
+        name.ShouldBe(LiveHub.AssetsUpdated);
+        AssetIds(payload).ShouldBe([created]);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -242,6 +316,8 @@ public sealed class LiveTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
 
         (await EventuallyAsync(() => SqlAsync(database, "SELECT count(*) FROM readings WHERE device_id = @p0", Guid.Parse(device)), n => n is 2L))
             .ShouldBe(2L);
+        // Nor does it hold up the stop: the worker gives up on the push long before the host's 30 s run out.
+        await Worker(api.Services).StopAsync(CancellationToken).WaitAsync(TimeSpan.FromSeconds(15), CancellationToken);
     }
 
     [Fact]
@@ -345,6 +421,18 @@ public sealed class LiveTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
 
         client.Closed.IsCompleted.ShouldBeFalse();
         await client.Closed.WaitAsync(TimeSpan.FromSeconds(20), CancellationToken);
+    }
+
+    private static IngestWorker Worker(IServiceProvider services) => services.GetServices<IHostedService>().OfType<IngestWorker>().Single();
+
+    private static IEnumerable<string?> AssetIds(JsonElement assets) => assets.EnumerateArray().Select(asset => asset.GetProperty("id").GetString());
+
+    // Publishes the Device's first Reading and waits until its batch committed, so the next message is another batch.
+    private static async Task PublishBatchAsync(WebApplicationFactory<Program> api, TelemetryPublisher publisher, string serialNumber, TimeProvider time)
+    {
+        using var batches = new InstrumentRecorder(api.Services, IngestMetrics.MeterName, IngestMetrics.BatchSizeInstrument);
+        await publisher.PublishAsync(serialNumber, TelemetryPublisher.Payload(1, 0, time.GetUtcNow()));
+        (await EventuallyAsync(() => Task.FromResult(batches.Total), total => total == 1)).ShouldBe(1);
     }
 
     private static string Token(HttpClient client) => client.DefaultRequestHeaders.Authorization!.Parameter!;
