@@ -62,6 +62,10 @@ public sealed class AssetsController(FieldTrackDbContext db, IReadingHistory rea
     }
 
     /// <summary>Renames an Asset, changes its Asset Type, or moves it into, between or out of Asset Groups.</summary>
+    /// <remarks>
+    /// Moving it out of an Asset Group resolves the Active Alerts that group's Alert Rules raised for it, as Rule changed,
+    /// and drops their rule state for it, so they start afresh if it comes back (#229).
+    /// </remarks>
     /// <response code="400">A missing name, an unknown Asset Type or an unknown Asset Group.</response>
     /// <response code="404">No Asset has this id.</response>
     [HttpPut("{id:guid}")]
@@ -71,7 +75,10 @@ public sealed class AssetsController(FieldTrackDbContext db, IReadingHistory rea
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AssetResponse>> Update(Guid id, AssetRequest request, CancellationToken cancellationToken)
     {
-        if (await db.Assets.FindAsync([id], cancellationToken) is not { } asset)
+        // The Asset row is locked before its group is compared, so a concurrent move commits first and is seen. FOR NO KEY
+        // UPDATE is what the save takes anyway, and lets ingest's FOR KEY SHARE through.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await db.Assets.FromSql($"SELECT * FROM assets WHERE id = {id} FOR NO KEY UPDATE").SingleOrDefaultAsync(cancellationToken) is not { } asset)
         {
             return NotFound();
         }
@@ -79,6 +86,13 @@ public sealed class AssetsController(FieldTrackDbContext db, IReadingHistory rea
         if (await IsUnknownAssetGroupAsync(request.AssetGroupId, cancellationToken))
         {
             return UnknownAssetGroup();
+        }
+
+        var leftGroupId = asset.AssetGroupId == request.AssetGroupId ? null : asset.AssetGroupId;
+        if (leftGroupId is not null)
+        {
+            // Before the save, whose foreign key check locks the new group: the version comes first (ADR 0005).
+            await db.BumpAlertRuleVersionAsync(cancellationToken);
         }
 
         asset.Name = request.Name;
@@ -89,7 +103,9 @@ public sealed class AssetsController(FieldTrackDbContext db, IReadingHistory rea
             return UnknownAssetGroup();
         }
 
-        await live.PushAsync([id], [], [], cancellationToken);
+        var resolved = leftGroupId is { } left ? await db.EndGroupRulesAsync(id, left, time.GetUtcNow(), cancellationToken) : [];
+        await transaction.CommitAsync(cancellationToken);
+        await live.PushAsync([id], [], resolved, cancellationToken);
         return ToResponse(asset);
     }
 
