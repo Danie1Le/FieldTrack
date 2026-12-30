@@ -143,7 +143,8 @@ public sealed class BenchTests(FieldTrackFixture fixture) : IntegrationTest(fixt
             },
             CancellationToken);
 
-        var outcome = await DuplicateBench.RunAsync(Fleet, Target, count: 300, TextWriter.Null, CancellationToken);
+        // The stranger never stops, so the backlog never empties and the run waits the drain out.
+        var outcome = await DuplicateBench.RunAsync(Fleet, Target, count: 300, TextWriter.Null, CancellationToken, drainTimeout: TimeSpan.FromSeconds(1));
         await stop.CancelAsync();
         await noise;
 
