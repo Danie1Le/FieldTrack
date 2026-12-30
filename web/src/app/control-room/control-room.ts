@@ -3,6 +3,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth';
 import { BROWSER_DEMO } from '../browser-demo';
+import { usedByInputMethod } from '../input-method';
 import { AlertFeed } from './alert-feed';
 import { AskPanel } from './ask-panel';
 import { alsoOffline, breachedSensors, groupByStatus, lastSeen, onMap } from './asset-status';
@@ -37,6 +38,18 @@ export class ControlRoom {
   private readonly now = signal(Date.now());
 
   protected readonly groups = computed(() => groupByStatus(this.fleet.assets()));
+  /** The Asset name typed over the list, as typed. It narrows only the list: the counts and the map keep the whole fleet. */
+  protected readonly search = signal('');
+  protected readonly searched = computed(() => this.search().trim());
+  /** The groups with only the Assets that match; a group without one stays, so the list shows what the search hides. */
+  protected readonly listed = computed(() => {
+    const name = this.searched().toLowerCase();
+    return this.groups().map((group) => ({
+      ...group,
+      matches: name ? group.assets.filter((a) => a.name.toLowerCase().includes(name)) : group.assets,
+    }));
+  });
+  protected readonly matchCount = computed(() => this.listed().reduce((sum, group) => sum + group.matches.length, 0));
   private readonly groupNames = computed(() => new Map(this.fleet.groups().map((g) => [g.id, g.name])));
 
   constructor() {
@@ -55,6 +68,12 @@ export class ControlRoom {
 
   protected breached(asset: LiveAsset) {
     return breachedSensors(asset, this.fleet.rules());
+  }
+
+  protected escapeSearch(key: Event): void {
+    if (!usedByInputMethod(key)) {
+      this.search.set('');
+    }
   }
 
   protected select(id: string): void {
