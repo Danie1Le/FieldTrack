@@ -1,23 +1,24 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 4211;
+const site = 'http://127.0.0.1:4211/';
 
 /**
- * The Browser demo's smoke test (ADR 0008) against the built demo (`ng build --configuration production,demo` first),
- * served as static files with no server behind them: `npx playwright test -c playwright.demo.config.ts`.
+ * The Browser demo's smoke test (ADR 0008) against the built demo, served as static files the way GitHub Pages does. First
+ * `ng build --configuration production,demo` and `node publish-demo.mjs http://127.0.0.1:4211/`, then
+ * `npx playwright test -c playwright.demo.config.ts`.
  */
 export default defineConfig({
   testDir: 'e2e-demo',
   forbidOnly: !!process.env['CI'],
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
+    baseURL: site,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: `${process.platform === 'win32' ? 'python' : 'python3'} -m http.server ${port} --bind 127.0.0.1 --directory dist/fieldtrack-web/browser`,
-    url: `http://127.0.0.1:${port}`,
+    command: `node e2e-demo/pages-server.mjs ${site}`,
+    url: site,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 });
