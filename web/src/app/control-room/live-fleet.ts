@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
-import { DestroyRef, Injectable, InjectionToken, WritableSignal, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, WritableSignal, computed, inject, signal } from '@angular/core';
 import { HubConnectionBuilder } from '@microsoft/signalr';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth';
-import { Alert, AlertRule, AlertStatus, AssetGroup, Geofence, LiveAsset } from './live';
+import { Alert, AlertRule, AlertStatus, AssetGroup, Geofence, LiveAsset, readAlerts } from './live';
 
 /** The part of SignalR's HubConnection the Control room uses; tests fake it at this boundary. */
 export interface LiveHubConnection {
@@ -58,10 +58,22 @@ export class LiveFleet {
   private retry?: ReturnType<typeof setTimeout>;
   /** One buffer per running load(): pushes that arrive meanwhile, replayed over its snapshot, which may be older than them. */
   private readonly pushedDuringLoads = new Set<(() => void)[]>();
+  /** Where the last load's Active list ends: its oldest raise, and its newest creation. */
+  private activeListEnd = { raisedAt: 0, createdAt: 0 };
 
   readonly assets = signal<LiveAsset[]>([]);
   /** Active and Resolved Alerts, unordered; the Alert feed sorts them. */
   readonly alerts = signal<Alert[]>([]);
+  /** Active Alerts too old for the last load's list, which stops at the API's limit; still Active, so still counted. */
+  readonly activeCutOff = signal(0);
+  /** The same for Resolved Alerts. */
+  readonly resolvedCutOff = signal(0);
+  /**
+   * Every Active Alert, listed or cut off: the one Active count the Control room shows. It may be off until the next
+   * load, by as many Alerts as were Resolved while this load was reading, or when a push comes for a cut-off Alert that
+   * was created after every listed one.
+   */
+  readonly activeCount = computed(() => this.alerts().filter((a) => a.status !== 'Resolved').length + this.activeCutOff());
   readonly groups = signal<AssetGroup[]>([]);
   readonly rules = signal<AlertRule[]>([]);
   readonly geofences = signal<Geofence[]>([]);
@@ -139,14 +151,20 @@ export class LiveFleet {
       const [assets, active, resolved] = await Promise.all([
         firstValueFrom(this.http.get<LiveAsset[]>('/api/assets/live')),
         // Two reads, so a long History cannot crowd Active Alerts out of the API's newest-first limit.
-        firstValueFrom(this.http.get<Alert[]>('/api/alerts?active=true')),
-        firstValueFrom(this.http.get<Alert[]>('/api/alerts?active=false')),
+        readAlerts(this.http, { active: true }),
+        readAlerts(this.http, { active: false }),
         this.loadGroups(),
         this.loadRules(),
         this.loadGeofences(),
       ]);
       this.assets.set(assets);
-      this.alerts.set([...active, ...resolved]);
+      this.alerts.set([...active.alerts, ...resolved.alerts]);
+      this.activeCutOff.set(active.cutOff);
+      this.resolvedCutOff.set(resolved.cutOff);
+      this.activeListEnd = {
+        raisedAt: Math.min(...active.alerts.map((a) => Date.parse(a.raisedAt))),
+        createdAt: Math.max(...active.alerts.map((a) => Date.parse(a.createdAt))),
+      };
       pushed.forEach((apply) => apply());
       this.failedConnects = 0;
       this.connection.set('live');
@@ -188,16 +206,38 @@ export class LiveFleet {
     this.pushedDuringLoads.forEach((pushed) => pushed.push(apply));
   }
 
-  /** Applies Alerts from a push or an Alert action: each replaces its older copy by id, new ones are added. */
+  /**
+   * Applies Alerts from a push or an Alert action: each replaces its older copy by id, new ones are added. One that the
+   * last load cut off gets no row while it is Active, so the list stays the newest Alerts; Resolved, it leaves the
+   * Active count and shows in History.
+   */
   private mergeAlerts(changed: Alert[]): void {
     const byId = new Map(this.alerts().map((a) => [a.id, a]));
     for (const alert of changed) {
       const held = byId.get(alert.id);
+      if (!held && this.wasCutOff(alert)) {
+        if (alert.status !== 'Resolved') {
+          continue;
+        }
+        this.activeCutOff.update((count) => count - 1);
+      }
       if (!held || progress[alert.status] >= progress[held.status]) {
         byId.set(alert.id, alert);
       }
     }
     this.alerts.set([...byId.values()]);
+  }
+
+  /**
+   * Whether an Alert without a row is one the last load counted but did not list: raised no later than the oldest row
+   * and already created by then. A new Alert can be raised that long ago too, by a Reading from a Coverage gap.
+   */
+  private wasCutOff(alert: Alert): boolean {
+    return (
+      this.activeCutOff() > 0 &&
+      Date.parse(alert.raisedAt) <= this.activeListEnd.raisedAt &&
+      Date.parse(alert.createdAt) <= this.activeListEnd.createdAt
+    );
   }
 
   /** Applies an AssetsRemoved push: Archived or deleted Assets leave the map and the list. */

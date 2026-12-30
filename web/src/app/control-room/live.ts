@@ -2,6 +2,8 @@
  * Shapes the API sends to the Control room: `GET /assets/live`, `GET /alerts`, `GET /alert-rules`, `GET /geofences`
  * and the hub's pushes.
  */
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 
 /** Asset Status (GLOSSARY): No device > Alerting > Offline > Normal, computed by the API. */
 export type AssetStatus = 'NoDevice' | 'Alerting' | 'Offline' | 'Normal';
@@ -107,11 +109,28 @@ export interface Alert {
    * while the condition held.
    */
   latched: boolean;
+  /** When the platform created it. */
+  createdAt: string;
   /**
    * Its condition Cleared, by Device time, more than 10 s before the platform created it, so nobody could have seen it
    * while it held.
    */
   fromBacklog: boolean;
+}
+
+/**
+ * Reads `GET /alerts`, which lists only the newest Alerts it matches, and how many older ones that cut off. An answer
+ * without a total cut off nothing.
+ */
+export async function readAlerts(http: HttpClient, params: { active: boolean } | { assetId: string }): Promise<{ alerts: Alert[]; cutOff: number }> {
+  const response = await firstValueFrom(http.get<Alert[]>('/api/alerts', { params, observe: 'response' }));
+  const alerts = response.body!;
+  return { alerts, cutOff: Math.max(0, Number(response.headers.get('X-Total-Count')) - alerts.length) };
+}
+
+/** What an Alert list that is cut off says about it, or null for a whole list. */
+export function cutOffNote(shown: number, cutOff: number): string | null {
+  return cutOff > 0 ? `Showing the newest ${shown.toLocaleString('en-US')} of ${(shown + cutOff).toLocaleString('en-US')} Alerts.` : null;
 }
 
 /** An Alert Rule (`AlertRuleResponse`); the Control room reads Threshold rules to highlight out-of-range values. */

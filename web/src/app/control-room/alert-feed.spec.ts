@@ -21,6 +21,7 @@ const alert = (id: string, raisedAt: string, changes: Partial<Alert> = {}): Aler
   resolvedBy: null,
   note: null,
   latched: false,
+  createdAt: '2026-11-17T10:00:00Z',
   fromBacklog: false,
   ...changes,
 });
@@ -34,6 +35,9 @@ class AssetPage {}
 describe('AlertFeed', () => {
   let fleet: {
     alerts: ReturnType<typeof signal<Alert[]>>;
+    activeCount: ReturnType<typeof signal<number>>;
+    activeCutOff: ReturnType<typeof signal<number>>;
+    resolvedCutOff: ReturnType<typeof signal<number>>;
     assets: ReturnType<typeof signal<LiveAsset[]>>;
     rules: ReturnType<typeof signal<AlertRule[]>>;
     connection: ReturnType<typeof signal<string>>;
@@ -46,6 +50,9 @@ describe('AlertFeed', () => {
   beforeEach(async () => {
     fleet = {
       alerts: signal<Alert[]>([]),
+      activeCount: signal(0),
+      activeCutOff: signal(0),
+      resolvedCutOff: signal(0),
       assets: signal<LiveAsset[]>([
         { id: 'truck-1', name: 'T-101', type: 'Truck', assetGroupId: null, status: 'Alerting', lastReceivedAt: null, latest: null },
       ]),
@@ -97,6 +104,51 @@ describe('AlertFeed', () => {
 
     await click(button(items()[1], 'Acknowledge'));
     expect(fleet.acknowledge).toHaveBeenCalledWith('newer');
+  });
+
+  describe('when a list is cut off', () => {
+    const view = (label: string) => [...page.querySelectorAll<HTMLElement>('.views button')].find((b) => b.textContent!.includes(label));
+    const note = () => page.querySelector('.cut-off')?.textContent ?? null;
+
+    it('shows no note over a whole list', async () => {
+      await show([alert('a', '2026-11-17T10:00:00Z'), resolved('b', {})]);
+      expect(note()).toBeNull();
+
+      await click(view('History'));
+      expect(note()).toBeNull();
+    });
+
+    it('says so over the list that is, and counts every Active Alert', async () => {
+      fleet.activeCutOff.set(1238);
+      fleet.activeCount.set(1240);
+      await show([alert('a', '2026-11-17T10:10:00Z'), alert('b', '2026-11-17T10:00:00Z'), resolved('c', {})]);
+
+      expect(view('Active')!.textContent!.trim()).toBe('Active 1,240');
+      expect(note()).toBe('Showing the newest 2 of 1,240 Alerts.');
+      // Read in place, before the rows, and never announced: it changes with every push.
+      expect(page.querySelector('.cut-off')!.closest('[aria-live], [role=status], [role=alert]')).toBeNull();
+      expect(page.querySelector('.cut-off')!.nextElementSibling!.tagName).toBe('OL');
+
+      await click(view('History'));
+      expect(note()).toBeNull();
+    });
+
+    it('says so over History', async () => {
+      fleet.resolvedCutOff.set(2500);
+      await show([alert('a', '2026-11-17T10:10:00Z'), resolved('b', {})]);
+      expect(note()).toBeNull();
+
+      await click(view('History'));
+      expect(note()).toBe('Showing the newest 1 of 2,501 Alerts.');
+    });
+
+    it('does not say there are no Active Alerts once every listed one is Resolved', async () => {
+      fleet.activeCutOff.set(740);
+      await show([resolved('a', {})]);
+
+      expect(note()).toBe('Showing the newest 0 of 740 Alerts.');
+      expect(page.querySelector('.empty')!.textContent!.trim()).toBe('Reload the page to list the rest.');
+    });
   });
 
   it('opens the Asset from its name in the row', async () => {

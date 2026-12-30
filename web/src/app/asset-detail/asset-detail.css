@@ -95,6 +95,11 @@ figcaption,
   margin-bottom: 4px;
 }
 
+.cut-off {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
 figcaption .muted {
   font-weight: 400;
 }

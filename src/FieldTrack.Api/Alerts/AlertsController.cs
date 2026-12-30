@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using FieldTrack.Api.Auth;
 using FieldTrack.Api.Live;
@@ -24,11 +25,17 @@ public sealed class AlertsController(FieldTrackDbContext db, TimeProvider time, 
     // shortcut: newest only, no paging; add paging when the Alert feed (#37) pages back through history.
     private const int MaxAlerts = 500;
 
+    /// <summary>The response header that gives how many Alerts match, listed or not.</summary>
+    public const string TotalHeader = "X-Total-Count";
+
     /// <summary>
     /// Lists the newest Alerts by Device time raised, newest first: only Active ones when <paramref name="active"/> is
     /// true, only Resolved ones when false, both when left out; only those of one Asset when <paramref name="assetId"/>
     /// is given (the Asset detail page).
     /// </summary>
+    /// <remarks>
+    /// Lists at most 500 Alerts. The header <c>X-Total-Count</c> gives how many match, so a list shorter than that is cut off.
+    /// </remarks>
     [HttpGet]
     public async Task<IReadOnlyList<AlertResponse>> List(bool? active, Guid? assetId, CancellationToken cancellationToken)
     {
@@ -40,14 +47,29 @@ public sealed class AlertsController(FieldTrackDbContext db, TimeProvider time, 
 
         if (active is { } isActive)
         {
-            alerts = alerts.Where(alert => (alert.Status != AlertStatus.Resolved) == isActive);
+            // Two conditions, not one compared with isActive, so the partial index on Active Alerts can serve the first.
+            alerts = isActive
+                ? alerts.Where(alert => alert.Status != AlertStatus.Resolved)
+                : alerts.Where(alert => alert.Status == AlertStatus.Resolved);
         }
 
-        return await Responses(db, alerts
+        var listed = await Responses(db, alerts
                 .OrderByDescending(alert => alert.RaisedAt)
                 .ThenByDescending(alert => alert.Id)
                 .Take(MaxAlerts))
             .ToListAsync(cancellationToken);
+        var total = listed.Count;
+        if (total == MaxAlerts)
+        {
+            // Only the Alerts past the last one listed are counted, so one raised or Resolved since the list was read,
+            // which the live push tells the dashboard about, is not counted twice.
+            var last = listed[^1];
+            total += await alerts.CountAsync(
+                alert => alert.RaisedAt < last.RaisedAt || (alert.RaisedAt == last.RaisedAt && alert.Id < last.Id), cancellationToken);
+        }
+
+        Response.Headers[TotalHeader] = total.ToString(CultureInfo.InvariantCulture);
+        return listed;
     }
 
     /// <summary>Reads one Alert.</summary>

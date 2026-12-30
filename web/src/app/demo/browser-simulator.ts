@@ -46,7 +46,6 @@ export class BrowserSimulator {
     readings: [],
   }));
   private readonly alertList: Alert[] = [];
-  private readonly createdAt = new Map<string, number>();
   /** Rule state (Breached) per rule and Asset. */
   private readonly breached = new Map<string, boolean | null>();
   private next = 0;
@@ -216,10 +215,10 @@ export class BrowserSimulator {
         resolvedBy: null,
         note: null,
         latched: false,
+        createdAt: iso(now),
         fromBacklog: false,
       };
       this.alertList.push(alert);
-      this.createdAt.set(alert.id, now);
       return [{ event: 'AlertRaised', payload: this.withLatch(alert) }];
     }
 
@@ -229,7 +228,7 @@ export class BrowserSimulator {
     }
 
     const alert = this.alertList[active];
-    const fromBacklog = Date.parse(time) < this.createdAt.get(alert.id)! - backlogMargin;
+    const fromBacklog = Date.parse(time) < Date.parse(alert.createdAt) - backlogMargin;
     this.alertList[active] = { ...alert, status: 'Resolved', resolveReason: 'Cleared', resolvedAt: time, fromBacklog };
     return [{ event: 'AlertUpdated', payload: this.alertList[active] }];
   }

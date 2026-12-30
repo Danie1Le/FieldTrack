@@ -19,12 +19,13 @@
   <button type="button" class="btn" (click)="auth.signOut()">Sign out</button>
 </header>
 
-<!-- Toggle buttons, not ARIA tabs: the columns stay plain sections, so there is no tabpanel or arrow-key model to wire. -->
+<!-- Toggle buttons, not ARIA tabs: the columns stay plain sections, so there is no tabpanel or arrow-key model to wire.
+     The Active count on the Alerts tab is all a phone sees of the feed until it is opened. -->
 <nav class="tabs" aria-label="Control room view">
   <button type="button" [attr.aria-pressed]="tab() === 'map'" (click)="tab.set('map')">Map</button>
   <button type="button" [attr.aria-pressed]="tab() === 'assets'" (click)="tab.set('assets')">Assets</button>
   <button type="button" [attr.aria-pressed]="tab() === 'alerts'" (click)="tab.set('alerts')">
-    Alerts <span class="mono tab-count">{{ activeAlerts() }}</span>
+    Alerts <span class="mono tab-count">{{ fleet.activeCount() | number }}</span>
   </button>
 </nav>
 

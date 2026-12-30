@@ -1,8 +1,8 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Alert, reasonLabels, timeFormat } from './live';
+import { Alert, cutOffNote, reasonLabels, timeFormat } from './live';
 import { LiveFleet } from './live-fleet';
 
 /** Newest first by Device time raised, ties by id: the API's order, so a pushed Alert lands where a reload would put it. */
@@ -26,7 +26,7 @@ export function resolvedAlerts(alerts: readonly Alert[]): Alert[] {
  */
 @Component({
   selector: 'app-alert-feed',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, DecimalPipe, RouterLink],
   templateUrl: './alert-feed.html',
   styleUrl: './alert-feed.css',
 })
@@ -36,6 +36,12 @@ export class AlertFeed {
   protected readonly view = signal<'active' | 'history'>('active');
   protected readonly active = computed(() => activeAlerts(this.fleet.alerts()));
   protected readonly history = computed(() => resolvedAlerts(this.fleet.alerts()));
+  /** The note over the list in view when it is cut off. */
+  protected readonly cutOff = computed(() =>
+    this.view() === 'active'
+      ? cutOffNote(this.active().length, this.fleet.activeCutOff())
+      : cutOffNote(this.history().length, this.fleet.resolvedCutOff()),
+  );
   /** The Alert whose Resolve form is open; one at a time. */
   protected readonly resolving = signal<string | null>(null);
   protected readonly note = signal('');

@@ -2,12 +2,15 @@
   <strong>Alert feed</strong>
   <div class="views" role="group" aria-label="Alert feed view">
     <button type="button" [attr.aria-pressed]="view() === 'active'" (click)="view.set('active')">
-      Active <span class="mono">{{ active().length }}</span>
+      Active <span class="mono">{{ fleet.activeCount() | number }}</span>
     </button>
     <button type="button" [attr.aria-pressed]="view() === 'history'" (click)="view.set('history')">History</button>
   </div>
 </header>
 
+@if (cutOff(); as note) {
+  <p class="muted cut-off">{{ note }}</p>
+}
 <ol class="scroll">
   @for (alert of view() === 'active' ? active() : history(); track alert.id) {
     <li class="alert" [attr.data-alert]="alert.id">
@@ -78,7 +81,13 @@
     </li>
   } @empty {
     <li class="muted empty">
-      {{ fleet.connection() !== 'live' ? 'Loading…' : view() === 'active' ? 'No Active Alerts.' : 'No Resolved Alerts yet.' }}
+      @if (fleet.connection() !== 'live') {
+        Loading…
+      } @else if (cutOff()) {
+        Reload the page to list the rest.
+      } @else {
+        {{ view() === 'active' ? 'No Active Alerts.' : 'No Resolved Alerts yet.' }}
+      }
     </li>
   }
 </ol>
