@@ -28,7 +28,8 @@
     <form (submit)="$event.preventDefault(); changePassword(newPassword.value, confirmation.value)">
       <p>Your password is temporary. Choose a new one to finish signing in.</p>
       <label for="new-password">New password</label>
-      <input #newPassword id="new-password" type="password" autocomplete="new-password" required />
+      <input #newPassword id="new-password" type="password" autocomplete="new-password" required aria-describedby="password-rules" />
+      <p class="muted hint" id="password-rules">{{ passwordRules }} It must differ from the temporary one.</p>
       <label for="confirmation">New password again</label>
       <input #confirmation id="confirmation" type="password" autocomplete="new-password" required />
       <button type="submit" class="btn btn-solid" [disabled]="busy()">Change password and sign in</button>

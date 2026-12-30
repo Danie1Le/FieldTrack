@@ -34,6 +34,8 @@
     <!-- DashboardProxyTests runs web/nginx.conf.template on web/Dockerfile's runtime image and settings. -->
     <None Include="..\..\web\Dockerfile" Link="web\Dockerfile" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\web\nginx.conf.template" Link="web\nginx.conf.template" CopyToOutputDirectory="PreserveNewest" />
+    <!-- UserTests compares the password rules the dashboard shows with the ones Identity applies. -->
+    <None Include="..\..\web\src\app\auth\password-rules.ts" Link="web\password-rules.ts" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- AskReplayTests replays the committed bench ask recording on the demo fleet. -->
     <None Include="..\..\bench\ask\*.json" LinkBase="bench-ask" CopyToOutputDirectory="PreserveNewest" />

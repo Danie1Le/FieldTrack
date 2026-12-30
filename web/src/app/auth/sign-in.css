@@ -28,6 +28,10 @@ p {
   margin: 0 0 6px;
 }
 
+.hint {
+  font-size: 13px;
+}
+
 .demo {
   border-top: 1px solid var(--line);
   padding-top: 14px;

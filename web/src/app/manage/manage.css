@@ -100,3 +100,8 @@ select {
   display: flex;
   gap: 8px;
 }
+
+/* A link in a hint, readable in the dark theme too. */
+.muted a {
+  color: var(--accent);
+}

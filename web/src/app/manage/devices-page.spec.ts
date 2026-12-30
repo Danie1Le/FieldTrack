@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Asset, Attachment, Device } from './api';
 import { DevicesPage } from './devices-page';
 import { page } from './testing';
@@ -29,7 +30,7 @@ describe('DevicesPage', () => {
   ];
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     api = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(DevicesPage);
     view = page(fixture);
@@ -39,9 +40,9 @@ describe('DevicesPage', () => {
   afterEach(() => api.verify());
 
   /** Answers the page's reads, then lets the answers render. */
-  async function serve(devices: Device[], attachments: Attachment[] = history) {
+  async function serve(devices: Device[], attachments: Attachment[] = history, inUse: Asset[] = assets) {
     await vi.waitFor(() => api.expectOne('/api/devices').flush(devices));
-    api.expectOne('/api/assets?includeArchived=true').flush(assets);
+    api.expectOne('/api/assets?includeArchived=true').flush(inUse);
     api.expectOne('/api/attachments').flush(attachments);
     await view.settle();
   }
@@ -77,6 +78,33 @@ describe('DevicesPage', () => {
     expect(attach.request.body).toEqual({ deviceId: 'trk9', assetId: 'truck8' });
     attach.flush(attachment('new', 'trk9', 'truck8', '2026-11-17T11:00:00Z'));
     await serve([device('trk9', 'TRK-009')]);
+  });
+
+  /** Opens the form that attaches TRK-009, once the page has read these Assets and Attachments. */
+  async function openAttachWith(inUse: Asset[], attachments: Attachment[]) {
+    fixture = TestBed.createComponent(DevicesPage);
+    view = page(fixture);
+    await serve([device('trk7', 'TRK-007'), device('trk9', 'TRK-009')], attachments, inUse);
+    view.button('Attach', 'TRK-009').click();
+    await view.settle();
+    return view.root.querySelector('form')!;
+  }
+
+  it.each([
+    ['no Assets', []],
+    ['only Archived Assets', [asset('old', 'Old truck', true)]],
+  ])('says to add an Asset first when there are %s, and links the Assets page', async (_, none) => {
+    const form = await openAttachWith(none, []);
+
+    expect(view.text(form.querySelector('.muted'))).toBe('Add an Asset on the Assets page first.');
+    expect(form.querySelector('.muted a')!.getAttribute('href')).toBe('/manage/assets');
+    expect(view.button('Save').disabled).toBe(true);
+  });
+
+  it('says to detach a Device first when every Asset in use has one', async () => {
+    const form = await openAttachWith([asset('truck7', 'Haul truck 7'), asset('old', 'Old truck', true)], history);
+
+    expect(view.text(form.querySelector('.muted'))).toBe('Every Asset in use already has a Device. Detach one first.');
   });
 
   it('builds the attach form afresh for each Device, so an unsaved choice never attaches another Device', async () => {

@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AssetGroup, Geofence, Sensor } from '../control-room/live';
 import { Asset, ManagedRule } from './api';
@@ -24,6 +25,9 @@ const sensorLabels: Record<Sensor, string> = {
   BatteryV: 'Battery (V)',
 };
 
+/** The Hysteresis a new Threshold rule starts with, in the sensor's unit, so a hovering value does not flap; 0 for the other sensors. */
+const startingHysteresis: Partial<Record<Sensor, number>> = { EngineTempC: 2, FuelPct: 2 };
+
 /** A number field's value, or null when it is empty or not on the form (another kind's setting). */
 const numberOf = (value: FormDataEntryValue | null) => (value === null || value === '' ? null : Number(value));
 
@@ -33,7 +37,7 @@ const numberOf = (value: FormDataEntryValue | null) => (value === null || value 
  */
 @Component({
   selector: 'app-alert-rules-page',
-  imports: [ConfirmAction],
+  imports: [ConfirmAction, RouterLink],
   templateUrl: './alert-rules-page.html',
   styleUrl: './manage.css',
 })
@@ -44,6 +48,7 @@ export class AlertRulesPage {
   protected readonly kinds = Object.keys(kindLabels) as Kind[];
   protected readonly sensorLabels = sensorLabels;
   protected readonly sensors = Object.keys(sensorLabels) as Sensor[];
+  protected readonly startingHysteresis = startingHysteresis;
 
   protected readonly rules = signal<ManagedRule[] | null>(null);
   /** Archived ones too, so a rule that targets one still names it. */
@@ -54,6 +59,8 @@ export class AlertRulesPage {
   protected readonly form = new Editing<ManagedRule | 'new'>();
   /** The form's kind, which decides which settings it asks for. */
   protected readonly kind = signal<Kind>('Threshold');
+  /** The form's sensor, which decides the Hysteresis a new rule starts with. */
+  protected readonly sensor = signal<Sensor>('SpeedKph');
 
   constructor() {
     void this.load();
@@ -87,6 +94,7 @@ export class AlertRulesPage {
     this.changes.problems.set([]);
     this.form.open(rule);
     this.kind.set(rule === 'new' ? 'Threshold' : rule.kind);
+    this.sensor.set((rule !== 'new' && rule.sensor) || 'SpeedKph');
   }
 
   protected cancel(): void {

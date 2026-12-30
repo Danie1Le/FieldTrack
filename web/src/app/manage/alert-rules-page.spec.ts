@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { AssetGroup, Geofence } from '../control-room/live';
 import { AlertRulesPage } from './alert-rules-page';
 import { Asset, ManagedRule } from './api';
@@ -38,7 +39,7 @@ describe('AlertRulesPage', () => {
   let view: ReturnType<typeof page>;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     api = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(AlertRulesPage);
     view = page(fixture);
@@ -48,9 +49,9 @@ describe('AlertRulesPage', () => {
   afterEach(() => api.verify());
 
   /** Answers the page's reads, then lets the answers render. */
-  async function serve(rules: ManagedRule[]) {
+  async function serve(rules: ManagedRule[], inUse: Asset[] = assets) {
     await vi.waitFor(() => api.expectOne('/api/alert-rules').flush(rules));
-    api.expectOne('/api/assets?includeArchived=true').flush(assets);
+    api.expectOne('/api/assets?includeArchived=true').flush(inUse);
     api.expectOne('/api/asset-groups').flush(groups);
     api.expectOne('/api/geofences').flush(geofences);
     await view.settle();
@@ -103,11 +104,143 @@ describe('AlertRulesPage', () => {
     expect(view.root.querySelector('form')).toBeNull();
   });
 
+  describe('the Hysteresis a Threshold rule starts with', () => {
+    const hysteresis = () => view.root.querySelector<HTMLInputElement>('[name="hysteresis"]')!.value;
+    const sensor = () => view.root.querySelector<HTMLSelectElement>('[name="sensor"]')!.value;
+
+    async function pick(field: 'kind' | 'sensor', value: string) {
+      view.fill(field, value);
+      await view.settle();
+    }
+
+    it('follows the sensor: 2 for engine temperature and fuel, 0 for the others', async () => {
+      await open(view.button('New Alert Rule'));
+
+      const starts = [[sensor(), hysteresis()]];
+      for (const next of ['EngineTempC', 'VibrationMmS', 'FuelPct', 'BatteryV']) {
+        await pick('sensor', next);
+        starts.push([sensor(), hysteresis()]);
+      }
+
+      expect(starts).toEqual([['SpeedKph', '0'], ['EngineTempC', '2'], ['VibrationMmS', '0'], ['FuelPct', '2'], ['BatteryV', '0']]);
+    });
+
+    it.each([
+      ['another number', '7'],
+      ['the same number', '2'],
+      ['0', '0'],
+      ['nothing', ''],
+    ])('stays as the Admin left it, with %s in it, whatever sensor they pick next', async (_, typed) => {
+      await open(view.button('New Alert Rule'));
+      await pick('sensor', 'EngineTempC');
+      view.fill('hysteresis', typed);
+
+      await pick('sensor', 'SpeedKph');
+      expect(hysteresis()).toBe(typed);
+      await pick('sensor', 'FuelPct');
+      expect(hysteresis()).toBe(typed);
+    });
+
+    it('can be saved as filled in or as 0, and the next new rule starts afresh', async () => {
+      await open(view.button('New Alert Rule'));
+      view.fill('name', 'Hot');
+      await pick('sensor', 'EngineTempC');
+      view.fill('threshold', '105');
+      save();
+      const filledIn = api.expectOne({ method: 'POST', url: '/api/alert-rules' });
+      expect(filledIn.request.body).toMatchObject({ sensor: 'EngineTempC', hysteresis: 2 });
+      filledIn.flush(overheat);
+      await serve([overheat]);
+
+      await open(view.button('New Alert Rule'));
+      expect([sensor(), hysteresis()]).toEqual(['SpeedKph', '0']);
+      view.fill('name', 'Hot');
+      await pick('sensor', 'EngineTempC');
+      view.fill('threshold', '105');
+      view.fill('hysteresis', '0');
+      save();
+      const zero = api.expectOne({ method: 'POST', url: '/api/alert-rules' });
+      expect(zero.request.body).toMatchObject({ sensor: 'EngineTempC', hysteresis: 0 });
+      zero.flush(overheat);
+      await serve([overheat]);
+
+      await open(view.button('New Alert Rule'));
+      await pick('sensor', 'FuelPct');
+      view.fill('hysteresis', '9');
+      await open(view.button('Cancel'));
+      await open(view.button('New Alert Rule'));
+      expect([sensor(), hysteresis()]).toEqual(['SpeedKph', '0']);
+      await pick('sensor', 'FuelPct');
+      expect(hysteresis()).toBe('2');
+    });
+
+    it('is filled in again for the chosen sensor after a visit to another kind', async () => {
+      await open(view.button('New Alert Rule'));
+      await pick('sensor', 'EngineTempC');
+      view.fill('hysteresis', '7');
+      await pick('kind', 'Offline');
+      await pick('kind', 'Threshold');
+
+      expect([sensor(), hysteresis()]).toEqual(['EngineTempC', '2']);
+    });
+
+    it("is an existing rule's own, also once its sensor is changed", async () => {
+      await open(view.button('Edit', 'Engine overheat'));
+      expect([sensor(), hysteresis()]).toEqual(['EngineTempC', '5']);
+
+      await pick('sensor', 'FuelPct');
+      expect(hysteresis()).toBe('5');
+    });
+  });
+
   it('offers only Assets in use as targets', async () => {
     await open(view.button('New Alert Rule'));
 
     const options = [...view.root.querySelectorAll('select[name="target"] option')].map((option) => view.text(option));
     expect(options).toEqual(['Haul truck 7', 'Depot']);
+  });
+
+  describe('without an Asset in use', () => {
+    const hint = 'Add an Asset on the Assets page first.';
+
+    /** The page before its reads are answered. */
+    function reopen() {
+      fixture = TestBed.createComponent(AlertRulesPage);
+      view = page(fixture);
+    }
+
+    it.each([
+      ['no Assets', []],
+      ['only Archived Assets', assets.filter((asset) => asset.archived)],
+    ])('says to add one first when there are %s, on a new rule only, and links the Assets page', async (_, none) => {
+      reopen();
+      await serve([leftYard], none);
+      await open(view.button('New Alert Rule'));
+      expect(view.text(view.root.querySelector('form'))).toContain(hint);
+      expect(view.root.querySelector('form a')!.getAttribute('href')).toBe('/manage/assets');
+
+      await open(view.button('Edit', 'Left the yard'));
+      expect(view.text(view.root.querySelector('form'))).not.toContain(hint);
+    });
+
+    it('says nothing of it while the Assets load, when they could not be loaded, and when there is one', async () => {
+      reopen();
+      await view.settle();
+      await open(view.button('New Alert Rule'));
+      expect(view.text(view.root.querySelector('form'))).not.toContain(hint);
+      await serve([]);
+      expect(view.text(view.root.querySelector('form'))).not.toContain(hint);
+
+      reopen();
+      api.expectOne('/api/alert-rules').flush([]);
+      api.expectOne('/api/asset-groups').flush([]);
+      api.expectOne('/api/geofences').flush([]);
+      api.expectOne('/api/assets?includeArchived=true').flush(null, { status: 500, statusText: 'Server Error' });
+      await view.settle();
+      expect(view.text(view.root.querySelector('[role="alert"]'))).toContain('could not be loaded');
+      await open(view.button('New Alert Rule'));
+      expect(view.text(view.root.querySelector('form'))).not.toContain(hint);
+    });
   });
 
   it('creates Geofence enter and Offline rules on an Asset Group, sending only their own settings', async () => {

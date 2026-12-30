@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Asset, Attachment, Device } from './api';
 import { Changes } from './changes';
@@ -13,7 +14,7 @@ import { Editing } from './editing';
  */
 @Component({
   selector: 'app-devices-page',
-  imports: [ConfirmAction, DatePipe],
+  imports: [ConfirmAction, DatePipe, RouterLink],
   templateUrl: './devices-page.html',
   styleUrl: './manage.css',
 })
@@ -32,9 +33,10 @@ export class DevicesPage {
   /** The Device whose Attachment history is shown. */
   protected readonly history = signal<Device | null>(null);
 
+  protected readonly assetsInUse = computed(() => this.assets().filter((asset) => !asset.archived));
   /** Assets that can take a Device: in use, with none attached (one Device per Asset at a time). */
   protected readonly freeAssets = computed(() =>
-    this.assets().filter((asset) => !asset.archived && !this.attachments().some((a) => a.assetId === asset.id && !a.detachedAt)),
+    this.assetsInUse().filter((asset) => !this.attachments().some((a) => a.assetId === asset.id && !a.detachedAt)),
   );
 
   constructor() {
