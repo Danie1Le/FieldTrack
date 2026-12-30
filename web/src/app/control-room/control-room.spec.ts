@@ -108,6 +108,45 @@ describe('ControlRoom', () => {
       expect(names()).toEqual(['Haul truck 1', 'Loader', 'Pump', 'Haul truck 2']);
     });
 
+    it('finds a name in the case typed or any other, also where lower case would differ', async () => {
+      assets.set([asset('ΟΔΟΣΗΜΑ 1', 'Normal'), asset('Straße 2', 'Normal')]);
+
+      await type('ΟΔΟΣ');
+      expect(names()).toEqual(['ΟΔΟΣΗΜΑ 1']);
+      await type('STRASSE');
+      expect(names()).toEqual(['Straße 2']);
+    });
+
+    it('takes no more characters than an Asset name can have', () => {
+      expect(box().maxLength).toBe(200);
+    });
+
+    it('goes back to the top of the list when the search changes, and stays put on a live update', async () => {
+      const list = page.querySelector('.assets .scroll')!;
+      const topAfter = async (change: () => Promise<unknown>) => {
+        list.scrollTop = 300;
+        await change();
+        return list.scrollTop;
+      };
+
+      expect(await topAfter(() => type('haul'))).toBe(0);
+      expect(await topAfter(() => type('haul '))).toBe(300);
+      expect(await topAfter(() => {
+        assets.set([asset('Haul truck 1', 'Normal'), asset('Haul truck 2', 'Alerting')]);
+        return fixture.whenStable();
+      })).toBe(300);
+      expect(await topAfter(() => type(''))).toBe(0);
+    });
+
+    it('keeps every Asset on the map', async () => {
+      const at = (name: string, latitude: number) => ({ ...asset(name, 'Normal'), latest: { latitude, longitude: -0.12 } as LiveAsset['latest'] });
+      assets.set([at('Haul truck 1', 51.5), at('Pump', 51.6)]);
+
+      await type('haul');
+      expect(names()).toEqual(['Haul truck 1']);
+      expect([...page.querySelectorAll<HTMLElement>('.leaflet-marker-icon')].map((m) => m.title)).toEqual(['Haul truck 1 · Normal', 'Pump · Normal']);
+    });
+
     it('keeps the counts on the whole fleet, and shows how many Assets of each status the search hides', async () => {
       const summary = () => spans(page.querySelector('.summary')!);
       expect(summary()).toBe('Alerting 2 Offline 1 Normal 1');
