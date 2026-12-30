@@ -18,14 +18,17 @@ public sealed class AuthOptions
 
     /// <summary>
     /// Password attempts allowed per minute: sign-ins and password changes together per client address and email, and
-    /// password changes alone per client address.
+    /// password changes alone per client address. An IPv6 /64 counts as one address.
     /// </summary>
     [Range(1, int.MaxValue)]
     public int SignInPermitsPerMinute { get; set; } = 10;
 
-    /// <summary>Sign-in attempts allowed per client address per minute, whatever the email.</summary>
+    /// <summary>
+    /// Sign-in attempts allowed per client address per minute, whatever the email. It bounds how many accounts one address
+    /// can lock out (ADR 0002). An IPv6 /64 counts as one address.
+    /// </summary>
     [Range(1, int.MaxValue)]
-    public int SignInPermitsPerMinutePerAddress { get; set; } = 300;
+    public int SignInPermitsPerMinutePerAddress { get; set; } = 30;
 
     /// <summary>The key that signs and validates access tokens.</summary>
     public SymmetricSecurityKey CreateSigningKey() => new(Convert.FromBase64String(SigningKey));

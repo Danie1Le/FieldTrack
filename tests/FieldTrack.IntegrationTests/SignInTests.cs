@@ -168,10 +168,10 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
     }
 
     [Fact]
-    public async Task The_ceiling_is_300_requests_a_minute_by_default()
+    public async Task The_ceiling_is_30_requests_a_minute_by_default()
     {
         await using var api = WithDefaultLimits();
-        await ShouldReachTheCeilingAfterAsync(api, requests: 300, body: "");
+        await ShouldReachTheCeilingAfterAsync(api, requests: 30, body: "");
     }
 
     [Fact]
@@ -295,6 +295,31 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
 
         two.StatusCode.ShouldBe(HttpStatusCode.OK);
         three.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Theory]
+    [InlineData("192.0.2.1", "192.0.2.2", false)]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:3::1", false)]
+    // One IPv6 host usually holds a whole /64, so the /64 is one address.
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:2:abcd::9", true)]
+    [InlineData("::ffff:192.0.2.1", "192.0.2.1", true)]
+    public async Task Every_password_attempt_limit_counts_an_IPv6_64_or_an_IPv4_mapped_address_as_one_address(string address, string otherAddress, bool shared)
+    {
+        await using var api = BehindProxy(perEmail: 1, perAddress: 2);
+        using var client = ClientFrom(api, peer: "10.0.0.5", forwardedFor: address);
+        using var otherClient = ClientFrom(api, peer: "10.0.0.5", forwardedFor: otherAddress);
+        (await SignInStatusAsync(client, AdminEmail, AdminPassword)).ShouldBe(HttpStatusCode.OK);
+        using var firstChange = await AuthClient.PostChangePasswordAsync(client, "nobody1@fieldtrack.test", "Wrong-pass-1", "New-pass-1");
+        firstChange.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var sameEmail = await SignInStatusAsync(otherClient, AdminEmail, AdminPassword);
+        // The third sign-in from both addresses together, but only the second from this one.
+        var otherEmail = await SignInStatusAsync(otherClient, "nobody2@fieldtrack.test", "Wrong-pass-1");
+        using var otherChange = await AuthClient.PostChangePasswordAsync(otherClient, "nobody3@fieldtrack.test", "Wrong-pass-1", "New-pass-1");
+
+        sameEmail.ShouldBe(shared ? HttpStatusCode.TooManyRequests : HttpStatusCode.OK);
+        otherEmail.ShouldBe(shared ? HttpStatusCode.TooManyRequests : HttpStatusCode.Unauthorized);
+        otherChange.StatusCode.ShouldBe(shared ? HttpStatusCode.TooManyRequests : HttpStatusCode.Unauthorized);
     }
 
     // Behind proxies in 10.0.0.0/8, the way the Azure demo configures its private ranges.
