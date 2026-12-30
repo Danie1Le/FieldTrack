@@ -51,6 +51,50 @@ test('the Browser demo runs with no outside network: banner, Ask notice, tile-le
   expect(outside).toEqual([]);
 });
 
+test('the line on what to try hides by mouse and by keyboard, stays away on every page until a reload, and leaves a hot truck to Resolve', async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/');
+  const line = page.getByText('The first 30 seconds bring three simulated Alerts');
+  const hide = page.getByRole('button', { name: 'Hide tip' });
+  await expect(line).toBeVisible();
+  // Two lines of text, three in a wider font.
+  expect((await line.boundingBox())!.height).toBeLessThanOrEqual(60);
+  const button = (await hide.boundingBox())!;
+  await hide.click();
+  await expect(line).toHaveCount(0);
+  // The page moves up under the pointer: the second click of a double click must not land on another control.
+  const under = ([x, y]: number[]) => document.elementFromPoint(x, y)!.closest('a, button')?.textContent ?? null;
+  expect(await page.evaluate(under, [button.x + button.width / 2, button.y + button.height / 2])).toBeNull();
+
+  await page.getByRole('navigation', { name: 'Control room view' }).getByRole('button', { name: 'Assets' }).click();
+  await page.getByRole('link', { name: 'Haul truck 1' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Haul truck 1');
+  await expect(line).toHaveCount(0);
+
+  await page.reload();
+  await expect(line).toBeVisible();
+  await page.locator('.demo-banner').getByRole('link', { name: 'source' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(hide).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(line).toHaveCount(0);
+  await expect(page.locator('.demo-banner')).toBeFocused();
+  await page.getByRole('link', { name: '← Control room' }).click();
+  await expect(page.getByRole('navigation', { name: 'Control room view' })).toBeVisible();
+  await expect(line).toHaveCount(0);
+
+  // Someone who read the line first still finds the Overheat Alert.
+  await page.clock.fastForward(40_000);
+  await page.getByRole('navigation', { name: 'Control room view' }).getByRole('button', { name: 'Alerts' }).click();
+  const overheat = page.locator('li.alert').filter({ hasText: 'Haul truck 1' }).filter({ hasText: 'Critical' });
+  await overheat.getByRole('button', { name: 'Acknowledge' }).click();
+  await expect(overheat).toContainText('Acknowledged by Demo Operator');
+  await overheat.getByRole('button', { name: 'Resolve' }).click();
+  await overheat.getByRole('button', { name: 'Confirm' }).click();
+  await expect(overheat).toHaveCount(0);
+});
+
 test('an Alert row opens its Asset by keyboard, and History says who Acknowledged it and when, at 375 px', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');

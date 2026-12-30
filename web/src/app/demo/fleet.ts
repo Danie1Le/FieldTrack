@@ -32,6 +32,8 @@ export interface DemoInjection {
   kind: 'overheat' | 'powerOff' | 'coverageGap';
   at: number;
   seconds: number;
+  /** How much of an overheat's `seconds` is at its peak; 30%, as in the C# simulator, when not given. */
+  peakSeconds?: number;
   amount?: number;
 }
 
@@ -107,11 +109,12 @@ export const rules: ManagedRule[] = (setup.rules as RuleSpec[]).map((r) => ({
   ...demoOverrides[r.name],
 }));
 
-// The demo Scenario's Injections in its order, retimed for a 3-minute loop so every visitor sees an Overheat (~5 s),
+// The demo Scenario's Injections in its order, retimed for a 3-minute loop so every visitor sees an Overheat (Alert at 6 s,
+// Active for 75 s by a longer peak than the C# simulator's, so there is time to Acknowledge and Resolve it),
 // a Coverage gap that leaves Generator 1 silent (Offline at ~20 s, the backlog then raises and clears its Overheat)
 // and a Power off of Excavator 1 (Offline Asset Status, which has no Offline rule).
 const retimed = [
-  { at: 0, seconds: 25 },
+  { at: 0, seconds: 83, peakSeconds: 65.5 },
   { at: 40, seconds: 100 },
   { at: 5, seconds: 60 },
   { at: 20, seconds: 30 },
