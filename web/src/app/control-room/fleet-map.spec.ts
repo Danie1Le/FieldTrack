@@ -47,4 +47,124 @@ describe('FleetMap', () => {
 
     expect(centredOnAsset()).toBe(2);
   });
+
+  describe('on a push', () => {
+    const at = (id: string, latitude: number, change: Partial<LiveAsset> = {}): LiveAsset => ({
+      ...asset('Normal'),
+      id,
+      name: `Truck ${id}`,
+      latest: { latitude, longitude: -0.12 } as LiveAsset['latest'],
+      ...change,
+    });
+
+    /** The map showing `assets`; `marker` finds the element on the page for an Asset by its name. */
+    async function mapOf(...assets: LiveAsset[]) {
+      vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+      const fixture = TestBed.createComponent(FleetMap);
+      const host: HTMLElement = fixture.nativeElement;
+      const set = async (input: 'assets' | 'selected', value: unknown) => {
+        fixture.componentRef.setInput(input, value);
+        await fixture.whenStable();
+      };
+      await set('assets', assets);
+      return {
+        fixture,
+        host,
+        push: (...pushed: LiveAsset[]) => set('assets', pushed),
+        select: (id: string | null) => set('selected', id),
+        marker: (name: string) => host.querySelector<HTMLElement>(`.leaflet-marker-icon[title^="${name} ·"]`)!,
+      };
+    }
+
+    it('leaves the markers of the other Assets untouched', async () => {
+      const [a, b] = [at('a', 51.5), at('b', 51.6)];
+      const { host, push, marker } = await mapOf(a, b);
+      const [markerA, markerB] = [marker('Truck a'), marker('Truck b')];
+      const touched = new Set<Node>();
+      const changes = new MutationObserver((records) => records.forEach((r) => touched.add(r.target)));
+      changes.observe(host, { subtree: true, childList: true, attributes: true, characterData: true });
+      const moved = vi.spyOn(L.Marker.prototype, 'setLatLng');
+
+      await push(a, at('b', 51.7));
+
+      changes.disconnect();
+      expect([...touched]).toEqual([markerB]);
+      expect(marker('Truck a')).toBe(markerA);
+      expect(moved.mock.contexts.map((m) => (m as L.Marker).getElement())).toEqual([markerB]);
+    });
+
+    it('builds nothing for the Assets that did not change', async () => {
+      const [a, b] = [at('a', 51.5), at('b', 51.6)];
+      const { push } = await mapOf(a, b);
+      const built = vi.spyOn(document, 'createElement');
+
+      await push(b, a);
+
+      expect(built).not.toHaveBeenCalled();
+    });
+
+    it('shows a change of status, name or type', async () => {
+      const { push, marker } = await mapOf(at('a', 51.5));
+
+      await push(at('a', 51.5, { status: 'Alerting' }));
+      expect(marker('Truck a').title).toBe('Truck a · Alerting');
+      expect(marker('Truck a').querySelector('.mk')!.className).toBe('mk mk-alerting');
+
+      await push(at('a', 51.5, { status: 'Alerting', name: 'Hauler', type: 'Generator' }));
+      expect(marker('Hauler').title).toBe('Hauler · Alerting');
+      expect(marker('Hauler').textContent).toBe('G');
+    });
+
+    it('moves the marker of an Asset with a new position, keeping its keyboard focus', async () => {
+      const { fixture, push, marker } = await mapOf(at('a', 51.5));
+      document.body.append(fixture.nativeElement);
+      const before = marker('Truck a');
+      const top = before.style.top;
+      before.focus();
+
+      await push(at('a', 51.7));
+
+      expect(before.style.top).not.toBe(top);
+      expect(document.activeElement).toBe(before);
+    });
+
+    it('moves the highlight when another Asset is selected, though no Asset changed', async () => {
+      const { host, select } = await mapOf(at('a', 51.5), at('b', 51.6));
+      const highlighted = () => [...host.querySelectorAll<HTMLElement>('.leaflet-marker-icon:has(.mk-sel)')].map((m) => m.title);
+
+      await select('a');
+      expect(highlighted()).toEqual(['Truck a · Normal']);
+
+      await select('b');
+      expect(highlighted()).toEqual(['Truck b · Normal']);
+
+      await select(null);
+      expect(highlighted()).toEqual([]);
+    });
+
+    it('takes Assets that are removed or lose their position off the map, and puts them back when they return', async () => {
+      const [a, b, c] = [at('a', 51.5), at('b', 51.6), at('c', 51.7)];
+      const { host, push } = await mapOf(a, b, c);
+      const titles = () => [...host.querySelectorAll<HTMLElement>('.leaflet-marker-icon')].map((m) => m.title).sort();
+
+      await push(a, { ...b, latest: null });
+      expect(titles()).toEqual(['Truck a · Normal']);
+
+      await push(a, b, c);
+      expect(titles()).toEqual(['Truck a · Normal', 'Truck b · Normal', 'Truck c · Normal']);
+    });
+
+    it('still selects an Asset whose marker is clicked after pushes', async () => {
+      const [a, b] = [at('a', 51.5), at('b', 51.6)];
+      const { fixture, push, marker } = await mapOf(a, b);
+      const selected: string[] = [];
+      fixture.componentInstance.select.subscribe((id) => selected.push(id));
+      await push(a, at('b', 51.7));
+
+      marker('Truck a').click();
+      marker('Truck b').click();
+
+      expect(selected).toEqual(['a', 'b']);
+    });
+  });
 });
