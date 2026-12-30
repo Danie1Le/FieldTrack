@@ -222,15 +222,24 @@ public sealed class DatabaseMaintenanceTests(FieldTrackFixture fixture) : AlertT
         await InsertKeysAsync(database, seq: 1, DateTimeOffset.UtcNow, count: 20_000);
         await using var scope = Fixture.Api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<FieldTrackDbContext>();
-        // Postgres counts the scans of the running transaction apart, and the lookup joins this one as it finds nothing.
+        // Postgres publishes a session's scan counts between transactions, so within one they only grow. The lookup joins this
+        // one, as it finds nothing to forget.
         await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken);
+        var (scansBefore, probesBefore) = await ScansAsync();
 
         await db.ForgetReadingsWithoutKeyAsync(CancellationToken);
 
-        var scans = await db.Database
-            .SqlQuery<string>($"""SELECT relname || ': ' || seq_scan || ' sequential, ' || idx_scan || ' by index' AS "Value" FROM pg_stat_xact_user_tables WHERE relname = 'reading_keys'""")
-            .ToListAsync(CancellationToken);
-        scans.ShouldBe(["reading_keys: 0 sequential, 1 by index"]);
+        var (scans, probes) = await ScansAsync();
+        (scans - scansBefore).ShouldBe(0);
+        (probes - probesBefore).ShouldBe(1);
+
+        async Task<(long Sequential, long ByIndex)> ScansAsync()
+        {
+            var counts = await db.Database
+                .SqlQuery<long>($"""SELECT unnest(ARRAY[seq_scan, idx_scan]) AS "Value" FROM pg_stat_xact_user_tables WHERE relname = 'reading_keys'""")
+                .ToListAsync(CancellationToken);
+            return (counts[0], counts[1]);
+        }
     }
 
     // Every look at the clock finds 11 minutes gone, past the purge's limit.
