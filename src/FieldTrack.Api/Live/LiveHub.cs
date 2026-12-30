@@ -16,12 +16,12 @@ public sealed class LiveHub : Hub
     /// <summary>Where the hub is mapped; under the hubs path, so the access token may come in the <c>access_token</c> query parameter.</summary>
     public const string Path = AuthServiceCollectionExtensions.HubsPath + "/live";
 
-    /// <summary>Carries the <see cref="LiveAssetResponse"/> of every Asset a commit changed, one message per commit.</summary>
+    /// <summary>Carries the <see cref="LiveAssetResponse"/> of every changed Asset: at once for a change through the API or an Alert, else collected from ingest over <see cref="Ingest.IngestWorker.PushAssetsEvery"/>.</summary>
     public const string AssetsUpdated = nameof(AssetsUpdated);
 
     /// <summary>
     /// Carries the ids of Assets that are no longer on the map or in lists, because they were Archived or deleted
-    /// (GLOSSARY Archived), one message per commit.
+    /// (GLOSSARY Archived).
     /// </summary>
     public const string AssetsRemoved = nameof(AssetsRemoved);
 

@@ -20,10 +20,11 @@ namespace FieldTrack.Api.Ingest;
 /// A crash before that leaves the messages unacknowledged in the broker session, which redelivers them
 /// on the next connect; the Reading key table drops any copy already stored (ADR 0003). A message that cannot
 /// become a Reading is acknowledged the same way, stored as a Rejected message in its batch's transaction, and a
-/// redelivered copy of one already stored is dropped too. After the PUBACKs, a separate push loop sends each
-/// committed batch's changes to the dashboards through <see cref="LivePush"/>, best effort (ADR 0005). Every
-/// <see cref="SweepEvery"/>, between batches on the same loop, it sweeps for silent Devices: Offline Alerts and Assets
-/// turning Offline (ADR 0005). The worker is a single instance (spec #21).
+/// redelivered copy of one already stored is dropped too. After the PUBACKs, a separate push loop sends the
+/// committed changes to the dashboards through <see cref="LivePush"/>, best effort: Alerts at once, changed Assets at
+/// most every <see cref="PushAssetsEvery"/> (ADR 0005). Every <see cref="SweepEvery"/>, between batches on the same
+/// loop, it sweeps for silent Devices: Offline Alerts and Assets turning Offline (ADR 0005). The worker is a
+/// single instance (spec #21).
 /// </summary>
 public sealed partial class IngestWorker(
     IOptions<BrokerOptions> broker,
@@ -85,6 +86,12 @@ public sealed partial class IngestWorker(
     // still pushed by the next sweep (ADR 0005).
     private DateTimeOffset _lastSweep;
 
+    /// <summary>How long changed Assets are collected before one push carries them all; Alerts never wait for it (ADR 0005).</summary>
+    public static readonly TimeSpan PushAssetsEvery = TimeSpan.FromMilliseconds(250);
+
+    // How long pushes may still run once ingest has stopped, so a stuck dashboard cannot use up its shutdown time.
+    private static readonly TimeSpan _lastPushWithin = TimeSpan.FromSeconds(2);
+
     /// <summary>How many committed batches may wait for the push loop before the oldest is dropped.</summary>
     public const int PushBacklog = 64;
 
@@ -95,8 +102,22 @@ public sealed partial class IngestWorker(
         _ => LogPushDropped(logger));
 
     /// <inheritdoc />
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(IngestAsync(stoppingToken), PushAsync(stoppingToken));
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var giveUp = new CancellationTokenSource();
+        var pushing = PushAsync(giveUp.Token);
+        try
+        {
+            await IngestAsync(stoppingToken);
+        }
+        finally
+        {
+            // Nothing commits any more: the push loop sends what it still holds and ends.
+            _committed.Writer.Complete();
+            giveUp.CancelAfter(_lastPushWithin);
+            await pushing;
+        }
+    }
 
     private async Task IngestAsync(CancellationToken stoppingToken)
     {
@@ -310,27 +331,52 @@ public sealed partial class IngestWorker(
     }
 
     /// <summary>
-    /// The push loop: sends the changes of committed batches to the dashboards, everything queued since the last push
-    /// coalesced into one, so a slow push costs pushes, never ingest. <see cref="LivePush"/> logs its own failures.
+    /// The push loop: sends the changes of committed batches to the dashboards, one push at a time, so a slow push costs
+    /// pushes, never ingest. Alerts go at once, with their Assets. Other changed Assets wait until
+    /// <see cref="PushAssetsEvery"/> after the first of them, or until ingest ends. Only their ids are kept: each push
+    /// reads the Assets as they are then, so a late one never carries an older state than one before it.
+    /// <see cref="LivePush"/> logs its own failures.
     /// </summary>
-    private async Task PushAsync(CancellationToken stoppingToken)
+    private async Task PushAsync(CancellationToken giveUp)
     {
+        HashSet<Guid> assetIds = [];
+        Task? assetsDue = null;
         try
         {
-            while (await _committed.Reader.WaitToReadAsync(stoppingToken))
+            var ingesting = true;
+            var committed = _committed.Reader.WaitToReadAsync(giveUp).AsTask();
+            while (ingesting)
             {
-                HashSet<Guid> assetIds = [], raisedAlertIds = [], resolvedAlertIds = [];
-                while (_committed.Reader.TryRead(out var written))
+                await Task.WhenAny(committed, assetsDue ?? committed);
+                HashSet<Guid> raisedAlertIds = [], resolvedAlertIds = [];
+                if (committed.IsCompleted)
                 {
-                    assetIds.UnionWith(written.AssetIds);
-                    raisedAlertIds.UnionWith(written.RaisedAlertIds);
-                    resolvedAlertIds.UnionWith(written.ResolvedAlertIds);
+                    ingesting = await committed;
+                    while (_committed.Reader.TryRead(out var written))
+                    {
+                        assetIds.UnionWith(written.AssetIds);
+                        raisedAlertIds.UnionWith(written.RaisedAlertIds);
+                        resolvedAlertIds.UnionWith(written.ResolvedAlertIds);
+                    }
+
+                    committed = _committed.Reader.WaitToReadAsync(giveUp).AsTask();
                 }
 
-                await live.PushAsync(assetIds, raisedAlertIds, resolvedAlertIds, stoppingToken);
+                if (assetIds.Count > 0)
+                {
+                    assetsDue ??= Task.Delay(PushAssetsEvery, time, giveUp);
+                }
+
+                var pushAssets = !ingesting || assetsDue is { IsCompleted: true };
+                await live.PushAsync(pushAssets ? assetIds : [], raisedAlertIds, resolvedAlertIds, giveUp);
+                if (pushAssets)
+                {
+                    assetIds.Clear();
+                    assetsDue = null;
+                }
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (giveUp.IsCancellationRequested)
         {
         }
     }
