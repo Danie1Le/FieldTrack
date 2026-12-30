@@ -81,6 +81,7 @@
               <tr
                 class="asset"
                 tabindex="0"
+                [attr.data-asset]="asset.id"
                 [class.selected]="asset.id === selected()"
                 [attr.aria-current]="asset.id === selected() ? 'true' : null"
                 (click)="selectRow(asset)"

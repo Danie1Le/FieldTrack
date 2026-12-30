@@ -82,6 +82,10 @@ describe('demoApi', () => {
     expect(all.map((a) => Date.parse(a.raisedAt))).toEqual(Array.from({ length: 500 }, (_, i) => start + (501 - i) * 1000));
     expect(await get<Alert[]>('/api/alerts', { assetId: 'gen-001' })).toHaveLength(2);
     expect(await get<Alert[]>('/api/alerts', { assetId: 'trk-001' })).toHaveLength(500);
+    // How many match, listed or not.
+    const total = async (params: Record<string, string>) =>
+      (await firstValueFrom(http.get('/api/alerts', { params, observe: 'response' }))).headers.get('X-Total-Count');
+    expect([await total({}), await total({ assetId: 'gen-001' }), await total({ active: 'false' })]).toEqual(['502', '2', '0']);
 
     // Equal raised times: the higher id first.
     vi.spyOn(simulator, 'alerts').mockReturnValue([alert(2, start), alert(10, start), alert(9, start)]);

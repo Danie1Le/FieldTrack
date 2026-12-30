@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { AlertRule, Reading } from '../control-room/live';
+import { Alert, AlertRule, Reading } from '../control-room/live';
+import { LiveFleet } from '../control-room/live-fleet';
 import { AssetDetail } from './asset-detail';
 import { ReplayMap } from './replay-map';
 import { RuleLine } from './replay';
@@ -72,13 +73,18 @@ const alert = {
 };
 
 describe('AssetDetail', () => {
+  /** Every Alert the live push has brought, of any Asset. */
+  const pushed = signal<Alert[]>([]);
   let api: HttpTestingController;
   let page: HTMLElement;
   let fixture: ReturnType<typeof TestBed.createComponent<AssetDetail>>;
 
   beforeEach(async () => {
     vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] });
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    pushed.set([]);
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: LiveFleet, useValue: { alerts: pushed } }],
+    });
     TestBed.overrideComponent(AssetDetail, {
       remove: { imports: [ReplayMap, SensorChart] },
       add: { imports: [FakeMap, FakeChart] },
@@ -159,6 +165,77 @@ describe('AssetDetail', () => {
 
     expect(page.querySelectorAll('.alerts li')).toHaveLength(1);
     expect(note()).toBeNull();
+  });
+
+  describe('when an Alert is pushed', () => {
+    const push = async (...alerts: object[]) => {
+      pushed.set(alerts as Alert[]);
+      await settled();
+    };
+    const read = () => api.expectOne('/api/alerts?assetId=truck-7');
+    const listed = () => [...page.querySelectorAll('.alerts li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim().split(' raised')[0]);
+    const old = { ...alert, id: 'alert-0', message: 'Fuel low', status: 'Resolved' };
+    const seen = { ...alert, message: 'Too hot', status: 'Acknowledged' };
+
+    it('shows a new or changed one of this Asset, and leaves the replay, the typed range and the focus alone', async () => {
+      await load(readings, [old]);
+      slider().value = String(Date.parse('2026-11-17T11:01:00Z'));
+      slider().dispatchEvent(new Event('input'));
+      const from = page.querySelector<HTMLInputElement>('#from')!;
+      document.body.append(page);
+      from.value = '2026-11-16T08:00';
+      from.focus();
+
+      await push(old, { ...seen, status: 'Open' });
+      // The list stays while it is read again, so what is below or scrolled to does not jump.
+      expect(listed()).toEqual(['Fuel low Resolved']);
+      read().flush([{ ...seen, status: 'Open' }, old]);
+      await settled();
+      expect(listed()).toEqual(['Too hot Open', 'Fuel low Resolved']);
+
+      await push(old, seen);
+      read().flush([seen, old]);
+      await settled();
+      expect(listed()).toEqual(['Too hot Acknowledged', 'Fuel low Resolved']);
+
+      // Nothing else was read again.
+      api.verify();
+      expect(map().position()).toBe(1);
+      expect(from.value).toBe('2026-11-16T08:00');
+      expect(document.activeElement).toBe(from);
+    });
+
+    it('reads nothing for another Asset, or for a push that changes none of its Alerts', async () => {
+      await load(readings, [seen, old]);
+      await push(old, seen);
+      read().flush([seen, old]);
+
+      await push({ ...alert, id: 'other', assetId: 'truck-8' }, seen, old);
+
+      api.verify();
+    });
+
+    it('drops the slower answer of an earlier read', async () => {
+      await load(readings, []);
+      await push({ ...seen, status: 'Open' });
+      const slow = read();
+      await push(seen);
+      read().flush([seen]);
+      slow.flush([{ ...seen, status: 'Open' }]);
+      await settled();
+
+      expect(listed()).toEqual(['Too hot Acknowledged']);
+    });
+
+    it('keeps the list and says so when it cannot be read again', async () => {
+      await load(readings, [old]);
+      await push(old, seen);
+      read().flush(null, { status: 500, statusText: 'Server Error' });
+      await settled();
+
+      expect(listed()).toEqual(['Fuel low Resolved']);
+      expect(page.querySelector('[role=alert]')!.textContent).toContain('The Alerts could not be read. Reload the page.');
+    });
   });
 
   it('asks the history endpoint for [now - 1 h, now) by Device time, thinned to what the map draws', async () => {

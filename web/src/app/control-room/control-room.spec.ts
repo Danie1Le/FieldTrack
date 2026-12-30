@@ -67,6 +67,62 @@ describe('ControlRoom', () => {
     expect(rows()[0]).toEqual(['Both', '5 min ago']);
   });
 
+  describe('keyboard focus in the Asset list', () => {
+    const asset = (name: string, status: LiveAsset['status']): LiveAsset =>
+      ({ id: name, name, type: 'Truck', assetGroupId: null, status, lastReceivedAt: null, silent: false, latest: null });
+    let fixture: ReturnType<typeof TestBed.createComponent<ControlRoom>>;
+    let page: HTMLElement;
+    const row = (name: string) => [...page.querySelectorAll<HTMLElement>('tr.asset')].find((r) => r.querySelector('strong')!.textContent === name)!;
+    const link = (name: string) => row(name).querySelector('a')!;
+
+    beforeEach(async () => {
+      assets.set([asset('Haul truck 1', 'Normal'), asset('Haul truck 2', 'Normal'), asset('Loader', 'Alerting')]);
+      fixture = TestBed.createComponent(ControlRoom);
+      page = fixture.nativeElement;
+      document.body.append(page);
+      await fixture.whenStable();
+    });
+
+    async function push(...changed: LiveAsset[]) {
+      assets.set(changed);
+      await fixture.whenStable();
+    }
+
+    it.each([
+      ['row', row],
+      ['link in its row', link],
+    ])('stays on an Asset that changes status, on the %s, without scrolling the list', async (_, control) => {
+      control('Haul truck 1').focus();
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+      await push(asset('Haul truck 1', 'Alerting'), asset('Haul truck 2', 'Normal'), asset('Loader', 'Alerting'));
+
+      expect(document.activeElement).toBe(control('Haul truck 1'));
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      focus.mockRestore();
+    });
+
+    it('goes to the next Asset when its own leaves the list', async () => {
+      row('Haul truck 1').focus();
+
+      await push(asset('Haul truck 2', 'Normal'), asset('Loader', 'Alerting'));
+
+      expect(document.activeElement).toBe(row('Haul truck 2'));
+    });
+
+    it('is not taken from anything else, nor given to the list when nothing has it', async () => {
+      const box = page.querySelector<HTMLInputElement>('input[type=search]')!;
+      row('Haul truck 1').focus();
+      box.focus();
+      await push(asset('Haul truck 1', 'Alerting'), asset('Haul truck 2', 'Normal'), asset('Loader', 'Alerting'));
+      expect(document.activeElement).toBe(box);
+
+      box.blur();
+      await push(asset('Haul truck 1', 'Normal'), asset('Haul truck 2', 'Normal'), asset('Loader', 'Alerting'));
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
   it.each([
     ['ends the header with Sign out', null, ['Sign out']],
     ['has no Sign out in the Browser demo, which has no session to leave', { site: { type: 'FeatureCollection', features: [] } }, ['Ask']],

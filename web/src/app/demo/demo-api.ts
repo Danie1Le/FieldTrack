@@ -1,4 +1,4 @@
-import { HttpErrorResponse, HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Observable, of, throwError } from 'rxjs';
 import { Reading } from '../control-room/live';
@@ -80,14 +80,12 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
         return ok(simulator.liveAssets());
       case '/alerts': {
         const [active, assetId] = [params.get('active'), params.get('assetId')];
-        return ok(
-          simulator
-            .alerts()
-            .filter((a) => (active === null || (a.status !== 'Resolved') === (active === 'true')) && (assetId === null || a.assetId === assetId))
-            // The newest 500 by raised time, then id, both descending (AlertsController).
-            .sort((a, b) => Date.parse(b.raisedAt) - Date.parse(a.raisedAt) || b.id.localeCompare(a.id, 'en', { numeric: true }))
-            .slice(0, maxAlerts),
-        );
+        const alerts = simulator
+          .alerts()
+          .filter((a) => (active === null || (a.status !== 'Resolved') === (active === 'true')) && (assetId === null || a.assetId === assetId))
+          // The newest 500 by raised time, then id, both descending, and how many match (AlertsController).
+          .sort((a, b) => Date.parse(b.raisedAt) - Date.parse(a.raisedAt) || b.id.localeCompare(a.id, 'en', { numeric: true }));
+        return ok(alerts.slice(0, maxAlerts), new HttpHeaders({ 'X-Total-Count': `${alerts.length}` }));
       }
       case '/asset-groups':
         return ok(groups);
@@ -107,7 +105,7 @@ export const demoApi: HttpInterceptorFn = (request, next) => {
   return refuse(request, 404, 'The Browser demo has no such endpoint.');
 };
 
-const ok = <T>(body: T): Observable<HttpResponse<T>> => of(new HttpResponse({ status: 200, body }));
+const ok = <T>(body: T, headers?: HttpHeaders): Observable<HttpResponse<T>> => of(new HttpResponse({ status: 200, body, headers }));
 
 function refuse(request: HttpRequest<unknown>, status: number, detail: string): Observable<never> {
   return throwError(() => new HttpErrorResponse({ status, url: request.url, error: { status, detail } }));
