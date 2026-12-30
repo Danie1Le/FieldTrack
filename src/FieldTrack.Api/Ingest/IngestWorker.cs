@@ -106,17 +106,11 @@ public sealed partial class IngestWorker(
     {
         using var giveUp = new CancellationTokenSource();
         var pushing = PushAsync(giveUp.Token);
-        try
-        {
-            await IngestAsync(stoppingToken);
-        }
-        finally
-        {
-            // Nothing commits any more: the push loop sends what it still holds and ends.
-            _committed.Writer.Complete();
-            giveUp.CancelAfter(_lastPushWithin);
-            await pushing;
-        }
+        await IngestAsync(stoppingToken);
+        // Nothing commits any more: the push loop sends what it still holds and ends.
+        _committed.Writer.Complete();
+        giveUp.CancelAfter(_lastPushWithin);
+        await pushing;
     }
 
     private async Task IngestAsync(CancellationToken stoppingToken)
@@ -332,10 +326,8 @@ public sealed partial class IngestWorker(
 
     /// <summary>
     /// The push loop: sends the changes of committed batches to the dashboards, one push at a time, so a slow push costs
-    /// pushes, never ingest. Alerts go at once, with their Assets. Other changed Assets wait until
-    /// <see cref="PushAssetsEvery"/> after the first of them, or until ingest ends. Only their ids are kept: each push
-    /// reads the Assets as they are then, so a late one never carries an older state than one before it.
-    /// <see cref="LivePush"/> logs its own failures.
+    /// pushes, never ingest. What goes at once and what waits: ADR 0005, Live pushes. <see cref="LivePush"/> logs its
+    /// own failures.
     /// </summary>
     private async Task PushAsync(CancellationToken giveUp)
     {

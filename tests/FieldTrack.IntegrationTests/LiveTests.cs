@@ -228,7 +228,7 @@ public sealed class LiveTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
     [Fact]
     public async Task Batches_within_250_ms_reach_the_dashboards_in_one_Asset_push_and_an_Alert_does_not_wait_for_it()
     {
-        // The clock moves only when the test moves it, so nothing that waits for the 250 ms arrives before that.
+        // The clock moves only when the test moves it.
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         await using var api = await StartIngestAsync(time);
         using var admin = await AdminClientAsync(api);
@@ -289,7 +289,7 @@ public sealed class LiveTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
 
         var created = await CreateAsync(admin, "/assets", new { name = "Spare generator", type = "Generator" });
 
-        // The clock never moved, so the first message is the Admin's change, without the Asset that waits.
+        // The clock never moved, so the Asset from ingest still waits.
         var (name, payload) = await live.NextAsync();
         name.ShouldBe(LiveHub.AssetsUpdated);
         AssetIds(payload).ShouldBe([created]);

@@ -16,7 +16,7 @@ public sealed class LiveHub : Hub
     /// <summary>Where the hub is mapped; under the hubs path, so the access token may come in the <c>access_token</c> query parameter.</summary>
     public const string Path = AuthServiceCollectionExtensions.HubsPath + "/live";
 
-    /// <summary>Carries the <see cref="LiveAssetResponse"/> of every changed Asset: at once for a change through the API or an Alert, else collected from ingest over <see cref="Ingest.IngestWorker.PushAssetsEvery"/>.</summary>
+    /// <summary>Carries the <see cref="LiveAssetResponse"/> of changed Assets; ADR 0005 says which changes are pushed at once and which wait.</summary>
     public const string AssetsUpdated = nameof(AssetsUpdated);
 
     /// <summary>
