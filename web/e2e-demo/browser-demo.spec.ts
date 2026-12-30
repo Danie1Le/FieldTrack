@@ -70,3 +70,31 @@ test('an Alert row opens its Asset by keyboard, and History says who Acknowledge
   await expect(overheat).toContainText(new RegExp(`raised ${time}.*acknowledged ${time} by Demo Operator.*resolved ${time}`));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test('an Asset page shows its replay controls, charts and Alerts inside their cards at 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Control room view' }).getByRole('button', { name: 'Assets' }).click();
+  await page.getByRole('link', { name: 'Haul truck 1' }).click();
+
+  // Real clicks, which fail when the map or anything else covers the control.
+  const replay = page.getByRole('region', { name: 'Route replay' });
+  await replay.getByRole('button', { name: 'Play' }).click();
+  await replay.getByRole('button', { name: 'Pause' }).click();
+  const position = replay.getByRole('slider', { name: 'Replay position' });
+  const played = await position.inputValue();
+  await position.click();
+  await expect(position).not.toHaveValue(played);
+  const speed = replay.getByRole('combobox', { name: 'Replay speed' });
+  await speed.click({ trial: true });
+  await speed.selectOption('3600×');
+
+  const side = page.getByRole('region', { name: 'Sensors and Alerts' });
+  await expect(side.locator('canvas').first()).toBeVisible();
+  await expect(side.getByRole('listitem').first()).toBeVisible();
+  for (const card of [replay, side]) {
+    expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'content below the card').toBeLessThanOrEqual(0);
+  }
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
