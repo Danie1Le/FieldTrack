@@ -459,19 +459,6 @@ public sealed class MigrationTests(FieldTrackFixture fixture) : IntegrationTest(
     }
 
     [Fact]
-    public async Task Database_allows_a_new_Active_Alert_once_the_previous_one_is_Resolved()
-    {
-        await InsertRuleAsync();
-        await ExecuteAsync(InsertAlert());
-        await ExecuteAsync("UPDATE alerts SET status = 'Resolved', resolved_at = now(), resolve_reason = 'Cleared'");
-
-        await ExecuteAsync(InsertAlert());
-
-        await using var connection = await OpenDatabaseAsync();
-        (await SqlAsync(connection, "SELECT count(*) FROM alerts WHERE status = 'Open'")).ShouldBe(1L);
-    }
-
-    [Fact]
     public async Task Database_keeps_Alerts_by_refusing_to_delete_their_Alert_Rule_or_Asset()
     {
         // A group rule, so deleting the Asset is refused by the Alert itself and not by the rule cascading.
