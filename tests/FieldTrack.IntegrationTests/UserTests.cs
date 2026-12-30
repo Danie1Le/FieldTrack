@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FieldTrack.Api.Auth;
 using FieldTrack.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using static FieldTrack.IntegrationTests.FieldTrackApiFactory;
 
@@ -47,6 +50,17 @@ public sealed class UserTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
 
         changed.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         signIn.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Password_rules_the_dashboard_shows_are_the_ones_Identity_applies()
+    {
+        var rules = Fixture.Api.Services.GetRequiredService<IOptions<IdentityOptions>>().Value.Password;
+        var shown = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "web", "password-rules.ts"), CancellationToken);
+
+        shown.ShouldContain($"At least {rules.RequiredLength} characters, with an upper-case letter, a lower-case letter, a digit and a symbol.");
+        (rules.RequireUppercase, rules.RequireLowercase, rules.RequireDigit, rules.RequireNonAlphanumeric, rules.RequiredUniqueChars)
+            .ShouldBe((true, true, true, true, 1));
     }
 
     [Fact]

@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService, DemoOperator } from './auth';
+import { passwordRules } from './password-rules';
 
 const tooManyAttempts = 'Too many attempts. Wait a minute and try again.';
 const notAnswering = 'The server is not answering. If it was just started, wait a few seconds and try again.';
@@ -23,6 +24,7 @@ function isNotAnswering(error: unknown): boolean {
 export class SignIn {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  protected readonly passwordRules = passwordRules;
 
   /** Where to go once signed in, from the address bar: untrusted, and an array when the parameter is repeated. */
   readonly returnUrl = input<string | string[]>();

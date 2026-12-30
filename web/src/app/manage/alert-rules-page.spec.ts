@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { AssetGroup, Geofence } from '../control-room/live';
 import { AlertRulesPage } from './alert-rules-page';
 import { Asset, ManagedRule } from './api';
@@ -38,7 +39,7 @@ describe('AlertRulesPage', () => {
   let view: ReturnType<typeof page>;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     api = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(AlertRulesPage);
     view = page(fixture);
@@ -48,9 +49,9 @@ describe('AlertRulesPage', () => {
   afterEach(() => api.verify());
 
   /** Answers the page's reads, then lets the answers render. */
-  async function serve(rules: ManagedRule[]) {
+  async function serve(rules: ManagedRule[], inUse: Asset[] = assets) {
     await vi.waitFor(() => api.expectOne('/api/alert-rules').flush(rules));
-    api.expectOne('/api/assets?includeArchived=true').flush(assets);
+    api.expectOne('/api/assets?includeArchived=true').flush(inUse);
     api.expectOne('/api/asset-groups').flush(groups);
     api.expectOne('/api/geofences').flush(geofences);
     await view.settle();
@@ -197,6 +198,49 @@ describe('AlertRulesPage', () => {
 
     const options = [...view.root.querySelectorAll('select[name="target"] option')].map((option) => view.text(option));
     expect(options).toEqual(['Haul truck 7', 'Depot']);
+  });
+
+  describe('without an Asset in use', () => {
+    const hint = 'Add an Asset on the Assets page first.';
+
+    /** The page before its reads are answered. */
+    function reopen() {
+      fixture = TestBed.createComponent(AlertRulesPage);
+      view = page(fixture);
+    }
+
+    it.each([
+      ['no Assets', []],
+      ['only Archived Assets', assets.filter((asset) => asset.archived)],
+    ])('says to add one first when there are %s, on a new rule only, and links the Assets page', async (_, none) => {
+      reopen();
+      await serve([leftYard], none);
+      await open(view.button('New Alert Rule'));
+      expect(view.text(view.root.querySelector('form'))).toContain(hint);
+      expect(view.root.querySelector('form a')!.getAttribute('href')).toBe('/manage/assets');
+
+      await open(view.button('Edit', 'Left the yard'));
+      expect(view.text(view.root.querySelector('form'))).not.toContain(hint);
+    });
+
+    it('says nothing of it while the Assets load, when they could not be loaded, and when there is one', async () => {
+      reopen();
+      await view.settle();
+      await open(view.button('New Alert Rule'));
+      expect(view.text(view.root.querySelector('form'))).not.toContain(hint);
+      await serve([]);
+      expect(view.text(view.root.querySelector('form'))).not.toContain(hint);
+
+      reopen();
+      api.expectOne('/api/alert-rules').flush([]);
+      api.expectOne('/api/asset-groups').flush([]);
+      api.expectOne('/api/geofences').flush([]);
+      api.expectOne('/api/assets?includeArchived=true').flush(null, { status: 500, statusText: 'Server Error' });
+      await view.settle();
+      expect(view.text(view.root.querySelector('[role="alert"]'))).toContain('could not be loaded');
+      await open(view.button('New Alert Rule'));
+      expect(view.text(view.root.querySelector('form'))).not.toContain(hint);
+    });
   });
 
   it('creates Geofence enter and Offline rules on an Asset Group, sending only their own settings', async () => {

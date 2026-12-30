@@ -44,6 +44,17 @@ describe('SignIn', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
   });
 
+  it('describes the new password field with the rules it must meet', async () => {
+    await submit({ email: 'admin@example.com', password: 'Temporary1!' });
+    api.expectOne('/api/auth/sign-in').flush(null, { status: 403, statusText: 'Forbidden' });
+    await fixture.whenStable();
+
+    const rules = page.querySelector('#new-password')!.getAttribute('aria-describedby');
+    expect(page.querySelector(`#${rules}`)!.textContent!.trim()).toBe(
+      'At least 6 characters, with an upper-case letter, a lower-case letter, a digit and a symbol. It must differ from the temporary one.',
+    );
+  });
+
   it("shows the API's validation messages as text", async () => {
     await submit({ email: 'admin@example.com', password: 'Temporary1!' });
     api.expectOne('/api/auth/sign-in').flush(null, { status: 403, statusText: 'Forbidden' });

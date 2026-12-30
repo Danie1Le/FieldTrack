@@ -41,6 +41,8 @@
               }
             </select>
           </label>
+        } @else if (!assetsInUse().length) {
+          <span class="muted">Add an Asset on the <a routerLink="/manage/assets">Assets page</a> first.</span>
         } @else {
           <span class="muted">Every Asset in use already has a Device. Detach one first.</span>
         }

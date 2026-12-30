@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth';
+import { passwordRules } from '../auth/password-rules';
 import { ConfirmAction } from '../manage/confirm-action';
 import { problemsOf } from '../problems';
 
@@ -31,6 +32,7 @@ const revokeEffect = 'They are signed out when their access token expires, withi
 export class UsersPage {
   private readonly http = inject(HttpClient);
   protected readonly auth = inject(AuthService);
+  protected readonly passwordRules = passwordRules;
 
   protected readonly users = signal<User[] | null>(null);
   protected readonly busy = signal(false);

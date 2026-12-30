@@ -90,6 +90,14 @@ describe('UsersPage', () => {
     ]);
   });
 
+  it('describes the temporary password field with the rules it must meet', () => {
+    const field = page().querySelector('input[name="temporaryPassword"]')!;
+
+    expect(text(page().querySelector(`#${field.getAttribute('aria-describedby')}`))).toBe(
+      'At least 6 characters, with an upper-case letter, a lower-case letter, a digit and a symbol. Give it to them yourself. They must replace it at first sign-in.',
+    );
+  });
+
   it('creates a user with a role and a temporary password', async () => {
     await create();
 

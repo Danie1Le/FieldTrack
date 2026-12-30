@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AssetGroup, Geofence, Sensor } from '../control-room/live';
 import { Asset, ManagedRule } from './api';
@@ -36,7 +37,7 @@ const numberOf = (value: FormDataEntryValue | null) => (value === null || value 
  */
 @Component({
   selector: 'app-alert-rules-page',
-  imports: [ConfirmAction],
+  imports: [ConfirmAction, RouterLink],
   templateUrl: './alert-rules-page.html',
   styleUrl: './manage.css',
 })

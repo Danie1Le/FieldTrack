@@ -79,9 +79,10 @@
         required
         autocomplete="off"
         spellcheck="false"
+        aria-describedby="temporary-password-hint"
         class="mono"
       />
-      <p class="muted hint">Give it to them yourself. They must replace it at first sign-in.</p>
+      <p class="muted hint" id="temporary-password-hint">{{ passwordRules }} Give it to them yourself. They must replace it at first sign-in.</p>
       <button type="submit" class="btn btn-solid" [disabled]="busy()">Create user</button>
     </form>
   </section>
