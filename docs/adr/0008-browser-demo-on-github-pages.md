@@ -10,6 +10,7 @@ A visitor should be able to open one link and use FieldTrack within seconds, at 
 - **Operator actions only.** Acknowledge and Resolve work in memory; the Admin pages stay hidden, as they are for any Operator. A reload starts over.
 - **Ask FieldTrack** shows a notice and links to the recorded video and `docs/RESULTS.md`. It gives no canned answers, because a scripted reply would pass for the agent.
 - **Honesty banner.** Every page says the data is simulated in the browser and links to the video and the measured results. No simulated number is presented as a measurement.
+- **Shared links.** After the build, `web/publish-demo.mjs` adds the link preview tags and a page for the sign-in and each Asset address, so the normal build has neither. The preview picture is on the same site, and the page itself never requests it.
 - **Phone width.** Anything that scrolls sideways at 375 px is fixed in the shared components, so the real dashboard gets the same fix; the demo build adds no layout of its own.
 
 ## Considered options
