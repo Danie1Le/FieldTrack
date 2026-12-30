@@ -7,7 +7,8 @@ namespace FieldTrack.Api.Maintenance;
 
 /// <summary>
 /// Housekeeping the database needs on a clock, run at startup and then hourly: daily Reading partitions
-/// for every day ingest may write to (ADR 0003), and the purge of old refresh tokens (ADR 0002), old Rejected messages and old Reading keys (ADR 0003).
+/// for every day ingest may write to (ADR 0003), and the purge of old refresh tokens (ADR 0002), old Rejected messages and old Reading keys (ADR 0003),
+/// after which rule states forget the Readings whose keys are gone.
 /// </summary>
 public sealed partial class DatabaseMaintenanceJob(IServiceScopeFactory scopes, TimeProvider time, ILogger<DatabaseMaintenanceJob> logger)
     : BackgroundService
@@ -86,6 +87,9 @@ public sealed partial class DatabaseMaintenanceJob(IServiceScopeFactory scopes, 
             from = await db.DeleteReadingKeysAsync(from.Value, keyCutoff, ReadingKeyPurgeSize, cancellationToken);
         }
         while (from is not null && time.GetElapsedTime(started) < _readingKeyPurgeLimit);
+
+        // Also after a purge that stopped at its limit: the keys it did delete may be ones that rule states look for.
+        await db.ForgetReadingsWithoutKeyAsync(cancellationToken);
     }
 
     [LoggerMessage(LogLevel.Error, "Database maintenance failed; retrying in an hour.")]

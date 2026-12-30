@@ -161,6 +161,38 @@ public sealed class FieldTrackDbContext(DbContextOptions<FieldTrackDbContext> op
         return newest is [var last] ? last : null;
     }
 
+    // OFFSET 0 keeps the lookup apart from the outer query: one probe of reading_keys' primary key per rule state. Without it
+    // Postgres may join the two tables instead, and read all of reading_keys for that.
+    private const string LastEvaluatedHasNoKey = """
+        last_device_id IS NOT NULL AND NOT EXISTS (
+            SELECT FROM reading_keys k WHERE k.device_id = last_device_id AND k.boot = last_boot AND k.seq = last_sequence_number OFFSET 0)
+        """;
+
+    /// <summary>
+    /// Makes every rule state whose last evaluated Reading has no Reading key any more forget that Reading, so a Device
+    /// that started its Boot counter over is evaluated again (ADR 0003). Whether the rule is breached stays. Runs in its own
+    /// transaction, and bumps the Alert Rule version only when a rule state forgets something. Call it after the key purge.
+    /// </summary>
+    public async Task ForgetReadingsWithoutKeyAsync(CancellationToken cancellationToken)
+    {
+        // Looks before it locks: the bump holds up ingest (ADR 0005), and most runs find nothing.
+        if (!await Database.SqlQueryRaw<int>($"""SELECT 1 AS "Value" FROM alert_rule_states WHERE {LastEvaluatedHasNoKey}""").AnyAsync(cancellationToken))
+        {
+            return;
+        }
+
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        await BumpAlertRuleVersionAsync(cancellationToken);
+        // Searches again: a batch the bump waited for may have evaluated a newer Reading.
+        var forgotten = await Database.ExecuteSqlRawAsync(
+            $"UPDATE alert_rule_states SET last_device_id = NULL, last_boot = NULL, last_sequence_number = NULL WHERE {LastEvaluatedHasNoKey}",
+            cancellationToken);
+        if (forgotten > 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder builder)
     {
