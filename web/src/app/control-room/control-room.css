@@ -93,6 +93,37 @@
   font-size: 13px;
 }
 
+.match-count {
+  margin-left: auto;
+}
+
+.search {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.search input {
+  width: 100%;
+  padding: 5px 8px;
+  background: var(--panel);
+}
+
+/* The browser's own grey is hard to read in the dark theme. */
+.search ::placeholder {
+  color: var(--muted);
+}
+
+.no-match {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.no-match .btn {
+  margin-left: 4px;
+  color: var(--fg);
+}
+
 .scroll {
   overflow: auto;
   min-height: 0;
@@ -144,6 +175,10 @@ td:last-child {
 td.name {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+td.empty {
+  white-space: normal;
 }
 
 td.name .muted {

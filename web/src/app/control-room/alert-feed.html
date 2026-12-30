@@ -86,8 +86,15 @@
         Loading…
       } @else if (cutOff()) {
         Reload the page to list the rest.
+      } @else if (view() === 'history') {
+        No Resolved Alerts yet.
+      } @else if (ruleEnabled()) {
+        No Active Alerts.
       } @else {
-        {{ view() === 'active' ? 'No Active Alerts.' : 'No Resolved Alerts yet.' }}
+        No Alert Rule is enabled, so nothing can raise an Alert.
+        @if (auth.isAdmin()) {
+          Add or enable one on the <a routerLink="/manage/alert-rules">Alert Rules page</a>.
+        }
       }
     </li>
   }
