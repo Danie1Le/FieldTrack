@@ -9,7 +9,7 @@ public enum ResolveReason
     /// <summary>A user resolved it by hand.</summary>
     Manual,
 
-    /// <summary>Its Alert Rule was edited.</summary>
+    /// <summary>Its Alert Rule was edited, or its Asset left the Asset Group the rule is for.</summary>
     RuleChanged,
 
     /// <summary>Its Alert Rule was disabled.</summary>
