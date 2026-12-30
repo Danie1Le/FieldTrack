@@ -307,15 +307,18 @@ public sealed class RuleLifecycleTests(FieldTrackFixture fixture) : AlertTest(fi
         (await ListAsync(admin, "/alerts")).ShouldHaveSingleItem().GetProperty("resolveReason").GetString().ShouldBe("DeviceDetached");
     }
 
-    [Fact]
-    public async Task Deleting_a_Device_whose_Attachment_had_already_ended_leaves_the_Asset_to_its_next_Device()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Deleting_a_Device_whose_Attachment_had_already_ended_leaves_the_Asset_to_its_next_Device(bool hasReadings)
     {
-        using var admin = await AdminClientAsync();
+        await using var archiving = hasReadings ? ApiWhereEverythingHasReadings() : null;
+        using var admin = await AdminClientAsync(archiving);
         var (device, asset) = await AttachedDeviceAsync(admin);
         var rule = await CreateAsync(admin, "/alert-rules", Silent(asset));
         await ChangeAsync(admin, "detach Device", device, asset, rule);
         var next = await CreateAsync(admin, "/devices", new { serialNumber = "TRK-008" });
-        var attachment = await CreateAsync(admin, "/attachments", new { deviceId = next, assetId = asset });
+        await CreateAsync(admin, "/attachments", new { deviceId = next, assetId = asset });
         await InsertAlertAsync(rule, asset, offline: true);
         await using var database = await OpenDatabaseAsync();
         await SqlAsync(database, "INSERT INTO alert_rule_states (alert_rule_id, asset_id, breached) VALUES (@p0, @p1, true)", Guid.Parse(rule), Guid.Parse(asset));
@@ -328,8 +331,13 @@ public sealed class RuleLifecycleTests(FieldTrackFixture fixture) : AlertTest(fi
         (await SqlAsync(database, "SELECT breached FROM alert_rule_states")).ShouldBe(true);
         // Bumping the Alert Rule version is what holds ingest up (ADR 0005).
         (await SqlAsync(database, "SELECT version FROM alert_rule_version")).ShouldBe(version);
-        (await ListAsync(admin, "/devices?includeArchived=true")).ShouldHaveSingleItem().GetProperty("id").GetString().ShouldBe(next);
-        (await ListAsync(admin, "/attachments")).ShouldHaveSingleItem().GetProperty("id").GetString().ShouldBe(attachment);
+        // With Readings the Device is Archived and keeps its ended Attachment; without, both are gone.
+        (await ListAsync(admin, "/devices?includeArchived=true"))
+            .Select(listed => (listed.GetProperty("id").GetString(), listed.GetProperty("archived").GetBoolean()))
+            .ShouldBe(hasReadings ? [(device, true), (next, false)] : [(next, false)], ignoreOrder: true);
+        (await ListAsync(admin, "/attachments"))
+            .Select(listed => (listed.GetProperty("deviceId").GetString(), listed.GetProperty("detachedAt").ValueKind != JsonValueKind.Null))
+            .ShouldBe(hasReadings ? [(device, true), (next, false)] : [(next, false)], ignoreOrder: true);
     }
 
     // An Engine overheat rule on an Asset fitted with TRK-007, and the Open Alert its first Reading raised.
