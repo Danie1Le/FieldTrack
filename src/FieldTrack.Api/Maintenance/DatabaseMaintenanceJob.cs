@@ -7,7 +7,7 @@ namespace FieldTrack.Api.Maintenance;
 
 /// <summary>
 /// Housekeeping the database needs on a clock, run at startup and then hourly: daily Reading partitions
-/// for every day ingest may write to (ADR 0003), and the purge of old refresh tokens (ADR 0002) and old Rejected messages.
+/// for every day ingest may write to (ADR 0003), and the purge of old refresh tokens (ADR 0002), old Rejected messages and old Reading keys (ADR 0003).
 /// </summary>
 public sealed partial class DatabaseMaintenanceJob(IServiceScopeFactory scopes, TimeProvider time, ILogger<DatabaseMaintenanceJob> logger)
     : BackgroundService
@@ -20,6 +20,21 @@ public sealed partial class DatabaseMaintenanceJob(IServiceScopeFactory scopes, 
     /// a month is long enough to see why a Device's Readings went missing.
     /// </summary>
     public static readonly TimeSpan RejectedMessageRetention = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// How long a Reading key is kept, by Device time (ADR 0003). It must outlast every Device time ingest still accepts,
+    /// or a resent Reading would be stored twice, so it follows <see cref="TelemetryPayload.MaxLate"/>. The extra day covers
+    /// the time between a Reading's Received time and its commit, and a clock that was wrong for a while.
+    /// </summary>
+    public static readonly TimeSpan ReadingKeyRetention = TelemetryPayload.MaxLate + TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// The most Reading keys one transaction deletes, so a large purge is many short transactions and not one long one.
+    /// </summary>
+    public const int ReadingKeyPurgeSize = 10_000;
+
+    // A first purge of a table that grew for months stops here and goes on next hour, so it never delays the partitions.
+    private static readonly TimeSpan _readingKeyPurgeLimit = TimeSpan.FromMinutes(10);
 
     private static readonly TimeSpan _interval = TimeSpan.FromHours(1);
 
@@ -61,6 +76,16 @@ public sealed partial class DatabaseMaintenanceJob(IServiceScopeFactory scopes, 
 
         var rejectedCutoff = now - RejectedMessageRetention;
         await db.RejectedMessages.Where(message => message.ReceivedTime < rejectedCutoff).ExecuteDeleteAsync(cancellationToken);
+
+        var keyCutoff = now - ReadingKeyRetention;
+        var started = time.GetTimestamp();
+        DateTimeOffset? from = DateTimeOffset.MinValue;
+        do
+        {
+            // From the last Device time deleted, not after it: more keys may share it.
+            from = await db.DeleteReadingKeysAsync(from.Value, keyCutoff, ReadingKeyPurgeSize, cancellationToken);
+        }
+        while (from is not null && time.GetElapsedTime(started) < _readingKeyPurgeLimit);
     }
 
     [LoggerMessage(LogLevel.Error, "Database maintenance failed; retrying in an hour.")]
