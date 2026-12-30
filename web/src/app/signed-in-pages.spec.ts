@@ -15,11 +15,11 @@ import { PageTitle } from './page-title';
 @Component({ template: '' })
 class Page {}
 
-/** The app's own routes, guards and titles, with the pages that need a real map or canvas left blank. */
+/** The app's own routes, guards and titles, with every page but the Control room left blank. */
 const blank = (route: Route): Route =>
   route.children
     ? { ...route, children: route.children.map(blank) }
-    : route.loadComponent
+    : route.loadComponent && route.path
       ? { ...route, loadComponent: undefined, component: Page }
       : route;
 
@@ -64,6 +64,7 @@ describe('The signed-in pages', () => {
 
   beforeEach(async () => {
     sessionStorage.clear();
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     hubs = [];
     TestBed.configureTestingModule({
       providers: [
@@ -78,6 +79,8 @@ describe('The signed-in pages', () => {
     auth = TestBed.inject(AuthService);
     harness = await RouterTestingHarness.create();
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   const title = (expected: string) => vi.waitFor(() => expect(document.title).toBe(expected));
 
@@ -118,29 +121,50 @@ describe('The signed-in pages', () => {
     await title('Control room · FieldTrack');
   });
 
-  it('keep the number and their own title on every page, over one connection that a page change does not reload', async () => {
+  it('keep the number and their own title on every page, over one connection, reading the fleet again only on the Control room', async () => {
     await signIn('Admin', '/assets/7');
     await load([overheat('alert-1'), overheat('alert-2')]);
     await title('(2) Asset · FieldTrack');
 
     for (const [url, expected] of [
-      ['/', 'Control room'],
       ['/geofences', 'Geofences'],
       ['/users', 'Users'],
       ['/manage/assets', 'Assets'],
       ['/manage/devices', 'Devices'],
       ['/manage/alert-rules', 'Alert Rules'],
       ['/assets/8', 'Asset'],
-      ['/', 'Control room'],
     ]) {
       await harness.navigateByUrl(url);
       await title(`(2) ${expected} · FieldTrack`);
     }
 
-    expect(hubs.map((hub) => hub.open)).toEqual([true]);
     api.expectNone('/api/assets/live');
+    // The Manage pages' own reads.
+    api.match(() => true);
+
+    await harness.navigateByUrl('/');
+    await title('(2) Control room · FieldTrack');
     hubs[0].fire('AlertRaised', overheat('alert-3'));
     await title('(3) Control room · FieldTrack');
+    // Alert 4's push was lost.
+    await load([overheat('alert-1'), overheat('alert-2'), overheat('alert-3'), overheat('alert-4')]);
+    await title('(4) Control room · FieldTrack');
+    expect(hubs.map((hub) => hub.open)).toEqual([true]);
+  });
+
+  it('read the fleet once on the first visit to the Control room, and once more on each return', async () => {
+    await signIn();
+    await load([overheat('alert-1')]);
+    await title('(1) Control room · FieldTrack');
+    api.expectNone('/api/assets/live');
+
+    for (let visit = 0; visit < 2; visit++) {
+      await harness.navigateByUrl('/assets/7');
+      await harness.navigateByUrl('/');
+      expect(harness.routeNativeElement!.textContent).not.toContain('Loading…');
+      await load([overheat('alert-1')]);
+      api.expectNone('/api/assets/live');
+    }
   });
 
   it('drop the number, the data and the connection on sign-out, so the next user sees only their own', async () => {
@@ -148,8 +172,11 @@ describe('The signed-in pages', () => {
     await load([overheat('alert-1'), overheat('alert-2')]);
     await title('(2) Control room · FieldTrack');
     hubs[0].fire('reconnected');
-    const late = await vi.waitFor(() => api.expectOne('/api/alerts?active=true'));
-    api.match(() => true);
+    const late = await vi.waitFor(() => {
+      const reads = api.match((read) => read.url !== '/api/ask/status');
+      expect(reads).toHaveLength(6);
+      return reads;
+    });
 
     auth.signOut();
     await title('Sign in · FieldTrack');
@@ -157,9 +184,18 @@ describe('The signed-in pages', () => {
 
     await signIn();
     await title('Control room · FieldTrack');
-    // The first user's last answer and push, arriving late.
-    late.flush([overheat('alert-1'), overheat('alert-2')]);
-    hubs[0].fire('AlertRaised', overheat('alert-3'));
+    // The first user's last answers, then a push, arriving late: each would change their number, which nobody may see now.
+    const three = [overheat('alert-1'), overheat('alert-2'), overheat('alert-3')];
+    const nothingShown = async () => {
+      // A load applies its answers some microtasks after the last one.
+      await new Promise((resolve) => setTimeout(resolve));
+      await harness.fixture.whenStable();
+      expect(document.title).toBe('Control room · FieldTrack');
+    };
+    late.forEach((read) => read.flush(read.request.urlWithParams === '/api/alerts?active=true' ? three : []));
+    await nothingShown();
+    hubs[0].fire('AlertRaised', overheat('alert-4'));
+    await nothingShown();
     await load([overheat('alert-9')]);
     await title('(1) Control room · FieldTrack');
     expect(hubs.map((hub) => hub.open)).toEqual([false, true]);

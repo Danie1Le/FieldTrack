@@ -17,7 +17,7 @@ describe('ControlRoom', () => {
     admin.set(false);
     assets.set([]);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    const fleet = { assets, groups: signal([]), rules: signal([]), geofences: signal([]), alerts: signal([]), activeCount, activeCutOff: signal(0), resolvedCutOff: signal(0), connection: signal('live') };
+    const fleet = { refresh: () => {}, assets, groups: signal([]), rules: signal([]), geofences: signal([]), alerts: signal([]), activeCount, activeCutOff: signal(0), resolvedCutOff: signal(0), connection: signal('live') };
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: AuthService, useValue: { isAdmin: admin } }, { provide: LiveFleet, useValue: fleet }] });
   });
 

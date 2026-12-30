@@ -38,6 +38,7 @@ export class ControlRoom {
   private readonly groupNames = computed(() => new Map(this.fleet.groups().map((g) => [g.id, g.name])));
 
   constructor() {
+    this.fleet.refresh();
     const clock = setInterval(() => this.now.set(Date.now()), 5_000);
     inject(DestroyRef).onDestroy(() => clearInterval(clock));
   }

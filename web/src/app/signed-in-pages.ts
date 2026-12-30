@@ -5,8 +5,9 @@ import { PageTitle } from './page-title';
 
 /**
  * The route around every page behind sign-in. It holds the tab's one LiveFleet, so moving between pages keeps the same
- * connection and count. Any way out of the session ends on the sign-in page, outside this route: that closes the
- * connection and drops the data and the number, and the next user gets a new LiveFleet.
+ * connection and count; opening the Control room again only reads the fleet anew. Any way out of the session ends on the
+ * sign-in page, outside this route: that closes the connection and drops the data and the number, and the next user gets
+ * a new LiveFleet.
  */
 @Component({
   selector: 'app-signed-in-pages',
