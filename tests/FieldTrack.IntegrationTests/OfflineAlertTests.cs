@@ -283,6 +283,38 @@ public sealed class OfflineAlertTests(FieldTrackFixture fixture) : AlertTest(fix
         time.GetUtcNow().ShouldBeGreaterThanOrEqualTo(lastReceivedAt.AddSeconds(120));
     }
 
+    [Fact]
+    public async Task An_Alerting_Asset_that_goes_silent_is_pushed_as_Alerting_and_silent_until_the_next_Reading()
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var api = await StartIngestAsync(time);
+        using var admin = await AdminClientAsync(api);
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        // No Offline rule, so only the silence itself can push the Asset.
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await using var publisher = await TelemetryPublisher.ConnectAsync(Fixture);
+        await publisher.PublishAsync("TRK-007", TelemetryPublisher.Payload(1, 0, time.GetUtcNow(), more: ",\"engineTempC\":110"));
+        var lastReceivedAt = await LastReceivedAtAsync(admin);
+        await using var live = await LiveClient.ConnectAsync(api, admin.DefaultRequestHeaders.Authorization!.Parameter!);
+
+        var silent = live.NextAsync(LiveHub.AssetsUpdated, assets => assets.EnumerateArray().Any(a => a.GetProperty("silent").GetBoolean()));
+        await StepUntilAsync(api, time, () => Task.FromResult(silent.IsCompleted), completed => completed);
+
+        var pushed = (await silent).EnumerateArray().ShouldHaveSingleItem();
+        pushed.GetProperty("id").GetString().ShouldBe(asset);
+        pushed.GetProperty("status").GetString().ShouldBe("Alerting");
+        pushed.GetProperty("lastReceivedAt").GetDateTimeOffset().ShouldBe(lastReceivedAt);
+        time.GetUtcNow().ShouldBeGreaterThanOrEqualTo(lastReceivedAt.AddSeconds(120));
+        var read = (await ListAsync(admin, "/assets/live")).ShouldHaveSingleItem();
+        read.GetProperty("silent").GetBoolean().ShouldBeTrue();
+
+        var heard = live.NextAsync(LiveHub.AssetsUpdated, assets => assets.EnumerateArray().Any(a => !a.GetProperty("silent").GetBoolean()));
+        await publisher.PublishAsync("TRK-007", TelemetryPublisher.Payload(1, 1, time.GetUtcNow(), more: ",\"engineTempC\":110"));
+        await StepUntilAsync(api, time, () => Task.FromResult(heard.IsCompleted), completed => completed);
+
+        (await heard).EnumerateArray().ShouldHaveSingleItem().GetProperty("status").GetString().ShouldBe("Alerting");
+    }
+
     private static async Task<DateTimeOffset> LastReceivedAtAsync(HttpClient admin) =>
         (await EventuallyAsync(() => ListAsync(admin, "/devices"), devices => devices.Single().GetProperty("lastReceivedAt").ValueKind != JsonValueKind.Null))
         .Single().GetProperty("lastReceivedAt").GetDateTimeOffset();

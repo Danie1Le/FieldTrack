@@ -10,6 +10,7 @@ const asset = (status: LiveAsset['status'], type: LiveAsset['type'] = 'Excavator
   assetGroupId: null,
   status,
   lastReceivedAt: null,
+  silent: false,
   latest: null,
 });
 
@@ -19,6 +20,11 @@ describe('markerElement', () => {
     expect(markerElement(asset('Alerting'), false).className).toBe('mk mk-alerting');
     expect(markerElement(asset('Offline'), false).className).toBe('mk mk-offline');
     expect(markerElement(asset('Normal', 'Generator'), false).textContent).toBe('G');
+  });
+
+  it('adds the Offline mark to an Alerting Asset that is silent, and to no other', () => {
+    expect(markerElement({ ...asset('Alerting'), silent: true }, false).className).toBe('mk mk-alerting mk-silent');
+    expect(markerElement({ ...asset('Offline'), silent: true }, false).className).toBe('mk mk-offline');
   });
 
   it('highlights the selected Asset', () => {
@@ -113,6 +119,28 @@ describe('FleetMap', () => {
       await push(at('a', 51.5, { status: 'Alerting', name: 'Hauler', type: 'Generator' }));
       expect(marker('Hauler').title).toBe('Hauler · Alerting');
       expect(marker('Hauler').textContent).toBe('G');
+    });
+
+    it('says when an Alerting Asset that goes silent was last seen, until a Reading arrives', async () => {
+      const lastReceivedAt = new Date(2026, 10, 17, 9, 5, 7).toISOString();
+      const alerting = at('a', 51.5, { status: 'Alerting', lastReceivedAt });
+      const { push, marker } = await mapOf(alerting);
+      const marked = () => marker('Truck a').querySelector('.mk-silent') !== null;
+      expect(marker('Truck a').title).toBe('Truck a · Alerting');
+
+      await push({ ...alerting, silent: true });
+      expect(marker('Truck a').title).toBe('Truck a · Alerting · Offline, last seen 17 Nov 09:05:07');
+      expect(marked()).toBe(true);
+
+      await push({ ...alerting });
+      expect(marker('Truck a').title).toBe('Truck a · Alerting');
+      expect(marked()).toBe(false);
+    });
+
+    it('marks a silent Alerting Asset whose Device never sent a Reading, with no time', async () => {
+      const { marker } = await mapOf(at('a', 51.5, { status: 'Alerting', silent: true }));
+
+      expect(marker('Truck a').title).toBe('Truck a · Alerting · Offline');
     });
 
     it('moves the marker of an Asset with a new position, keeping its keyboard focus', async () => {

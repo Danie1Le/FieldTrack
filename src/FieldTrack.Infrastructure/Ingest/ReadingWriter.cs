@@ -368,7 +368,7 @@ public sealed class ReadingWriter : IAsyncDisposable
             }
         }
 
-        // Each Asset is pushed once, by the sweep that first sees it Offline: the instant lies in (last sweep, now].
+        // Each Asset is pushed once, by the sweep that first sees it silent, Alerting ones too: the instant lies in (last sweep, now].
         Guid[] turnedOffline =
         [
             .. assets.Where(asset => AssetStatuses.OfflineFrom(asset.AttachedAt, asset.LastReceivedAt) is var offlineFrom

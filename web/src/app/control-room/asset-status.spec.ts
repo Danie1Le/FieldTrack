@@ -24,6 +24,7 @@ const asset = (name: string, status: LiveAsset['status'], changes: Partial<LiveA
   assetGroupId: null,
   status,
   lastReceivedAt: null,
+  silent: false,
   latest: reading(),
   ...changes,
 });

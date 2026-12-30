@@ -54,7 +54,7 @@ describe('AlertFeed', () => {
       activeCutOff: signal(0),
       resolvedCutOff: signal(0),
       assets: signal<LiveAsset[]>([
-        { id: 'truck-1', name: 'T-101', type: 'Truck', assetGroupId: null, status: 'Alerting', lastReceivedAt: null, latest: null },
+        { id: 'truck-1', name: 'T-101', type: 'Truck', assetGroupId: null, status: 'Alerting', lastReceivedAt: null, silent: false, latest: null },
       ]),
       rules: signal<AlertRule[]>([
         {

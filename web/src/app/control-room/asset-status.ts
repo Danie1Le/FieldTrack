@@ -33,6 +33,14 @@ export function onMap(asset: LiveAsset): boolean {
   return asset.status !== 'NoDevice' && asset.latest !== null;
 }
 
+/**
+ * Whether the Asset is marked Offline beside its Asset Status: Alerting comes before Offline, so without the mark the
+ * last position of a silent Asset looks current.
+ */
+export function alsoOffline(asset: LiveAsset): boolean {
+  return asset.status === 'Alerting' && asset.silent;
+}
+
 /** The letter inside a marker that tells the Asset Type apart. */
 export function kindLetter(type: AssetType): string {
   return type[0];
