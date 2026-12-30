@@ -78,6 +78,13 @@ test('an Asset page shows its replay controls, charts and Alerts inside their ca
   await page.getByRole('link', { name: 'Haul truck 1' }).click();
 
   // Real clicks, which fail when the map or anything else covers the control.
+  const last = page.getByRole('group', { name: 'Last' });
+  await expect(last.getByRole('button', { name: '1 h', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  for (const range of ['15 min', '24 h', '1 h']) {
+    await last.getByRole('button', { name: range, exact: true }).click();
+    await expect(last.locator('[aria-pressed=true]')).toHaveText(range);
+  }
+
   const replay = page.getByRole('region', { name: 'Route replay' });
   await replay.getByRole('button', { name: 'Play' }).click();
   await replay.getByRole('button', { name: 'Pause' }).click();

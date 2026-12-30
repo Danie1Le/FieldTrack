@@ -3,8 +3,8 @@ import { AlertRule, Sensor, covers } from '../control-room/live';
 /**
  * The most vertices the route or the trail is drawn with, and so the most Readings the page asks the history endpoint
  * for: it thins a busy range to this many server-side (#126). About a point per pixel of a wide chart, a minute apart
- * over 24 h; a narrower range shows every Reading. Each point costs the server a PostGIS conversion, and the API load
- * test (#47) holds this read to p95 < 150 ms.
+ * over 24 h and 2.4 s over an hour; a range holding fewer shows every Reading. Each point costs the server a PostGIS
+ * conversion, and the API load test (#47) holds this read to p95 < 150 ms.
  */
 export const maxDrawn = 1500;
 

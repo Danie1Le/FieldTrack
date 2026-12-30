@@ -5,8 +5,29 @@ import { firstValueFrom } from 'rxjs';
 import { Alert, LiveAsset, Reading } from '../control-room/live';
 import { BrowserSimulator } from './browser-simulator';
 import { demoApi } from './demo-api';
+import { LatLon, devices } from './fleet';
 
 const start = Date.parse('2026-12-01T12:00:00Z');
+
+/** How far the line drawn through the Readings is from the road, in metres, at ten points between each two Readings. */
+function metresOffRoad(readings: Reading[], road: LatLon[]): number[] {
+  const flat = ([lat, lon]: LatLon) => [lat * 111_320, lon * 111_320 * Math.cos((road[0][0] * Math.PI) / 180)];
+  const corners = road.map(flat);
+  const drawn = readings.map((r) => flat([r.latitude, r.longitude]));
+  return drawn.slice(1).flatMap((to, i) =>
+    Array.from({ length: 10 }, (_, tenth) => {
+      const [x, y] = [0, 1].map((c) => drawn[i][c] + ((to[c] - drawn[i][c]) * tenth) / 10);
+      return Math.min(
+        ...corners.slice(1).map(([bx, by], leg) => {
+          const [ax, ay] = corners[leg];
+          const along = ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2);
+          const t = Math.min(Math.max(along, 0), 1);
+          return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay));
+        }),
+      );
+    }),
+  );
+}
 
 describe('demoApi', () => {
   let http: HttpClient;
@@ -79,13 +100,34 @@ describe('demoApi', () => {
     const all = await get<Reading[]>('/api/assets/trk-001/readings', range);
     expect(all.map((r) => r.sequenceNumber)).toEqual([5, 6, 7, 8, 9]);
     expect(await get<Reading[]>('/api/assets/trk-001/readings', { from: '2027-01-01T00:00:00Z', to: '2027-01-02T00:00:00Z' })).toEqual([]);
-    // The Asset page's default 24 h: generated history plus the live Readings, thinned as it asks.
+    // The Asset page's 24 h: generated history plus the live Readings, thinned as it asks.
     const day = { from: new Date(start + 20_000 - 86_400_000).toISOString(), to: new Date(start + 20_000).toISOString(), thinTo: 1500 };
     const replay = await get<Reading[]>('/api/assets/trk-001/readings', day);
-    // History from its second minute (the first is before the range), then the 20 live Readings: under 1500, so not thinned.
-    expect(replay).toHaveLength(1439 + 20);
-    expect(replay[0].boot).toBe(1);
+    expect(replay.length).toBeLessThanOrEqual(1500);
+    // From its second minute (the first is before the range) to the last live Reading, no step over two minutes.
+    expect(replay[0]).toMatchObject({ boot: 1, sequenceNumber: 1 });
     expect(replay.at(-1)).toMatchObject({ boot: 2, sequenceNumber: 19 });
+    expect(Math.max(...steps(replay))).toBeLessThanOrEqual(120);
+  });
+
+  /** Seconds of Device time from each Reading to the next. */
+  const steps = (readings: Reading[]) => readings.slice(1).map((r, i) => (Date.parse(r.deviceTime) - Date.parse(readings[i].deviceTime)) / 1000);
+
+  // Just opened; ten minutes on, when a Reading a second joins the generated ones; and once those fill the hour and it is thinned.
+  it.each([20, 600, 1200, 3700])('draws both trucks\' last hour along their roads, %i s after the page loaded', async (seconds) => {
+    const now = start + seconds * 1000;
+    simulator.advanceTo(now);
+    const hour = { from: new Date(now - 3_600_000).toISOString(), to: new Date(now).toISOString(), thinTo: 1500 };
+
+    for (const assetId of ['trk-001', 'trk-002']) {
+      const route = await get<Reading[]>(`/api/assets/${assetId}/readings`, hour);
+      expect(route.length).toBeLessThanOrEqual(1500);
+      expect(Math.max(...steps(route))).toBeLessThanOrEqual(5);
+      const off = metresOffRoad(route, devices.find((d) => d.assetId === assetId)!.route!);
+      // Corners are cut by less than a haul road's width; on average the line is on the road.
+      expect(Math.max(...off)).toBeLessThan(15);
+      expect(off.reduce((sum, m) => sum + m, 0) / off.length).toBeLessThan(0.5);
+    }
   });
 
   it('exports a range as the API CSV, built in the page and downloaded from a blob: URL', async () => {
