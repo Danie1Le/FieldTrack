@@ -18,11 +18,14 @@ test('the Browser demo runs with no outside network: banner, Ask notice, tile-le
   // No sign-in page: the demo starts as the Demo Operator.
   const banner = page.locator('.demo-banner');
   await expect(banner).toContainText('Browser demo: simulated data running in your browser.');
-  await expect(banner.getByRole('link', { name: 'the video' })).toHaveAttribute('href', 'https://github.com/Danie1Le/FieldTrack#readme');
-  await expect(banner.getByRole('link', { name: 'the measured results' })).toHaveAttribute(
+  await expect(banner.getByRole('link', { name: 'results' })).toHaveAttribute(
     'href',
     'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md',
   );
+  await expect(banner.getByRole('link', { name: 'source' })).toHaveAttribute('href', 'https://github.com/Danie1Le/FieldTrack');
+  // There is no session to leave.
+  await expect(page.getByRole('button', { name: 'Ask', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 
   await expect(page.locator('.site-outline')).toBeVisible();
   await expect(page.locator('.leaflet-container')).toContainText('Map tiles are off in the Browser demo');

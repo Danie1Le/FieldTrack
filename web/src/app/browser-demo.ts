@@ -13,9 +13,13 @@ export interface BrowserDemo {
  */
 export const BROWSER_DEMO = new InjectionToken<BrowserDemo | null>('BROWSER_DEMO', { providedIn: 'root', factory: () => null });
 
-/** Where the Browser demo points for what it cannot show: the recorded videos and the measured results. */
+/**
+ * Where the Browser demo points for what it cannot show: the recorded videos, the measured results and the source. The
+ * videos are relative to the demo's own site, where `publish-demo.mjs` puts them, so a fork plays its own copies.
+ */
 export const browserDemoLinks = {
-  video: 'https://github.com/Danie1Le/FieldTrack#readme',
-  askVideo: 'https://github.com/Danie1Le/FieldTrack#ask-fieldtrack',
+  video: 'media/fieldtrack-film.mp4',
+  askVideo: 'media/ask-fieldtrack.mp4',
   results: 'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md',
+  source: 'https://github.com/Danie1Le/FieldTrack',
 };

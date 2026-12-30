@@ -166,7 +166,7 @@ jobs:
         run: npx ng build --configuration production,demo
 
       # The step the deploy runs (pages.yml), here with the smoke test's address.
-      - name: Add the link preview and shared pages
+      - name: Add the link preview, videos and shared pages
         run: node publish-demo.mjs http://127.0.0.1:4211/
 
       # Vitest.

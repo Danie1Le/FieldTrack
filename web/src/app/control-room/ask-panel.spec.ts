@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { BROWSER_DEMO, browserDemoLinks } from '../browser-demo';
+import { BROWSER_DEMO } from '../browser-demo';
 import { AskPanel } from './ask-panel';
 
 describe('AskPanel', () => {
@@ -80,7 +80,10 @@ describe('AskPanel', () => {
 
     const panel = page().querySelector('#ask-panel')!;
     expect(panel.textContent).toContain("Ask needs a language model, which the Browser demo doesn't run.");
-    expect([...panel.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([browserDemoLinks.askVideo, browserDemoLinks.results]);
+    expect([...panel.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      'media/ask-fieldtrack.mp4',
+      'https://github.com/Danie1Le/FieldTrack/blob/main/docs/RESULTS.md',
+    ]);
     expect([...panel.querySelectorAll('a')].map((a) => [a.target, a.rel])).toEqual([
       ['_blank', 'noopener noreferrer'],
       ['_blank', 'noopener noreferrer'],
