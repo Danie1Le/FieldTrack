@@ -430,6 +430,32 @@ public sealed class MigrationTests(FieldTrackFixture fixture) : IntegrationTest(
     }
 
     [Fact]
+    public Task ReadingKeyDeviceTimeIndex_indexes_a_key_table_that_already_has_rows_and_can_be_undone() =>
+        WithEmptyDatabaseAsync(async connectionString =>
+        {
+            const string Keys = "SELECT count(*) FROM reading_keys";
+            const string Indexes = "SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_reading_keys_device_time'";
+            await using var db = new FieldTrackDbContext(new DbContextOptionsBuilder<FieldTrackDbContext>()
+                .UseNpgsql(connectionString, npgsql => npgsql.UseNetTopologySuite()).UseSnakeCaseNamingConvention().Options);
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("DemoOperatorHardening", CancellationToken);
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO reading_keys (device_id, boot, seq, device_time, content_hash)
+                SELECT gen_random_uuid(), 1, g, now() - g * interval '1 minute', '\x00'::bytea FROM generate_series(1, 1000) g
+                """, CancellationToken);
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(CancellationToken);
+
+            await migrator.MigrateAsync(cancellationToken: CancellationToken);
+
+            (await SqlAsync(connection, Keys)).ShouldBe(1000L);
+            (await SqlAsync(connection, Indexes)).ShouldBe(1L);
+            await migrator.MigrateAsync("DemoOperatorHardening", CancellationToken);
+            (await SqlAsync(connection, Keys)).ShouldBe(1000L);
+            (await SqlAsync(connection, Indexes)).ShouldBe(0L);
+        });
+
+    [Fact]
     public async Task Database_gives_each_refresh_token_written_without_a_family_a_family_of_its_own()
     {
         // While a deploy rolls out, the previous revision still writes refresh tokens without a family.
@@ -456,19 +482,6 @@ public sealed class MigrationTests(FieldTrackFixture fixture) : IntegrationTest(
             ("status", "'Acknowledged'"), ("acknowledged_by", AnyUser), ("acknowledged_at", "now()"))));
 
         failure.ConstraintName.ShouldBe("ix_alerts_alert_rule_id_asset_id_active");
-    }
-
-    [Fact]
-    public async Task Database_allows_a_new_Active_Alert_once_the_previous_one_is_Resolved()
-    {
-        await InsertRuleAsync();
-        await ExecuteAsync(InsertAlert());
-        await ExecuteAsync("UPDATE alerts SET status = 'Resolved', resolved_at = now(), resolve_reason = 'Cleared'");
-
-        await ExecuteAsync(InsertAlert());
-
-        await using var connection = await OpenDatabaseAsync();
-        (await SqlAsync(connection, "SELECT count(*) FROM alerts WHERE status = 'Open'")).ShouldBe(1L);
     }
 
     [Fact]

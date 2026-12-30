@@ -120,12 +120,18 @@ public abstract class IntegrationTest(FieldTrackFixture fixture) : IAsyncLifetim
         }
     }
 
-    /// <summary>Waits until <paramref name="count"/> sessions on the database are waiting for a lock.</summary>
+    /// <summary>
+    /// Waits until <paramref name="count"/> sessions on the database are waiting for a lock. A host's startup purge of Reading
+    /// keys is not counted: it runs in the background, so it can meet a test's lock on that table.
+    /// </summary>
     protected async Task LockWaitsAsync(int count)
     {
         await using var database = await OpenDatabaseAsync();
         var waiting = await EventuallyAsync(
-            async () => (long)(await SqlAsync(database, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"))!,
+            async () => (long)(await SqlAsync(database, """
+                SELECT count(*) FROM pg_stat_activity
+                WHERE wait_event_type = 'Lock' AND datname = current_database() AND query NOT LIKE '%DELETE FROM reading_keys%'
+                """))!,
             waiting => waiting >= count);
         waiting.ShouldBe(count);
     }

@@ -14,8 +14,8 @@ public static class TelemetryPayload
     public static readonly TimeSpan MaxAhead = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// How far behind its Received time a Reading's Device time may be. ADR 0003 relies on this to prune
-    /// Reading keys after 8 days: a later Reading could no longer be de-duplicated.
+    /// How far behind its Received time a Reading's Device time may be. The purge of old Reading
+    /// keys follows it (ADR 0003): a later Reading could no longer be de-duplicated.
     /// </summary>
     public static readonly TimeSpan MaxLate = TimeSpan.FromDays(7);
 
