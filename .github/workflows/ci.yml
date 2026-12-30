@@ -23,6 +23,7 @@ jobs:
   # The .NET tests in two parallel jobs of about the same length (#250). bench names its classes; rest runs everything bench
   # does not name, so a new class always runs. To rebalance, move class names using the times in the uploaded .trx files.
   test:
+    name: test (${{ matrix.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
