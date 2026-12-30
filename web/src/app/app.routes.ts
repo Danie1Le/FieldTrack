@@ -2,11 +2,11 @@ import { Routes } from '@angular/router';
 import { SignIn } from './auth/sign-in';
 import { adminGuard, signedInGuard } from './auth/signed-in.guard';
 
-export const routes: Routes = [
-  { path: 'sign-in', component: SignIn, title: 'Sign in · FieldTrack' },
+/** Every page behind sign-in. */
+const signedInPages: Routes = [
   {
     path: '',
-    // Lazy: Leaflet and SignalR load only for a signed-in user, keeping the sign-in page inside the initial budget.
+    // Lazy: Leaflet loads only for a signed-in user, keeping the sign-in page inside the initial budget.
     loadComponent: () => import('./control-room/control-room').then((m) => m.ControlRoom),
     canActivate: [signedInGuard],
     title: 'Control room · FieldTrack',
@@ -43,5 +43,11 @@ export const routes: Routes = [
     loadChildren: () => import('./manage/manage').then((m) => m.manageRoutes),
     canMatch: [adminGuard],
   },
+];
+
+export const routes: Routes = [
+  { path: 'sign-in', component: SignIn, title: 'Sign in · FieldTrack' },
+  // Lazy for the same reason: this one brings SignalR.
+  { path: '', loadComponent: () => import('./signed-in-pages').then((m) => m.SignedInPages), children: signedInPages },
   { path: '**', redirectTo: '' },
 ];

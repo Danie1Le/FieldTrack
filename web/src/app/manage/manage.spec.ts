@@ -10,7 +10,7 @@ import { manageRoutes } from './manage';
 
 describe('Manage', () => {
   it('is for Admins only: Operators never download or reach the management screens', () => {
-    expect(routes.find((route) => route.path === 'manage')!.canMatch).toEqual([adminGuard]);
+    expect(routes.flatMap((route) => route.children ?? []).find((route) => route.path === 'manage')!.canMatch).toEqual([adminGuard]);
   });
 
   it('opens on the Assets screen and links each management screen', async () => {

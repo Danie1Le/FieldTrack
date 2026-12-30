@@ -36,10 +36,10 @@ export const LIVE_HUB = new InjectionToken<(accessToken: () => Promise<string>) 
 });
 
 /**
- * The fleet as the Control room shows it, kept live over SignalR. Pushes carry no delivery guarantee (ADR 0005), so
- * every (re)connect reloads the fleet over REST. SignalR's automatic reconnect covers a dropped connection; when the
- * connection closes for good (the API closes it when its access token expires, ADR 0002, or reconnecting gave up)
- * this starts a new one, which asks for a fresh token.
+ * The fleet as the Control room shows it, kept live over SignalR for as long as the user is signed in (SignedInPages).
+ * Pushes carry no delivery guarantee (ADR 0005), so every (re)connect reloads the fleet over REST. SignalR's automatic
+ * reconnect covers a dropped connection; when the connection closes for good (the API closes it when its access token
+ * expires, ADR 0002, or reconnecting gave up) this starts a new one, which asks for a fresh token.
  */
 @Injectable()
 export class LiveFleet {
@@ -69,9 +69,9 @@ export class LiveFleet {
   /** The same for Resolved Alerts. */
   readonly resolvedCutOff = signal(0);
   /**
-   * Every Active Alert, listed or cut off: the one Active count the Control room shows. It may be off until the next
-   * load, by as many Alerts as were Resolved while this load was reading, or when a push comes for a cut-off Alert that
-   * was created after every listed one.
+   * Every Active Alert, listed or cut off: the one Active count the Control room and the tab title show. It may be off
+   * until the next load, by as many Alerts as were Resolved while this load was reading, or when a push comes for a
+   * cut-off Alert that was created after every listed one.
    */
   readonly activeCount = computed(() => this.alerts().filter((a) => a.status !== 'Resolved').length + this.activeCutOff());
   readonly groups = signal<AssetGroup[]>([]);
@@ -107,7 +107,7 @@ export class LiveFleet {
     });
   }
 
-  /** Connects and loads the fleet; retries until the page closes. */
+  /** Connects and loads the fleet; retries until the user signs out or the tab closes. */
   start(): void {
     void this.connect();
   }
