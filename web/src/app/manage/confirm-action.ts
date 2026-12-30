@@ -1,22 +1,26 @@
-import { Component, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
+import { focusFirst, placesNear } from '../keep-focus';
 
 /**
  * A button for a destructive action that asks first, in the page (#40): a first click shows what will happen and a
- * "Yes, …" button; only that one emits `confirmed`.
+ * "Yes, …" button; only that one emits `confirmed`. Keyboard focus goes to the question and back to the button, or near
+ * it when the action takes the button off the page.
  */
 @Component({
   selector: 'app-confirm-action',
   template: `
     @if (asking()) {
-      <span class="ask" role="group" [attr.aria-label]="label()">
+      <!-- The question takes focus, not "Yes": Enter held down on the button would press that too. -->
+      <span #step class="ask" role="group" tabindex="-1" [attr.aria-label]="question()" (keydown.escape)="ask(false)">
         <span>{{ question() }}</span>
-        <button type="button" class="btn yes" [disabled]="disabled()" (click)="asking.set(false); confirmed.emit()">
+        <button type="button" class="btn yes" [disabled]="disabled()" (click)="ask(false); confirmed.emit()">
           Yes, {{ label().toLowerCase() }}
         </button>
-        <button type="button" class="btn" (click)="asking.set(false)">Cancel</button>
+        <button type="button" class="btn" (click)="ask(false)">Cancel</button>
       </span>
     } @else {
-      <button type="button" class="btn" [disabled]="disabled()" (click)="asking.set(true)">{{ label() }}</button>
+      <!-- aria-disabled, as a disabled button cannot hold focus while the action runs. -->
+      <button #step type="button" class="btn" [attr.aria-disabled]="disabled() || null" (click)="disabled() || ask(true)">{{ label() }}</button>
     }
   `,
   styles: `
@@ -32,4 +36,21 @@ export class ConfirmAction {
   readonly disabled = input(false);
   readonly confirmed = output<void>();
   protected readonly asking = signal(false);
+
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  /** The question while asking, else the button. */
+  private readonly step = viewChild.required<ElementRef<HTMLElement>>('step');
+  private places: ReturnType<typeof placesNear> = [];
+
+  constructor() {
+    // After the redraw that takes this off the page.
+    inject(DestroyRef).onDestroy(() => queueMicrotask(() => focusFirst(this.places)));
+  }
+
+  protected ask(asking: boolean): void {
+    this.places = placesNear(this.host);
+    this.asking.set(asking);
+    afterNextRender(() => this.step().nativeElement.focus(), { injector: this.injector });
+  }
 }

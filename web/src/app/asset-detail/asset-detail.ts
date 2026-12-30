@@ -75,6 +75,8 @@ export class AssetDetail {
 
   protected readonly start = computed(() => Date.parse(this.readings()[0]?.deviceTime ?? '') || 0);
   protected readonly end = computed(() => Date.parse(this.readings().at(-1)?.deviceTime ?? '') || 0);
+  /** Where the slider starts: up to a second early, as its steps of a second count from here and must end on the last Reading. */
+  protected readonly sliderStart = computed(() => this.end() - Math.ceil((this.end() - this.start()) / 1000) * 1000);
   protected readonly position = computed(() => positionAt(this.readings(), this.time()));
   protected readonly current = computed(() => this.readings()[this.position()] ?? null);
   protected readonly temperatureLines = computed(() => {

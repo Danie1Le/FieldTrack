@@ -54,23 +54,27 @@
 
         @if (alert.status !== 'Resolved') {
           @if (resolving() === alert.id) {
-            <form (submit)="$event.preventDefault(); confirmResolve(alert)">
+            <!-- Key code 229: an input method (IME) is using the key, here to drop what it was composing. -->
+            <form
+              (submit)="$event.preventDefault(); confirmResolve(alert)"
+              (keydown.escape)="$any($event).keyCode === 229 || cancelResolve(alert)"
+            >
               @if (alert.latched) {
                 <p class="warn" role="note">Still breaching: no new Alert until it clears.</p>
               }
               <label [for]="'note-' + alert.id">Note (optional)</label>
               <textarea #noteField [id]="'note-' + alert.id" rows="2" maxlength="1000" [value]="note()" (input)="note.set(noteField.value)"></textarea>
               <div class="acts">
-                <button type="submit" class="btn btn-solid" [disabled]="busy().has(alert.id)">Confirm</button>
+                <button type="submit" class="btn btn-solid" [attr.aria-disabled]="busy().has(alert.id) || null">Confirm</button>
                 <button type="button" class="btn" (click)="cancelResolve(alert)">Cancel</button>
               </div>
             </form>
           } @else {
             <div class="acts">
               @if (alert.status === 'Open') {
-                <button type="button" class="btn" [disabled]="busy().has(alert.id)" (click)="acknowledge(alert)">Acknowledge</button>
+                <button type="button" class="btn" [attr.aria-disabled]="busy().has(alert.id) || null" (click)="acknowledge(alert)">Acknowledge</button>
               }
-              <button type="button" class="btn" (click)="openResolve(alert)">Resolve</button>
+              <button type="button" class="btn" (click)="openResolve(alert, $event)">Resolve</button>
             </div>
           }
           @if (failures().get(alert.id); as failure) {

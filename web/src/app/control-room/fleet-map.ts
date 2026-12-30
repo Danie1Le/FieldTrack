@@ -101,7 +101,15 @@ export class FleetMap {
         held.asset = asset;
         held.selected = isSelected;
       } else {
-        const created = L.marker(position, { icon, title, keyboard: true }).on('click', () => this.select.emit(asset.id));
+        const created = L.marker(position, { icon, title, keyboard: true })
+          .on('click', () => this.select.emit(asset.id))
+          // Leaflet makes the marker a button but presses it only to open a popup.
+          .on('keydown', ({ originalEvent }) => {
+            if (originalEvent.key === 'Enter' || originalEvent.key === ' ') {
+              originalEvent.preventDefault();
+              this.select.emit(asset.id);
+            }
+          });
         this.markers.set(asset.id, { marker: created.addTo(this.map), asset, selected: isSelected });
       }
     }

@@ -257,6 +257,26 @@ describe('AskPanel', () => {
       expect(sent).toEqual({ messages: [{ role: 'User', content: 'Which Assets are offline, please?' }] });
     });
 
+    it('sends on Enter, but not on the Enter that picks characters in an input method (IME)', async () => {
+      const field = page().querySelector<HTMLTextAreaElement>('#ask-question')!;
+      const enter = async (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+        field.dispatchEvent(event);
+        await settle();
+        return event.defaultPrevented;
+      };
+      field.value = '稼働中';
+      field.dispatchEvent(new Event('input'));
+
+      expect(await enter({ isComposing: true, keyCode: 229 })).toBe(false);
+      // Safari ends the composition before this keydown, so only the key code tells.
+      expect(await enter({ isComposing: false, keyCode: 229 })).toBe(false);
+      api.expectNone('/api/ask');
+
+      expect(await enter({ keyCode: 13 })).toBe(true);
+      expect(await answer({ answer: '2', toolCalls: [] })).toEqual({ messages: [{ role: 'User', content: '稼働中' }] });
+    });
+
     it('is a region, not a complementary landmark nested in the header banner', () => {
       expect(page().querySelector('aside')).toBeNull();
       expect(page().querySelector('#ask-panel')!.tagName).toBe('SECTION');

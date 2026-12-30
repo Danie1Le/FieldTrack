@@ -62,7 +62,7 @@
             [maxLength]="ask.maxMessageLength"
             [value]="draft()"
             (input)="draft.set(question.value)"
-            (keydown.enter)="$event.preventDefault(); send()"
+            (keydown.enter)="enter($event)"
           ></textarea>
           <button type="submit" class="btn btn-solid" [disabled]="working() || !draft().trim()">Send</button>
         </form>

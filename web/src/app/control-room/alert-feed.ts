@@ -1,7 +1,8 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { focusFirst, placesNear } from '../keep-focus';
 import { Alert, cutOffNote, reasonLabels, timeFormat } from './live';
 import { LiveFleet } from './live-fleet';
 
@@ -55,6 +56,27 @@ export class AlertFeed {
   private readonly assetNames = computed(() => new Map(this.fleet.assets().map((a) => [a.id, a.name])));
   private readonly ruleNames = computed(() => new Map(this.fleet.rules().map((r) => [r.id, r.name])));
 
+  constructor() {
+    const host: HTMLElement = inject(ElementRef).nativeElement;
+    let held: { control: HTMLElement; places: ReturnType<typeof placesNear> } | null = null;
+    const redrawn = () => [this.fleet.alerts(), this.resolving()];
+    // Runs before the list is redrawn: what has keyboard focus now.
+    effect(() => {
+      redrawn();
+      const control = document.activeElement as HTMLElement;
+      held = host.contains(control) ? { control, places: placesNear(control) } : null;
+    });
+    // An action or a push can move that control, which drops its focus, or take it off the page: then focus goes on to
+    // the Alert's note or its Resolve button, or with the Alert gone from the list to the next one.
+    afterRenderEffect(() => {
+      redrawn();
+      if (held) {
+        const { control, places } = held;
+        focusFirst([control, places[0]?.querySelector('textarea, .acts button:last-child'), ...places]);
+      }
+    });
+  }
+
   /** Archived Assets are not in the live list, so their Alerts fall back to a generic name. */
   protected assetName(alert: Alert): string {
     return this.assetNames().get(alert.assetId) ?? 'Archived Asset';
@@ -68,7 +90,12 @@ export class AlertFeed {
     await this.act(alert, () => this.fleet.acknowledge(alert.id), 'It is no longer Open.');
   }
 
-  protected openResolve(alert: Alert): void {
+  protected openResolve(alert: Alert, click: MouseEvent): void {
+    if (click.detail > 0) {
+      // From a mouse or a finger, not a key: the note is then left alone. A text field always shows its focus ring, and
+      // a phone would open its keyboard over the feed.
+      (click.currentTarget as HTMLElement).blur();
+    }
     this.resolving.set(alert.id);
     this.note.set('');
     this.setFailure(alert.id, null);
@@ -87,6 +114,11 @@ export class AlertFeed {
 
   /** Runs an Alert action; on failure shows why under the Alert and answers false. */
   private async act(alert: Alert, action: () => Promise<void>, conflict: string): Promise<boolean> {
+    // The buttons are only aria-disabled meanwhile: a disabled one would lose keyboard focus.
+    if (this.busy().has(alert.id)) {
+      return false;
+    }
+
     this.busy.update((ids) => new Set(ids).add(alert.id));
     this.setFailure(alert.id, null);
     try {

@@ -32,9 +32,10 @@
           type="range"
           aria-label="Replay position"
           step="1000"
-          [min]="start()"
+          [min]="sliderStart()"
           [max]="end()"
           [value]="time()"
+          [attr.aria-valuetext]="time() | date: timeFormat"
           (input)="scrub(+slider.value)"
         />
         <select aria-label="Replay speed" (change)="speed.set(+$any($event.target).value)">

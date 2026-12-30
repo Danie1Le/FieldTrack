@@ -103,6 +103,15 @@ export class AskPanel {
     this.toggle()?.nativeElement.focus();
   }
 
+  /** Enter sends the question, except the one that picks characters in an input method (IME). */
+  protected enter(event: Event): void {
+    // Key code 229 marks a key the input method uses. `isComposing` does not do: in Safari it is already false here.
+    if ((event as KeyboardEvent).keyCode !== 229) {
+      event.preventDefault();
+      void this.send();
+    }
+  }
+
   protected async send(): Promise<void> {
     const question = this.draft().trim();
     const status = this.status();
