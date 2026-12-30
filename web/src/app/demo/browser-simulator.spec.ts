@@ -160,25 +160,21 @@ describe('BrowserSimulator', () => {
     const [push] = simulator.advanceTo(at(69));
 
     expect((push.payload as LiveAsset[]).map((a) => a.status)).toEqual(simulator.liveAssets().map((a) => a.status));
-    expect(asset(simulator, 'Excavator 1').status).toBe('Offline');
+    expect(asset(simulator, 'Excavator 1')).toMatchObject({ status: 'Offline', silent: true });
   });
 
   it('says an Alerting Asset is silent after the same 30 s that make one Offline, until its Device reports again', () => {
     const simulator = new BrowserSimulator(start);
     const generator = (s: number) => {
       simulator.advanceTo(at(s));
-      const { status, silent } = asset(simulator, 'Generator 1');
-      return { status, silent };
+      return asset(simulator, 'Generator 1');
     };
 
     // Generator 1 last reported at 4 s, and its Offline Alert is Active from 19 s.
-    expect(generator(33)).toEqual({ status: 'Alerting', silent: false });
-    expect(generator(34)).toEqual({ status: 'Alerting', silent: true });
-    expect(generator(64)).toEqual({ status: 'Alerting', silent: true });
+    expect(generator(33)).toMatchObject({ status: 'Alerting', silent: false });
+    expect(generator(34)).toMatchObject({ status: 'Alerting', silent: true });
+    expect(generator(64)).toMatchObject({ status: 'Alerting', silent: true });
     expect(generator(65).silent).toBe(false);
-    // Excavator 1, silent with no Active Alert, is Offline by the same rule.
-    simulator.advanceTo(at(69));
-    expect(asset(simulator, 'Excavator 1')).toMatchObject({ status: 'Offline', silent: true });
   });
 
   it('keeps a Reading window of 24 h', () => {

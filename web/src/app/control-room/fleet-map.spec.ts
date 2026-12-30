@@ -132,7 +132,7 @@ describe('FleetMap', () => {
       expect(marker('Truck a').title).toBe('Truck a · Alerting · Offline, last seen 17 Nov 09:05:07');
       expect(marked()).toBe(true);
 
-      await push({ ...alerting });
+      await push(alerting);
       expect(marker('Truck a').title).toBe('Truck a · Alerting');
       expect(marked()).toBe(false);
     });
