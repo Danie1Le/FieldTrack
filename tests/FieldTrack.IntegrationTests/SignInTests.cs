@@ -216,9 +216,11 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
     }
 
     private WebApplicationFactory<Program> WithLimits(int perEmail, int perAddress) =>
-        Fixture.Api.WithWebHostBuilder(builder => builder
-            .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", perEmail.ToString(CultureInfo.InvariantCulture))
-            .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinutePerAddress)}", perAddress.ToString(CultureInfo.InvariantCulture)));
+        Fixture.Api.WithWebHostBuilder(builder => UseLimits(builder, perEmail, perAddress));
+
+    private static IWebHostBuilder UseLimits(IWebHostBuilder builder, int perEmail, int perAddress) => builder
+        .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", perEmail.ToString(CultureInfo.InvariantCulture))
+        .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinutePerAddress)}", perAddress.ToString(CultureInfo.InvariantCulture));
 
     private static async Task ShouldReachTheCeilingAfterAsync(WebApplicationFactory<Program> api, int requests, string body)
     {
@@ -239,10 +241,14 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
         return response.StatusCode;
     }
 
-    [Fact]
-    public async Task Behind_the_dashboard_proxy_each_client_address_gets_its_own_sign_in_rate_limit()
+    [Theory]
+    // The limit per address and email, which the endpoint asks for.
+    [InlineData(2, 100)]
+    // The ceiling, which the rate limiter middleware applies: it must run after the forwarded headers.
+    [InlineData(100, 2)]
+    public async Task Behind_the_dashboard_proxy_each_client_address_gets_its_own_sign_in_rate_limit(int perEmail, int perAddress)
     {
-        await using var api = BehindProxy();
+        await using var api = BehindProxy(perEmail, perAddress);
         // nginx sends the client's address; the API's own ingress appends nginx's (10.0.0.7) and connects from 10.0.0.5.
         using var client = ClientFrom(api, peer: "10.0.0.5", forwardedFor: "203.0.113.1, 10.0.0.7");
         using var otherClient = ClientFrom(api, peer: "10.0.0.5", forwardedFor: "203.0.113.2, 10.0.0.7");
@@ -265,7 +271,7 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
     [InlineData("10.0.0.5", "{0}, 10.0.0.8, 10.0.0.7")]
     public async Task X_Forwarded_For_that_no_trusted_proxy_vouches_for_does_not_escape_the_sign_in_rate_limit(string peer, string chain)
     {
-        await using var api = BehindProxy();
+        await using var api = BehindProxy(perEmail: 2, perAddress: 100);
         using var first = ClientFrom(api, peer, string.Format(CultureInfo.InvariantCulture, chain, "192.0.2.1"));
         using var second = ClientFrom(api, peer, string.Format(CultureInfo.InvariantCulture, chain, "192.0.2.2"));
         using var third = ClientFrom(api, peer, string.Format(CultureInfo.InvariantCulture, chain, "192.0.2.3"));
@@ -278,10 +284,9 @@ public sealed class SignInTests(FieldTrackFixture fixture) : IntegrationTest(fix
         three.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
-    // Two sign-ins a minute, behind proxies in 10.0.0.0/8, the way the Azure demo configures its private ranges.
-    private WebApplicationFactory<Program> BehindProxy() =>
-        Fixture.Api.WithWebHostBuilder(builder => builder
-            .UseSetting($"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInPermitsPerMinute)}", "2")
+    // Behind proxies in 10.0.0.0/8, the way the Azure demo configures its private ranges.
+    private WebApplicationFactory<Program> BehindProxy(int perEmail, int perAddress) =>
+        Fixture.Api.WithWebHostBuilder(builder => UseLimits(builder, perEmail, perAddress)
             .UseSetting($"{Program.TrustedProxyNetworksKey}:0", "10.0.0.0/8")
             .ConfigureTestServices(services => services.AddSingleton<IStartupFilter, PeerFromHeader>()));
 
