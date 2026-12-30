@@ -155,9 +155,10 @@ without one. An Asset with an Active Alert reads Alerting instead, with an Offli
 and Coverage gaps, counted per Device per hour. Sign in with the password you chose, not the one in `.env`.
 
 Always start the simulator from the same folder. It counts each Device's Boots in `simulator-state.json` there, and
-without that file it starts again at Boot 1. For 8 days, Readings already stored under those Boots make the new ones
-duplicates. After that the new ones are stored and the Asset looks healthy, but Threshold and Geofence rules skip them
-until the Boot number passes the last one they evaluated, so those rules raise no Alerts.
+without that file it starts again at Boot 1. Readings stored under those Boots in the last 8 days make the new ones
+duplicates. The other new ones are stored and the Asset looks healthy, but Threshold and Geofence rules skip them and
+raise no Alerts. That ends 8 days after the last Reading those rules evaluated, or earlier if the Boot number passes the
+old one.
 
 If you lost the file, add `--first-boot clock` to the next start: a Device that the file does not know then starts above
 every earlier Boot. If the simulator has already run without the old file, delete the new `simulator-state.json` first,
