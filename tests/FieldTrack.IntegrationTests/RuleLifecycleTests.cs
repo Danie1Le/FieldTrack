@@ -227,6 +227,38 @@ public sealed class RuleLifecycleTests(FieldTrackFixture fixture) : AlertTest(fi
     }
 
     [Fact]
+    public async Task A_Device_that_starts_again_at_Boot_1_raises_Alerts_on_the_running_worker_once_its_old_Reading_keys_are_purged()
+    {
+        await using var api = await StartIngestAsync();
+        using var admin = await AdminClientAsync(api);
+        var (_, asset) = await AttachedDeviceAsync(admin);
+        await CreateAsync(admin, "/alert-rules", Overheat(asset));
+        await using var database = await OpenDatabaseAsync();
+        await using var publisher = await TelemetryPublisher.ConnectAsync(Fixture);
+        await publisher.PublishAsync("TRK-007", Temp(0, DateTimeOffset.UtcNow, 90, boot: 57));
+        (await EventuallyAsync(() => SqlAsync(database, "SELECT last_boot FROM alert_rule_states"), boot => boot is not null)).ShouldBe(57);
+
+        // As if that Reading was taken 9 days ago. A new host runs the maintenance job on startup.
+        await SqlAsync(database, "UPDATE reading_keys SET device_time = device_time - interval '9 days'");
+        await using var maintenance = Fixture.Api.WithWebHostBuilder(_ => { });
+        maintenance.StartServer();
+        (await EventuallyAsync(() => SqlAsync(database, "SELECT count(*) FROM reading_keys"), keys => keys is 0L)).ShouldBe(0L);
+
+        var seq = 0;
+        var active = await EventuallyAsync(
+            async () =>
+            {
+                await publisher.PublishAsync("TRK-007", Temp(seq++, DateTimeOffset.UtcNow, 110, boot: 1));
+                return await ListAsync(admin, "/alerts?active=true");
+            },
+            alerts => alerts.Length > 0);
+
+        // Stored, so nothing but the rule state can hold the Alert back.
+        (await SqlAsync(database, "SELECT count(*) > 0 FROM readings WHERE boot = 1")).ShouldBe(true);
+        active.ShouldHaveSingleItem().GetProperty("reading").GetProperty("boot").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_rule_edit_that_comes_while_a_batch_is_storing_waits_for_it_and_resolves_the_Alert_it_raised()
     {
         await using var api = await StartIngestAsync();
