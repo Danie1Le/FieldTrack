@@ -21,6 +21,9 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+      # On a slow disk the first start can take minutes to create the database. Failed checks do not count until this ends;
+      # the first check that passes still marks it healthy at once.
+      start_period: 180s
 
   mosquitto:
     image: eclipse-mosquitto:2.1.2-alpine
