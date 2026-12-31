@@ -1,6 +1,6 @@
 # FieldTrack: real-time equipment and fleet monitoring
 
-> This is the original proposal. The current spec is [issue #21](https://github.com/Danie1Le/FieldTrack/issues/21); where they differ, #21 wins. Measured results are on [RESULTS.md](RESULTS.md).
+> This is the original proposal. [Issue #21](https://github.com/Danie1Le/FieldTrack/issues/21) replaced it; where they differ, #21 wins. Later specs and what is still open are listed in [issue #307](https://github.com/Danie1Le/FieldTrack/issues/307). Measured results are on [RESULTS.md](RESULTS.md).
 
 ## 1. Overview
 
