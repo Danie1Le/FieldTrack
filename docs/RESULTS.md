@@ -18,6 +18,7 @@ They have [their own section](#ask-fieldtrack).
 |---|---|
 | Host | Windows 11 Home (10.0.26300), Intel Core i7-9700F (8 cores, 8 threads, 3.0 GHz), 16 GB RAM |
 | Docker | Docker Desktop, engine 29.9.2, WSL 2 VM with 8 CPUs and 7.7 GB RAM |
+| Disk | Docker's data was on a SATA SSD (ADATA SU650) for all the 2026-11-18 runs. It moved to a hard disk later that day, before the Ask FieldTrack runs |
 | Stack | `docker-compose.yml` + `bench/docker-compose.bench.yml` (`shared_buffers=1GB`, `max_wal_size=4GB`, `track_commit_timestamp=on`, `$SYS` every second); PostgreSQL 16.15 + PostGIS 3.6, Mosquitto 2.1.2 |
 | Load | The simulator ran on the host, publishing to the broker through Docker Desktop's port forwarding |
 
