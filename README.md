@@ -24,9 +24,12 @@ Every Device here is simulated. The simulator also drives the benchmarks behind 
 [results page](docs/RESULTS.md).
 
 The vocabulary (Asset, Device, Reading, Boot, Coverage gap, ...) is defined in [GLOSSARY.md](GLOSSARY.md), and the
-decisions behind the design are in [docs/adr](docs/adr). The current spec is
-[issue #21](https://github.com/Danie1Le/FieldTrack/issues/21); [docs/SPEC.md](docs/SPEC.md) is the original proposal it
-replaced.
+decisions behind the design are in [docs/adr](docs/adr). The specs are GitHub issues:
+[#21](https://github.com/Danie1Le/FieldTrack/issues/21) for the platform,
+[#182](https://github.com/Danie1Le/FieldTrack/issues/182) for Ask FieldTrack,
+[#211](https://github.com/Danie1Le/FieldTrack/issues/211) for the Browser demo and
+[#227](https://github.com/Danie1Le/FieldTrack/issues/227) for the hardening pass. What is done and what is open is in
+[#307](https://github.com/Danie1Le/FieldTrack/issues/307). [docs/SPEC.md](docs/SPEC.md) is the original proposal that #21 replaced.
 
 ## Cloud demo
 
