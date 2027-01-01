@@ -9,6 +9,7 @@
 
 /* A long name with no spaces wraps instead of widening the page on a phone. */
 h1,
+figcaption,
 .alerts {
   overflow-wrap: anywhere;
 }

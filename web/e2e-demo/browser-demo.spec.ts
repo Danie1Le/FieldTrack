@@ -183,4 +183,8 @@ test('an Asset page fits a 320 px screen and a turned phone, and its charts redr
       )
       .toEqual({ sidewaysScroll: 0, badCharts: 0 });
   }
+
+  // Still at 320 px: an Alert Rule's name, here the longest allowed and without a space, wraps in the chart's caption.
+  await side.locator('figcaption .muted').first().evaluate((rule) => (rule.textContent = 'N'.repeat(200)));
+  expect(await side.evaluate((card) => card.scrollWidth - card.clientWidth), 'a long name past the card').toBeLessThanOrEqual(0);
 });
