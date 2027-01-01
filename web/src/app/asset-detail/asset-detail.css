@@ -9,6 +9,7 @@
 
 /* A long name with no spaces wraps instead of widening the page on a phone. */
 h1,
+figcaption,
 .alerts {
   overflow-wrap: anywhere;
 }
@@ -86,10 +87,12 @@ h1,
   text-align: center;
 }
 
+/* minmax(0, ...): the column may be narrower than a chart's canvas, so the charts shrink with the card. */
 .side {
   overflow: auto;
   padding: 12px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-content: start;
 }

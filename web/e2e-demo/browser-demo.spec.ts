@@ -152,3 +152,39 @@ test('an Asset page shows its replay controls, charts and Alerts inside their ca
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test('an Asset page fits a 320 px screen and a turned phone, and its charts redraw as wide as their card', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Control room view' }).getByRole('button', { name: 'Assets' }).click();
+  await page.getByRole('link', { name: 'Haul truck 1' }).click();
+  const side = page.getByRole('region', { name: 'Sensors and Alerts' });
+  await expect(side.locator('canvas').first()).toBeVisible();
+
+  // First as the page opens, then turned to landscape, back, and to landscape again.
+  for (const [width, height] of [[320, 568], [667, 375], [375, 667], [667, 375], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    // Polled: the charts redraw a moment after the turn.
+    await expect
+      .poll(
+        () =>
+          side.evaluate((card) => {
+            const box = card.getBoundingClientRect();
+            return {
+              sidewaysScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              badCharts: [...card.querySelectorAll('canvas')].filter((canvas) => {
+                const chart = canvas.getBoundingClientRect();
+                const centred = Math.abs(chart.left - box.left - (box.right - chart.right)) <= 1;
+                return !centred || Math.abs(canvas.width - chart.width) > 1;
+              }).length,
+            };
+          }),
+        { message: `at ${width} px` },
+      )
+      .toEqual({ sidewaysScroll: 0, badCharts: 0 });
+  }
+
+  // Still at 320 px: an Alert Rule's name, here the longest allowed and without a space, wraps in the chart's caption.
+  await side.locator('figcaption .muted').first().evaluate((rule) => (rule.textContent = 'N'.repeat(200)));
+  expect(await side.evaluate((card) => card.scrollWidth - card.clientWidth), 'a long name past the card').toBeLessThanOrEqual(0);
+});
