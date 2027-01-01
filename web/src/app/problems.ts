@@ -14,3 +14,8 @@ export function problemsOf(error: unknown, fallback = 'The change did not go thr
 
   return [typeof body?.detail === 'string' ? body.detail : fallback];
 }
+
+/** True when no answer came from the API: no connection at all, or the web server in front of it says so. */
+export function isNotAnswering(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && [0, 502, 503, 504].includes(error.status);
+}

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
+import { isObservable, lastValueFrom, of } from 'rxjs';
 import { AuthService } from './auth';
 import { adminGuard } from './signed-in.guard';
 
@@ -12,15 +13,14 @@ describe('adminGuard', () => {
           provide: AuthService,
           useValue: {
             signedIn: () => session.signedIn,
-            refresh: async () => session.restores,
+            restore: () => of(session.restores),
             isAdmin: () => session.admin,
           },
         },
       ],
     });
-    return TestBed.runInInjectionContext(() => adminGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Promise<
-      boolean | UrlTree
-    >;
+    const result = TestBed.runInInjectionContext(() => adminGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
+    return (isObservable(result) ? lastValueFrom(result) : result) as Promise<boolean | UrlTree> | boolean | UrlTree;
   }
 
   const url = (result: boolean | UrlTree) => (result instanceof UrlTree ? TestBed.inject(Router).serializeUrl(result) : result);
