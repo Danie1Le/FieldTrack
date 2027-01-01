@@ -110,7 +110,7 @@ public sealed class AssetsController(FieldTrackDbContext db, IReadingHistory rea
     }
 
     /// <summary>
-    /// Deletes an Asset with no history outright, with its Attachments, so mistakes are easy to clean
+    /// Deletes an Asset with no history outright, with its Attachments and its own Alert Rules, so mistakes are easy to clean
     /// up. An Asset with history (Readings, or Alerts: an Offline Alert needs no Reading) is Archived instead and its
     /// open Attachment ended, which keeps the history and hides it from lists; its own Alert Rules are disabled and its
     /// Active Alerts resolve as Asset archived.
@@ -135,6 +135,7 @@ public sealed class AssetsController(FieldTrackDbContext db, IReadingHistory rea
         // holds the Asset row (FOR KEY SHARE) while it raises an Offline Alert, so this lock waits and sees that Alert.
         var hasHistory = await readingHistory.AssetHasReadingsAsync(id, cancellationToken)
                          || await db.Alerts.AnyAsync(alert => alert.AssetId == id, cancellationToken);
+        var hasOwnRules = await db.AlertRules.AnyAsync(rule => rule.AssetId == id, cancellationToken);
         // Either way the Asset's own rules stop: disabled with it, or deleted with it. Bumped after the history check,
         // which can be slow and would hold up every ingest batch meanwhile (ADR 0005); the Asset lock already keeps
         // ingest from stamping a Reading on it.
@@ -160,6 +161,11 @@ public sealed class AssetsController(FieldTrackDbContext db, IReadingHistory rea
         await transaction.CommitAsync(cancellationToken);
         // Archived or deleted, it goes out as removed.
         await live.PushAsync([id], [], resolved, cancellationToken);
+        if (hasOwnRules)
+        {
+            await live.AlertRulesChangedAsync(cancellationToken);
+        }
+
         return NoContent();
     }
 

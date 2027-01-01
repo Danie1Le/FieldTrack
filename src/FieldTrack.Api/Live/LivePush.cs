@@ -89,7 +89,7 @@ public sealed partial class LivePush(IHubContext<LiveHub> hub, IServiceScopeFact
     /// <summary>Sends <see cref="LiveHub.GeofencesChanged"/>; call it once a Geofence create, edit or delete commits.</summary>
     public Task GeofencesChangedAsync(CancellationToken cancellationToken) => ChangedAsync(LiveHub.GeofencesChanged, cancellationToken);
 
-    /// <summary>Sends <see cref="LiveHub.AlertRulesChanged"/>; call it once an Alert Rule create, edit or delete commits.</summary>
+    /// <summary>Sends <see cref="LiveHub.AlertRulesChanged"/>; call it once an Alert Rule create, edit or delete commits, or the Archive or delete of an Asset with Alert Rules of its own.</summary>
     public Task AlertRulesChangedAsync(CancellationToken cancellationToken) => ChangedAsync(LiveHub.AlertRulesChanged, cancellationToken);
 
     /// <summary>Sends <see cref="LiveHub.AssetGroupsChanged"/>; call it once an Asset Group create, rename or delete commits.</summary>

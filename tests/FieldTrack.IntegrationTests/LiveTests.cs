@@ -196,6 +196,55 @@ public sealed class LiveTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
         await live.NextAsync(LiveHub.AssetGroupsChanged);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Archiving_or_deleting_an_Asset_with_Alert_Rules_of_its_own_tells_the_dashboards_to_reload_them(bool archived, bool ruleEnabled)
+    {
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin, "TRK-019");
+        await CreateAsync(admin, "/alert-rules", Overheat(asset, enabled: ruleEnabled));
+        if (archived)
+        {
+            await WriteAsync(Received("TRK-019", 0, DateTimeOffset.UtcNow.AddSeconds(1), 90));
+        }
+
+        await using var live = await LiveClient.ConnectAsync(Fixture.Api, Token(admin));
+
+        (await admin.DeleteAsync($"/assets/{asset}", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        await live.NextAsync(LiveHub.AlertRulesChanged);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Archiving_or_deleting_an_Asset_with_only_its_Asset_Groups_Alert_Rules_does_not_reload_them(bool archived)
+    {
+        using var admin = await AdminClientAsync();
+        var (_, asset) = await AttachedDeviceAsync(admin, "TRK-020");
+        var (_, other) = await AttachedDeviceAsync(admin, "TRK-021");
+        var group = await CreateAsync(admin, "/asset-groups", new { name = "North yard" });
+        (await admin.PutAsJsonAsync($"/assets/{asset}", new { name = "Grouped truck", type = "Truck", assetGroupId = group }, CancellationToken)).EnsureSuccessStatusCode();
+        await CreateAsync(admin, "/alert-rules", Overheat(assetId: null, assetGroupId: group));
+        await CreateAsync(admin, "/alert-rules", Overheat(other));
+        if (archived)
+        {
+            await WriteAsync(Received("TRK-020", 0, DateTimeOffset.UtcNow.AddSeconds(1), 90));
+        }
+
+        await using var live = await LiveClient.ConnectAsync(Fixture.Api, Token(admin));
+
+        (await admin.DeleteAsync($"/assets/{asset}", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        // Pushes arrive in order, so one this change sent would come before the next change's.
+        await CreateAsync(admin, "/asset-groups", new { name = "South yard" });
+
+        (await live.NextAsync()).Name.ShouldBe(LiveHub.AssetsRemoved);
+        (await live.NextAsync()).Name.ShouldBe(LiveHub.AssetGroupsChanged);
+    }
+
     [Fact]
     public async Task A_breach_published_over_MQTT_is_pushed_after_commit_with_the_Asset_and_its_clear_as_an_Alert_update()
     {
@@ -450,16 +499,18 @@ public sealed class LiveTests(FieldTrackFixture fixture) : IntegrationTest(fixtu
             new Reading(1, seq, DateTimeOffset.FromUnixTimeMilliseconds(deviceTime.ToUnixTimeMilliseconds()), lat, -0.12, null, engineTempC, null, null, null),
             DateTimeOffset.UtcNow, [(byte)seq], Redelivered: false);
 
-    private static object Overheat(string assetId) => new
+    private static object Overheat(string? assetId, string? assetGroupId = null, bool enabled = true) => new
     {
         name = "Engine overheat",
         kind = "Threshold",
         assetId,
+        assetGroupId,
         severity = "Critical",
         sensor = "EngineTempC",
         @operator = "GreaterThan",
         threshold = 105,
         hysteresis = 5,
+        enabled,
     };
 
     private static async Task<(string Device, string Asset)> AttachedDeviceAsync(HttpClient admin, string serialNumber)

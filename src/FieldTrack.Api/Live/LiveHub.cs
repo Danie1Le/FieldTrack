@@ -37,7 +37,7 @@ public sealed class LiveHub : Hub
     /// </summary>
     public const string GeofencesChanged = nameof(GeofencesChanged);
 
-    /// <summary>Carries nothing: an Alert Rule was created, edited or deleted, so dashboards reload <c>GET /alert-rules</c>, as for <see cref="GeofencesChanged"/>.</summary>
+    /// <summary>Carries nothing: an Alert Rule was created, edited or deleted, or stopped with its Archived or deleted Asset, so dashboards reload <c>GET /alert-rules</c>, as for <see cref="GeofencesChanged"/>.</summary>
     public const string AlertRulesChanged = nameof(AlertRulesChanged);
 
     /// <summary>Carries nothing: an Asset Group was created, renamed or deleted, so dashboards reload <c>GET /asset-groups</c>, as for <see cref="GeofencesChanged"/>.</summary>
