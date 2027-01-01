@@ -1,5 +1,6 @@
+import { Location } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { NavigationError, NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { AuthService } from './auth/auth';
 import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
 
@@ -26,7 +27,9 @@ import { BROWSER_DEMO, browserDemoLinks } from './browser-demo';
       </div>
     } @else {
       <!-- Always there, so a screen reader announces the text when it appears. The Browser demo's API always answers. -->
-      <p class="waiting" role="status">{{ auth.waiting() ? 'The server is not answering. This page opens once it does.' : '' }}</p>
+      <p class="waiting" role="status">{{
+        auth.waiting() ? 'The server is not answering. This page opens once it does.' : notLoaded() ? 'The page did not load. Reload to open it.' : ''
+      }}</p>
     }
     <router-outlet />
   `,
@@ -54,4 +57,23 @@ export class App {
   protected readonly links = browserDemoLinks;
   /** The line on what to try, until the visitor hides it. Kept here only, so it is back after a reload. */
   protected readonly tipShown = signal(true);
+  /** True after a page's file could not be loaded, as when an upgrade replaced it, until the next navigation. */
+  protected readonly notLoaded = signal(false);
+
+  constructor() {
+    const router = inject(Router);
+    const location = inject(Location);
+    router.events.subscribe((event) => {
+      if (event instanceof NavigationStart) {
+        this.notLoaded.set(false);
+      } else if (event instanceof NavigationError && !this.browserDemo) {
+        // The sign-in page has its own message for the page it opens; Back from there is not that.
+        if (!router.url.startsWith('/sign-in') || router.currentNavigation()?.trigger === 'popstate') {
+          // The router has put the last page's address back, or `/` without one: a reload must open the page asked for.
+          location.replaceState(event.url);
+          this.notLoaded.set(true);
+        }
+      }
+    });
+  }
 }

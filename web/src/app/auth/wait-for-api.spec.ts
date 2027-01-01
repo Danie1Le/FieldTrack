@@ -24,6 +24,8 @@ describe('Reload while the API does not answer', () => {
     sessionStorage.clear();
     sessionStorage.setItem(refreshTokenKey, 'kept');
     TestBed.configureTestingModule({
+      // A page that does not load is also reported as an error.
+      rethrowApplicationErrors: false,
       providers: [
         provideRouter(
           [
@@ -32,6 +34,8 @@ describe('Reload while the API does not answer', () => {
             { path: 'assets/:id', component: Page, canActivate: [signedInGuard] },
             { path: 'users', component: Page, canActivate: [adminGuard] },
             { path: 'manage', loadChildren: () => [{ path: 'devices', component: Page }], canMatch: [adminGuard] },
+            { path: 'gone', loadComponent: () => Promise.reject(new Error('no chunk')), canActivate: [signedInGuard] },
+            { path: 'gone-area', loadChildren: () => Promise.reject(new Error('no chunk')), canMatch: [adminGuard] },
             { path: '**', redirectTo: '' },
           ],
           withComponentInputBinding(),
@@ -52,6 +56,7 @@ describe('Reload while the API does not answer', () => {
   const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
   /** Longer than any one delay between two tries. */
   const nextTry = () => settle(5_000);
+  const address = () => TestBed.inject(Location).path(true);
   const shown = () => shell.querySelector('[role=status]')?.textContent ?? '';
 
   /** Starts the app on this address, after `/sign-in` in the tab's history. */
@@ -214,5 +219,66 @@ describe('Reload while the API does not answer', () => {
 
     expect(router.url).toBe('/');
     expect(shown()).toBe('');
+  });
+
+  describe('when the file of the page is gone, as after an upgrade', () => {
+    const notLoaded = 'The page did not load. Reload to open it.';
+
+    beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => undefined));
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each(['/gone?a=1#b', '/gone-area/devices?a=1#b'])('says so for %s after a wait, and a reload opens that page', async (link) => {
+      await reload(link);
+      await fail(502);
+      await nextTry();
+      await restore('Admin');
+
+      expect(shown()).toBe(notLoaded);
+      expect(address()).toBe(link);
+
+      await router.navigateByUrl('/assets/7');
+      await settle();
+      expect(shown()).toBe('');
+      expect(address()).toBe('/assets/7');
+    });
+
+    it('says so for a link on a loaded page', async () => {
+      await reload('/assets/7');
+      await restore();
+      await router.navigateByUrl('/gone?a=1#b').catch(() => undefined);
+      await settle();
+
+      expect(shown()).toBe(notLoaded);
+      expect(address()).toBe('/gone?a=1#b');
+    });
+
+    it('says so on Back from the sign-in page', async () => {
+      TestBed.inject(Location).go('/gone?a=1#b');
+      await reload('/sign-in');
+      TestBed.inject(Location).back();
+      TestBed.inject(Location).back();
+      await settle(100);
+      await restore();
+
+      expect(shown()).toBe(notLoaded);
+      expect(address()).toBe('/gone?a=1#b');
+    });
+
+    it('leaves it to the sign-in page after signing in there', async () => {
+      await reload('/gone?a=1#b');
+      await fail(401);
+      const signIn = address();
+      shell.querySelector('form')!.dispatchEvent(new Event('submit'));
+      api.expectOne('/api/auth/sign-in').flush({
+        accessToken: 'a',
+        accessTokenExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+        refreshToken: 'r',
+      });
+      await settle();
+
+      expect(shell.querySelector('[role=alert]')!.textContent).toContain('Sign-in worked, but the page did not load.');
+      expect(shown()).toBe('');
+      expect(address()).toBe(signIn);
+    });
   });
 });
