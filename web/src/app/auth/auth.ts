@@ -1,8 +1,8 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { problemsOf } from '../problems';
+import { Observable, catchError, defer, finalize, firstValueFrom, of, retry, throwError, timer } from 'rxjs';
+import { isNotAnswering, problemsOf } from '../problems';
 
 /** Tokens as the API's sign-in, refresh and change-password endpoints return them (ADR 0002). */
 interface TokenResponse {
@@ -35,6 +35,9 @@ const refreshAhead = 60_000;
  */
 const minRefreshDelay = 30_000;
 
+/** How long {@link AuthService.restore} waits before it asks an API that did not answer again. */
+const restoreDelay = 3_000;
+
 /**
  * The signed-in session. Spec #21: the access token lives in memory only; the refresh token lives in sessionStorage
  * and is spent shortly before the access token expires (silent refresh).
@@ -51,6 +54,9 @@ export class AuthService {
 
   /** True while this tab holds an access token. */
   readonly signedIn = computed(() => this.access() !== null);
+
+  /** True while {@link restore} waits for an API that does not answer; the shell says so. */
+  readonly waiting = signal(false);
 
   /**
    * True when the access token's `role` claim names Admin. It only decides what the dashboard offers: the API checks
@@ -154,6 +160,28 @@ export class AuthService {
     }
 
     return this.refreshing;
+  }
+
+  /**
+   * Restores the session of a reloaded tab, trying again for as long as the API does not answer. False when there is no
+   * session to restore or the refresh failed in any other way, so a lasting error leads to sign-in instead of a wait
+   * without end. Unsubscribing ends the wait: the router does that to a guard whose navigation another one replaces.
+   */
+  restore(): Observable<boolean> {
+    return defer(() => this.refresh()).pipe(
+      retry({
+        delay: (error) => {
+          if (!isNotAnswering(error)) {
+            return throwError(() => error);
+          }
+
+          this.waiting.set(true);
+          return timer(restoreDelay);
+        },
+      }),
+      catchError(() => of(false)),
+      finalize(() => this.waiting.set(false)),
+    );
   }
 
   /** Forgets both tokens and, when a session was open, goes to the sign-in page. */
